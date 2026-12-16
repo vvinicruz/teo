@@ -11,6 +11,7 @@ import { DataProvider, useData } from '../data/DataProvider';
 import { describeConnectionProblem } from '../domain/auth';
 import { useDesktop } from '../hooks/useDesktop';
 import { installErrorReporter } from '../lib/errorReporter';
+import { MfaCodeScreen } from '../components/MfaCodeScreen';
 import { NewPasswordScreen } from '../components/NewPasswordScreen';
 import { isOnline } from '../lib/online';
 import { colors, space } from '../theme';
@@ -60,6 +61,7 @@ function Gate() {
   }
 
   if (auth.recovering) return <NewPasswordScreen />;
+  if (auth.status === 'mfa') return <MfaCodeScreen />;
 
   if (auth.status === 'signedIn' && status === 'error') {
     return (

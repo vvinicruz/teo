@@ -6,6 +6,7 @@ import {
   CreditCard,
   Eye,
   FileText,
+  KeyRound,
   Landmark,
   LifeBuoy,
   LogOut,
@@ -21,7 +22,8 @@ import {
   Wallet,
   type LucideIcon,
 } from '../components/icons';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { TwoFactorSheet } from '../components/TwoFactorSheet';
 import { StyleSheet, Switch, View } from 'react-native';
 import {
   AmountInput,
@@ -56,6 +58,14 @@ export default function Perfil() {
   const [negative, setNegative] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [twoFactorOpen, setTwoFactorOpen] = useState(false);
+  // undefined = ainda consultando; null = desligada.
+  const [totpId, setTotpId] = useState<string | null | undefined>(undefined);
+  const loadTotp = () => {
+    if (auth.mode === 'cloud') auth.getTotpFactor().then(setTotpId, () => setTotpId(undefined));
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- consulta uma vez ao abrir o perfil.
+  useEffect(loadTotp, []);
   const [deleteText, setDeleteText] = useState('');
   const [deleting, setDeleting] = useState(false);
 
@@ -179,6 +189,14 @@ export default function Perfil() {
               <Icon as={Cloud} size={20} color={colors.income} />
               <Text style={{ flex: 1 }}>dados sincronizados na nuvem</Text>
             </View>
+            {totpId !== undefined ? (
+              <Item
+                icon={KeyRound}
+                label="verificação em duas etapas"
+                detail={<Text variant="small" color={totpId ? colors.income : colors.textSoft}>{totpId ? 'ligada' : 'desligada'}</Text>}
+                onPress={() => setTwoFactorOpen(true)}
+              />
+            ) : null}
             <Item icon={LogOut} label="sair" onPress={signOut} />
           </>
         )}
@@ -210,6 +228,19 @@ export default function Perfil() {
           tudo em ordem · usando desde {friendlyDate(s.initialBalanceDate, today())}
         </Text>
       </View>
+
+      <TwoFactorSheet
+        key={twoFactorOpen ? 'aberto' : 'fechado'}
+        visible={twoFactorOpen}
+        factorId={totpId ?? null}
+        onClose={(changed) => {
+          setTwoFactorOpen(false);
+          if (changed) {
+            toast('prontinho, salvo.');
+            loadTotp();
+          }
+        }}
+      />
 
       <Sheet visible={deleteOpen} onClose={() => !deleting && setDeleteOpen(false)} title="apagar sua conta?">
         <View style={{ gap: space.lg }}>

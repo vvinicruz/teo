@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeAuthError, describeConnectionProblem, isServerUnavailable, validateEmail, validateNewPassword } from '../auth';
+import { describeAuthError, describeConnectionProblem, isServerUnavailable, validateEmail, validateNewPassword, describeMfaError } from '../auth';
 
 const supabaseError = (message: string, code?: string) => Object.assign(new Error(message), { code });
 
@@ -71,5 +71,12 @@ describe('validateNewPassword', () => {
     expect(validateNewPassword('abcdefgh')).toMatch(/letras e números/);
     expect(validateNewPassword('12345678')).toMatch(/letras e números/);
     expect(validateNewPassword('teo2026ok')).toBeNull();
+  });
+});
+
+describe('describeMfaError', () => {
+  it('explica código errado e excesso de tentativas', () => {
+    expect(describeMfaError({ code: 'mfa_verification_failed' })).toMatch(/não bateu/);
+    expect(describeMfaError({ code: 'over_request_rate_limit' })).toMatch(/muitas tentativas/);
   });
 });

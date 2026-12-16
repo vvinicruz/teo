@@ -1,0 +1,11 @@
+# avisa e abre pr quando sai correção de segurança nas dependências (grátis no github).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      correcoes-menores:
+        update-types: [minor, patch]
