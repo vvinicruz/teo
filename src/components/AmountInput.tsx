@@ -67,6 +67,7 @@ const styles = StyleSheet.create({
     inset: 0,
     opacity: Platform.OS === 'web' ? 0 : 0.011,
     color: 'transparent',
-    fontSize: 1,
+    // no site, 16px evita o zoom automático do iphone ao tocar no valor.
+    fontSize: Platform.OS === 'web' ? 16 : 1,
   } as never,
 });

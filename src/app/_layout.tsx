@@ -1,7 +1,3 @@
-import { Montserrat_400Regular } from '@expo-google-fonts/montserrat/400Regular';
-import { Montserrat_500Medium } from '@expo-google-fonts/montserrat/500Medium';
-import { Montserrat_600SemiBold } from '@expo-google-fonts/montserrat/600SemiBold';
-import { Montserrat_700Bold } from '@expo-google-fonts/montserrat/700Bold';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -14,18 +10,16 @@ import { AuthProvider, useAuth } from '../data/AuthProvider';
 import { DataProvider, useData } from '../data/DataProvider';
 import { describeConnectionProblem } from '../domain/auth';
 import { useDesktop } from '../hooks/useDesktop';
+import { installErrorReporter } from '../lib/errorReporter';
 import { isOnline } from '../lib/online';
 import { colors, space } from '../theme';
+import { fontSources } from '../theme/fontSources';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+installErrorReporter();
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({
-    Montserrat_400Regular,
-    Montserrat_500Medium,
-    Montserrat_600SemiBold,
-    Montserrat_700Bold,
-  });
+  const [fontsLoaded, fontError] = useFonts(fontSources);
 
   useEffect(() => {
     if (fontsLoaded || fontError) SplashScreen.hideAsync().catch(() => {});
