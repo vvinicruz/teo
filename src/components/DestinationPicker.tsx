@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { CreditCard, Landmark, Plus, Wallet } from 'lucide-react-native';
+import { CreditCard, Landmark, Plus, Wallet } from './icons';
 import { BankBadge } from './BankBadge';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';

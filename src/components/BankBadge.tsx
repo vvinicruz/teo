@@ -1,4 +1,4 @@
-import { CreditCard, Landmark, Wallet } from 'lucide-react-native';
+import { CreditCard, Landmark, Wallet } from './icons';
 import { View } from 'react-native';
 import { bankCodeFor } from '../domain/banks';
 import { BANK_STYLES, colors, fonts } from '../theme';

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
-import { CalendarDays, House, Plus, ReceiptText, Target, type LucideIcon } from 'lucide-react-native';
+import { CalendarDays, House, Plus, ReceiptText, Target, type LucideIcon } from '../../components/icons';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Pressable, Text, TourTarget } from '../../components';

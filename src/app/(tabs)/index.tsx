@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Check, ChevronRight, Eye, EyeOff, LifeBuoy, SlidersHorizontal, X } from 'lucide-react-native';
+import { Check, ChevronRight, Eye, EyeOff, LifeBuoy, SlidersHorizontal, X } from '../../components/icons';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {

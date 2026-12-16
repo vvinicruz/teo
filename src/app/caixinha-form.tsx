@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Trash2, X } from 'lucide-react-native';
+import { Trash2, X } from '../components/icons';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AmountInput, Button, Chip, IconButton, Screen, Text, TextField, useFeedback } from '../components';

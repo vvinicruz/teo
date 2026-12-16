@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info } from 'lucide-react-native';
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Info } from '../../components/icons';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

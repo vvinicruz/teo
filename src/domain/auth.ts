@@ -30,8 +30,38 @@ export function validateEmail(raw: string): { email: string; problem: null } | {
   return { email, problem: null };
 }
 
-/** traduz um erro do supabase (pelo código e, na falta dele, pela mensagem). */
-export function describeAuthError(err: unknown): AuthProblem {
+/**
+ * o servidor (supabase) não respondeu: sem resposta nenhuma ("failed to fetch") com a internet ligada
+ * (`online` true; undefined quando não dá para saber),
+ * ou uma resposta 5xx (o supabase responde 540 quando o projeto está pausado).
+ */
+export function isServerUnavailable(err: unknown, online?: boolean): boolean {
+  const status = typeof err === 'object' && err && 'status' in err ? Number((err as { status?: unknown }).status) : NaN;
+  if (status >= 500) return true;
+  const name = typeof err === 'object' && err && 'name' in err ? String((err as { name?: unknown }).name ?? '') : '';
+  // sem saber se há internet (celular), uma falha de rede não prova que o servidor caiu.
+  if (online !== true) return false;
+  if (name === 'AuthRetryableFetchError') return true;
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err ?? '').toLowerCase();
+  return (msg.includes('failed to fetch') || msg.includes('network request failed') || msg.includes('load failed'));
+}
+
+/** mensagem para quando não deu para falar com o servidor, separando "sem internet" de "o teo fora do ar". */
+export function describeConnectionProblem(err: unknown, online?: boolean): string | null {
+  if (online === false) return 'parece que você está sem internet. confere a conexão e tenta de novo?';
+  if (isServerUnavailable(err, online)) {
+    return 'o teo está com uma instabilidade agora. seus dados estão seguros. tenta de novo em alguns minutos?';
+  }
+  return null;
+}
+
+/**
+ * traduz um erro do supabase (pelo código e, na falta dele, pela mensagem).
+ * `online` vem do navegador (navigator.onLine); no celular fica undefined (não dá para saber).
+ */
+export function describeAuthError(err: unknown, online?: boolean): AuthProblem {
+  const connection = describeConnectionProblem(err, online);
+  if (connection) return { field: 'geral', message: connection };
   const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err ?? '').toLowerCase();
   const is = (...codes: string[]) => codes.includes(code);

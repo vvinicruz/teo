@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ChevronLeft, ChevronRight, FileUp, Search, SlidersHorizontal, Wallet, X } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, FileUp, Search, SlidersHorizontal, Wallet, X } from '../../components/icons';
 import { useMemo, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import {

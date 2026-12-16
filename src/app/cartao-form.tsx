@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronDown, Trash2, X } from 'lucide-react-native';
+import { ChevronDown, Trash2, X } from '../components/icons';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {

@@ -1,4 +1,4 @@
-import { X } from 'lucide-react-native';
+import { X } from './icons';
 import { StyleSheet, View } from 'react-native';
 import type { Goal } from '../domain/types';
 import { colors, space } from '../theme';

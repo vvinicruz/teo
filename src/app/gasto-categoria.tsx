@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronLeft, ChevronRight, Info, SlidersHorizontal, Sparkles, TriangleAlert } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Info, SlidersHorizontal, Sparkles, TriangleAlert } from '../components/icons';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {

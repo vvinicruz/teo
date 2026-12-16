@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeAuthError, validateEmail } from '../auth';
+import { describeAuthError, describeConnectionProblem, isServerUnavailable, validateEmail } from '../auth';
 
 const supabaseError = (message: string, code?: string) => Object.assign(new Error(message), { code });
 
@@ -37,5 +37,30 @@ describe('erros do supabase', () => {
   });
   it('erro desconhecido vira mensagem geral, nunca embaixo da senha', () => {
     expect(describeAuthError(new Error('boom')).field).toBe('geral');
+  });
+});
+
+describe('servidor fora do ar × sem internet', () => {
+  const fetchFail = () => Object.assign(new Error('Failed to fetch'), { name: 'AuthRetryableFetchError', status: 0 });
+
+  it('resposta 5xx (ex.: 540, projeto pausado) é instabilidade do teo', () => {
+    const err = Object.assign(new Error('x'), { status: 540 });
+    expect(isServerUnavailable(err)).toBe(true);
+    expect(describeAuthError(err).message).toContain('instabilidade');
+  });
+  it('falha de rede com internet ligada é instabilidade do teo, não da pessoa', () => {
+    expect(describeAuthError(fetchFail(), true).message).toContain('instabilidade');
+    expect(describeConnectionProblem('Failed to fetch', true)).toContain('dados estão seguros');
+  });
+  it('sem internet avisa da conexão', () => {
+    expect(describeAuthError(fetchFail(), false).message).toContain('sem internet');
+  });
+  it('sem saber da internet (celular), falha de rede continua como conexão', () => {
+    expect(isServerUnavailable(fetchFail())).toBe(false);
+    expect(describeAuthError(fetchFail()).message).toContain('sem internet');
+  });
+  it('erros comuns não viram instabilidade', () => {
+    expect(describeAuthError(Object.assign(new Error('x'), { code: 'invalid_credentials', status: 400 }), true).field).toBe('senha');
+    expect(describeConnectionProblem(new Error('boom'), true)).toBeNull();
   });
 });

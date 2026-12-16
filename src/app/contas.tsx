@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ArrowLeftRight, ChevronRight, Plus } from 'lucide-react-native';
+import { ArrowLeftRight, ChevronRight, Plus } from '../components/icons';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
