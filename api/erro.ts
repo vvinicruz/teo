@@ -9,6 +9,9 @@ const LIMITE = 4000;
 const texto = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined);
 
 export async function POST(request: Request): Promise<Response> {
+  // só aceita avisos vindos do próprio site (o navegador sempre manda a origem num POST).
+  const origem = request.headers.get('origin');
+  if (origem && new URL(origem).host !== new URL(request.url).host) return new Response(null, { status: 403 });
   const corpo = await request.text();
   if (corpo.length > LIMITE) return new Response(null, { status: 413 });
   let dados: Record<string, unknown>;

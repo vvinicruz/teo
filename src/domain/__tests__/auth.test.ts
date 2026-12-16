@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeAuthError, describeConnectionProblem, isServerUnavailable, validateEmail } from '../auth';
+import { describeAuthError, describeConnectionProblem, isServerUnavailable, validateEmail, validateNewPassword } from '../auth';
 
 const supabaseError = (message: string, code?: string) => Object.assign(new Error(message), { code });
 
@@ -62,5 +62,14 @@ describe('servidor fora do ar × sem internet', () => {
   it('erros comuns não viram instabilidade', () => {
     expect(describeAuthError(Object.assign(new Error('x'), { code: 'invalid_credentials', status: 400 }), true).field).toBe('senha');
     expect(describeConnectionProblem(new Error('boom'), true)).toBeNull();
+  });
+});
+
+describe('validateNewPassword', () => {
+  it('pede pelo menos 8 caracteres com letras e números', () => {
+    expect(validateNewPassword('abc123')).toMatch(/8 caracteres/);
+    expect(validateNewPassword('abcdefgh')).toMatch(/letras e números/);
+    expect(validateNewPassword('12345678')).toMatch(/letras e números/);
+    expect(validateNewPassword('teo2026ok')).toBeNull();
   });
 });
