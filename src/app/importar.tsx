@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Check, FileUp, Info, X } from 'lucide-react-native';
+import { Check, FileUp, Info, X } from '../components/icons';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {

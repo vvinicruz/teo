@@ -13,7 +13,7 @@ import {
   Target,
   Wallet,
   type LucideIcon,
-} from 'lucide-react-native';
+} from './icons';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useData } from '../data/DataProvider';
 import { dailyAllowance } from '../domain/finance';

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { X } from 'lucide-react-native';
+import { X } from '../components/icons';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AmountInput, Button, Chip, FadeIn, IconButton, Screen, Text } from '../components';

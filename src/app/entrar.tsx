@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Card, FadeIn, Logo, Pressable, Screen, Segmented, Text, TextField, useFeedback } from '../components';
 import { useAuth } from '../data/AuthProvider';
 import { describeAuthError, validateEmail, type AuthField } from '../domain/auth';
+import { isOnline } from '../lib/online';
 import { colors, space } from '../theme';
 
 type Mode = 'entrar' | 'criar';
@@ -34,7 +35,7 @@ export default function Entrar() {
         if (needsConfirmation) setSent(e);
       }
     } catch (err) {
-      setProblem(describeAuthError(err));
+      setProblem(describeAuthError(err, isOnline()));
     } finally {
       setLoading(false);
     }
@@ -50,7 +51,7 @@ export default function Entrar() {
       await auth.resetPassword(e);
       toast('enviamos um link para criar uma nova senha.');
     } catch (err) {
-      setProblem(describeAuthError(err));
+      setProblem(describeAuthError(err, isOnline()));
     }
   };
 

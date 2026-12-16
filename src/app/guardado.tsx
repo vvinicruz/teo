@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ChevronRight, Plus } from 'lucide-react-native';
+import { ChevronRight, Plus } from '../components/icons';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Card, CategoryIcon, EmptyState, Icon, IconButton, Money, Screen, Text } from '../components';

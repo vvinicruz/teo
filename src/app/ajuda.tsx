@@ -1,5 +1,5 @@
 import { router, type Href } from 'expo-router';
-import { ChevronDown, ChevronUp, Mail, PlayCircle } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, Mail, PlayCircle } from '../components/icons';
 import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { Card, CategoryIcon, FadeIn, Icon, Mascot, Pressable, Screen, Text, useTour } from '../components';

@@ -1,5 +1,5 @@
 import { nativeDriver } from '../lib/platform';
-import { Check, Info } from 'lucide-react-native';
+import { Check, Info } from './icons';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { useAnimatedValue } from '../hooks/useAnimatedValue';

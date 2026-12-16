@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Minus, Pencil, Plus, RefreshCw, Target } from 'lucide-react-native';
+import { Minus, Pencil, Plus, RefreshCw, Target } from '../components/icons';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {

@@ -20,7 +20,7 @@ import {
   User,
   Wallet,
   type LucideIcon,
-} from 'lucide-react-native';
+} from '../components/icons';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import {

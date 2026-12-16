@@ -12,7 +12,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Button, FeedbackProvider, GoalCelebration, Logo, Sidebar, Text, TourProvider, UpdateBanner } from '../components';
 import { AuthProvider, useAuth } from '../data/AuthProvider';
 import { DataProvider, useData } from '../data/DataProvider';
+import { describeConnectionProblem } from '../domain/auth';
 import { useDesktop } from '../hooks/useDesktop';
+import { isOnline } from '../lib/online';
 import { colors, space } from '../theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -50,7 +52,7 @@ export default function RootLayout() {
 /** decide o que a pessoa pode ver: login, boas-vindas ou o app. */
 function Gate() {
   const auth = useAuth();
-  const { status, data, retry } = useData();
+  const { status, data, retry, error } = useData();
   const desktop = useDesktop();
 
   if (auth.status === 'loading' || (auth.status === 'signedIn' && status === 'loading')) {
@@ -70,7 +72,7 @@ function Gate() {
           não conseguimos carregar seus dados
         </Text>
         <Text color={colors.textSoft} center style={{ marginTop: space.sm, maxWidth: 300 }}>
-          confere sua conexão e tenta de novo. seus dados estão seguros.
+          {describeConnectionProblem(error, isOnline()) ?? 'confere sua conexão e tenta de novo. seus dados estão seguros.'}
         </Text>
         <Button label="tentar de novo" onPress={retry} style={{ marginTop: space.xl }} />
       </View>

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { CalendarDays, CreditCard, FileUp, Landmark, Repeat, SkipForward, Trash2, X } from 'lucide-react-native';
+import { CalendarDays, CreditCard, FileUp, Landmark, Repeat, SkipForward, Trash2, X } from '../components/icons';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {

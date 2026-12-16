@@ -60,7 +60,7 @@ import {
   Wifi,
   Zap,
   type LucideIcon,
-} from 'lucide-react-native';
+} from './icons';
 import { StyleSheet, View } from 'react-native';
 import { colors, radius } from '../theme';
 import { Icon } from './Icon';

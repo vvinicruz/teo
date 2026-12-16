@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react-native';
+import { RefreshCw } from './icons';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppUpdate } from '../hooks/useAppUpdate';

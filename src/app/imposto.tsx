@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Check, ChevronDown, ChevronUp, ExternalLink, Info } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronUp, ExternalLink, Info } from '../components/icons';
 import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { Badge, Button, Card, Chip, FadeIn, Icon, Mascot, Pressable, ProgressBar, Screen, Section, Text } from '../components';
