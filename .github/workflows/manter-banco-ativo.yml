@@ -1,5 +1,7 @@
 # visita o banco do supabase uma vez por dia para o plano grátis não pausar por inatividade.
 # a chave usada é a "publishable" (pública, a mesma que vai dentro do app).
+# obs.: em 16/12 este workflow ainda não tinha rodado nenhuma vez (o github actions parece desligado na conta).
+# a visita principal agora é feita pelo agendador da vercel: veja api/manter-banco-ativo.ts.
 name: manter banco ativo
 on:
   schedule:
