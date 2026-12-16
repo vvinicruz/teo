@@ -1,5 +1,5 @@
 import { forwardRef, useState } from 'react';
-import { StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
+import { Platform, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 import { colors, fonts, radius, space } from '../theme';
 import { Text } from './Text';
 
@@ -58,7 +58,8 @@ const styles = StyleSheet.create({
   wrap: { gap: 6 },
   input: {
     fontFamily: fonts.medium,
-    fontSize: 15,
+    // no site, 16px evita o zoom automático do iphone ao tocar no campo.
+    fontSize: Platform.OS === 'web' ? 16 : 15,
     color: colors.text,
     backgroundColor: colors.surface,
     borderWidth: 1,

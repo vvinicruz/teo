@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { ChevronLeft, ChevronRight, FileUp, Search, SlidersHorizontal, Wallet, X } from '../../components/icons';
 import { useMemo, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, TextInput, View } from 'react-native';
 import {
   BankBadge,
   Button,
@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     height: 48,
   },
-  searchInput: { flex: 1, fontFamily: fonts.medium, fontSize: 15, color: colors.text, outlineStyle: 'none' } as never,
+  searchInput: { flex: 1, fontFamily: fonts.medium, fontSize: Platform.OS === 'web' ? 16 : 15, color: colors.text, outlineStyle: 'none' } as never,
   filterBtn: {
     height: 48,
     minWidth: 48,
