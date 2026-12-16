@@ -30,6 +30,16 @@ export function validateEmail(raw: string): { email: string; problem: null } | {
   return { email, problem: null };
 }
 
+/** tamanho mínimo da senha nova. o supabase também precisa estar configurado com esse mínimo. */
+export const MIN_PASSWORD = 8;
+
+/** explica o que falta numa senha nova, ou null se ela serve. */
+export function validateNewPassword(password: string): string | null {
+  if (password.length < MIN_PASSWORD) return `a senha precisa ter pelo menos ${MIN_PASSWORD} caracteres.`;
+  if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) return 'use letras e números na senha, para ela ficar mais difícil de adivinhar.';
+  return null;
+}
+
 /**
  * o servidor (supabase) não respondeu: sem resposta nenhuma ("failed to fetch") com a internet ligada
  * (`online` true; undefined quando não dá para saber),

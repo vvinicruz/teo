@@ -11,6 +11,7 @@ import { DataProvider, useData } from '../data/DataProvider';
 import { describeConnectionProblem } from '../domain/auth';
 import { useDesktop } from '../hooks/useDesktop';
 import { installErrorReporter } from '../lib/errorReporter';
+import { NewPasswordScreen } from '../components/NewPasswordScreen';
 import { isOnline } from '../lib/online';
 import { colors, space } from '../theme';
 import { fontSources } from '../theme/fontSources';
@@ -57,6 +58,8 @@ function Gate() {
       </View>
     );
   }
+
+  if (auth.recovering) return <NewPasswordScreen />;
 
   if (auth.status === 'signedIn' && status === 'error') {
     return (

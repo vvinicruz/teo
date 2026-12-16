@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Card, FadeIn, Logo, Pressable, Screen, Segmented, Text, TextField, useFeedback } from '../components';
 import { useAuth } from '../data/AuthProvider';
-import { describeAuthError, validateEmail, type AuthField } from '../domain/auth';
+import { describeAuthError, validateEmail, validateNewPassword, MIN_PASSWORD, type AuthField } from '../domain/auth';
 import { isOnline } from '../lib/online';
 import { colors, space } from '../theme';
 
@@ -25,7 +25,10 @@ export default function Entrar() {
     setProblem(null);
     const { email: e, problem: emailProblem } = validateEmail(email);
     if (emailProblem) return setProblem({ field: 'email', message: emailProblem });
-    if (password.length < 6) return setProblem({ field: 'senha', message: 'a senha precisa ter pelo menos 6 caracteres.' });
+    if (mode === 'criar') {
+      const weak = validateNewPassword(password);
+      if (weak) return setProblem({ field: 'senha', message: weak });
+    } else if (!password) return setProblem({ field: 'senha', message: 'digita sua senha aqui.' });
     setLoading(true);
     try {
       if (mode === 'entrar') {
@@ -127,7 +130,7 @@ export default function Entrar() {
             }}
             secureTextEntry
             autoComplete={mode === 'entrar' ? 'current-password' : 'new-password'}
-            placeholder="pelo menos 6 caracteres"
+            placeholder={mode === 'criar' ? `pelo menos ${MIN_PASSWORD} caracteres` : 'sua senha'}
             onSubmitEditing={submit}
             error={errorFor('senha')}
           />

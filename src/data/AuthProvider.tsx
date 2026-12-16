@@ -14,6 +14,9 @@ interface AuthValue {
   signIn(email: string, password: string): Promise<void>;
   signUp(email: string, password: string): Promise<{ needsConfirmation: boolean }>;
   resetPassword(email: string): Promise<void>;
+  /** a pessoa abriu o link de "esqueci minha senha" e precisa escolher uma nova antes de usar o app. */
+  recovering: boolean;
+  updatePassword(password: string): Promise<void>;
   signOut(): Promise<void>;
   /** apaga a conta e todos os dados na nuvem, de forma definitiva. */
   deleteAccount(): Promise<void>;
@@ -24,6 +27,7 @@ const AuthContext = createContext<AuthValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [status, setStatus] = useState<AuthStatus>(isCloudConfigured ? 'loading' : 'signedIn');
+  const [recovering, setRecovering] = useState(false);
 
   useEffect(() => {
     if (!isCloudConfigured) return;
@@ -32,7 +36,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(data.session);
       setStatus(data.session ? 'signedIn' : 'signedOut');
     });
-    const { data } = sb.auth.onAuthStateChange((_event, next) => {
+    const { data } = sb.auth.onAuthStateChange((event, next) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
+      if (event === 'SIGNED_OUT') setRecovering(false);
       setSession(next);
       setStatus(next ? 'signedIn' : 'signedOut');
     });
@@ -55,8 +61,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { needsConfirmation: !data.session };
       },
       async resetPassword(email) {
-        const { error } = await getSupabase().auth.resetPasswordForEmail(email);
+        // o link volta para o próprio site, que abre a tela de nova senha.
+        const redirectTo = typeof window !== 'undefined' && window.location ? window.location.origin : undefined;
+        const { error } = await getSupabase().auth.resetPasswordForEmail(email, { redirectTo });
         if (error) throw error;
+      },
+      recovering,
+      async updatePassword(password) {
+        const { error } = await getSupabase().auth.updateUser({ password });
+        if (error) throw error;
+        setRecovering(false);
       },
       async signOut() {
         if (isCloudConfigured) await getSupabase().auth.signOut();
@@ -70,7 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await sb.auth.signOut({ scope: 'local' });
       },
     }),
-    [session, status],
+    [session, status, recovering],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
