@@ -50,9 +50,15 @@ function firstSheetPath(files: Record<string, Uint8Array>): string | null {
   return Object.keys(files).find((f) => /^xl\/worksheets\/[^/]+\.xml$/.test(f)) ?? null;
 }
 
+const MAX_XML_BYTES = 40 * 1024 * 1024;
+
 /** primeira planilha do arquivo .xlsx, como linhas de células (texto). */
 export function readXlsx(bytes: Uint8Array): string[][] {
-  const files = unzipSync(bytes, { filter: (f) => f.name.endsWith('.xml') || f.name.endsWith('.rels') });
+  // um xml de extrato nunca passa de alguns mb. arquivos que "incham" demais ao abrir (zip bomb)
+  // travariam o navegador, então ficam de fora.
+  const files = unzipSync(bytes, {
+    filter: (f) => (f.name.endsWith('.xml') || f.name.endsWith('.rels')) && f.originalSize <= MAX_XML_BYTES,
+  });
   const path = firstSheetPath(files);
   if (!path) return [];
   const shared = files['xl/sharedStrings.xml']

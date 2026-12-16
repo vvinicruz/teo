@@ -40,6 +40,18 @@ export function validateNewPassword(password: string): string | null {
   return null;
 }
 
+/** traduz um erro ao conferir o código do app autenticador. */
+export function describeMfaError(err: unknown, online?: boolean): string {
+  const connection = describeConnectionProblem(err, online);
+  if (connection) return connection;
+  const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
+  if (code === 'mfa_verification_failed' || code === 'mfa_challenge_expired') {
+    return 'esse código não bateu. confere no app autenticador e digita o código que está aparecendo agora.';
+  }
+  if (code === 'over_request_rate_limit') return 'muitas tentativas seguidas. espera um minutinho e tenta de novo.';
+  return 'não deu para conferir o código agora. tenta de novo?';
+}
+
 /**
  * o servidor (supabase) não respondeu: sem resposta nenhuma ("failed to fetch") com a internet ligada
  * (`online` true; undefined quando não dá para saber),
@@ -92,10 +104,13 @@ export function describeAuthError(err: unknown, online?: boolean): AuthProblem {
     return { field: 'geral', message: 'falta confirmar seu e-mail. dá uma olhadinha na sua caixa de entrada.' };
   }
   if (is('weak_password') || msg.includes('password')) {
-    return { field: 'senha', message: 'essa senha é fraca. use pelo menos 6 caracteres, misturando letras e números.' };
+    return { field: 'senha', message: 'essa senha é fraca. use pelo menos 8 caracteres, misturando letras e números.' };
   }
   if (is('over_request_rate_limit', 'over_email_send_rate_limit') || msg.includes('rate limit')) {
     return { field: 'geral', message: 'muitas tentativas seguidas. espera um pouquinho e tenta de novo.' };
+  }
+  if (is('captcha_failed') || msg.includes('captcha') || msg.includes('robô') || msg.includes('verificação demorou')) {
+    return { field: 'geral', message: 'não deu para confirmar que você não é um robô. tenta de novo?' };
   }
   if (is('signup_disabled') || msg.includes('signups not allowed')) {
     return { field: 'geral', message: 'os cadastros estão fechados no momento.' };
