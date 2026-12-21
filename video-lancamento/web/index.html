@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8" />
+<title>teo — lançamento</title>
+<style>
+  @font-face { font-family: 'M'; font-weight: 500; src: url(fonts/Montserrat_500Medium.woff2); }
+  @font-face { font-family: 'M'; font-weight: 600; src: url(fonts/Montserrat_600SemiBold.woff2); }
+  @font-face { font-family: 'M'; font-weight: 700; src: url(fonts/Montserrat_700Bold.woff2); }
+  html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #07090d; }
+  #stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; }
+  .bg { position: absolute; inset: 0; }
+  #bgDark { background: radial-gradient(ellipse at 50% 45%, #1b2233 0%, #0b0e15 55%, #050608 100%); }
+  #bgWarm { background: radial-gradient(ellipse at 50% 42%, #ffffff 0%, #fffaf6 35%, #fff3ea 70%, #ffe6d5 100%); opacity: 0; }
+  canvas#gl { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+  #cap { position: absolute; left: 70px; right: 70px; top: 230px; height: 420px;
+         display: flex; flex-direction: column; align-items: center; justify-content: center;
+         text-align: center; font-family: 'M'; font-weight: 600; letter-spacing: -0.02em; }
+  #cap .line { display: block; line-height: 1.08; white-space: nowrap; }
+  #cap .w { display: inline-block; will-change: transform, filter, opacity; }
+  #logo { position: absolute; left: 50%; top: 470px; width: 560px; transform: translate(-50%, -50%); opacity: 0; }
+  #vignette { position: absolute; inset: 0; pointer-events: none;
+              background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%); }
+</style>
+<script type="importmap">
+{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="stage">
+  <div class="bg" id="bgDark"></div>
+  <div class="bg" id="bgWarm"></div>
+  <canvas id="gl" width="1080" height="1920"></canvas>
+  <div id="vignette"></div>
+  <img id="logo" src="logo.svg" alt="teo" />
+  <div id="cap"></div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

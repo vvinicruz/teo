@@ -1,0 +1,8 @@
+node_modules/
+out/
+snaps/
+*.mp4
+*.jpg
+audio/musica_editada.wav
+audio/sfx.wav
+audio/mix.wav
