@@ -31,6 +31,8 @@ export class Race {
     this.cars = [this.player];
     this.drivers = [null];
     this.done = [null, null, null, null];
+    /** onde cada carro para depois de chegar. */
+    this.park = [null, null, null, null];
     this.level = LEVELS[level] ?? LEVELS[1];
     const { add } = this.level;
     const s0 = track.startS;
@@ -133,11 +135,11 @@ export class Race {
       const gap = cars[i].s - player.s;
       // rivais aliviam se abrirem demais e apertam se ficarem muito para trás.
       driver.pace = gap > 0 ? lerp(1, this.level.ease, clamp((gap - 30) / 130, 0, 1)) : lerp(1, this.level.chase, clamp((-gap - 60) / 200, 0, 1));
-      if (cars[i].s > track.finishS + 25) driver.cap = clamp((track.n - 14 - i * 9 - cars[i].s) * 0.5, 0, 40);
+      if (this.done[i] !== null && cars[i].s > track.finishS + 25) driver.cap = clamp((this.park[i] - cars[i].s) * 0.5, 0, 40);
       driver.drive(dt, cars);
     }
     if (this.auto) {
-      this.auto.cap = clamp((track.n - 12 - player.s) * 0.45, 0, this.cruise);
+      this.auto.cap = clamp(((this.park[0] ?? track.n - 12) - player.s) * 0.45, 0, this.cruise);
       this.auto.drive(dt, cars);
     }
     for (const car of cars) {
@@ -163,9 +165,14 @@ export class Race {
     for (let i = 0; i < 4; i++) {
       if (this.done[i] === null && cars[i].s >= track.finishS && this.state !== 'largada') {
         this.done[i] = this.clock;
+        // para na ordem de chegada, um de cada lado: o primeiro vai mais longe
+        const place = this.done.filter((t) => t !== null).length - 1;
+        this.park[i] = track.n - 14 - place * 11;
+        const bias = place % 2 ? 1.7 : -1.7;
+        if (i) this.drivers[i].bias = bias;
         if (i === 0) {
           this.state = 'chegada';
-          this.auto = new Driver(track, player, { skill: 0.3 });
+          this.auto = new Driver(track, player, { skill: 0.3, bias });
           this.auto.awake = true;
           this.emit('chegada', { position: this.position(), time: this.clock });
         }

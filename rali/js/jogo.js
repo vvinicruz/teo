@@ -69,9 +69,11 @@ export class Jogo {
     this.view = new View(this.canvas, quality);
     this.fx.attach(this.view);
     this.camera = new Camera(this.view.camera, THREE.Vector3);
-    this.canvas.addEventListener('webglcontextlost', (e) => {
+    const { canvas } = this;
+    canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
-      if (this.closing) return;
+      // ao trocar a qualidade, o aviso do motor antigo só chega depois que o novo já abriu
+      if (canvas !== this.canvas) return;
       this.live = false;
       this.job++;
       this.key = null;
@@ -83,7 +85,6 @@ export class Jogo {
   /** recria tudo do zero: troca de qualidade ou volta depois de o aparelho derrubar os gráficos. */
   async rebuild() {
     this.job++;
-    this.closing = true;
     this.live = false;
     this.drop();
     try {
@@ -95,7 +96,6 @@ export class Jogo {
     const fresh = this.canvas.cloneNode(false);
     this.canvas.replaceWith(fresh);
     this.canvas = fresh;
-    this.closing = false;
     this.key = null;
     this.open();
     const { map, route } = this.guarda.data;
@@ -648,7 +648,7 @@ export class Jogo {
     const { safe } = race;
     const ghost = safe > 0 && this.state === 'corrida' ? 0.25 + 0.3 * (0.5 + 0.5 * Math.sin(this.time * 24)) : 0;
     // parado de frente para a câmera, o farol cheio esconderia o carro
-    const lamps = this.state === 'corrida' || this.state === 'filme' ? 1 : 0.32;
+    const lamps = this.state === 'corrida' || this.state === 'filme' ? 1 : 0.1;
     garage.update(poses, Math.max(dt, 0.001), { lamps, ghost });
     const down = stage.update(view.camera, race.cars, live);
     for (const k of down) {

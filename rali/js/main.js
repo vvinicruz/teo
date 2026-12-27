@@ -121,7 +121,16 @@ function start(saved) {
     },
     change(key) {
       if (key === 'volume') som.setVolume(data.volume);
-      else if (key === 'quality') jogo.rebuild();
+      else if (key === 'quality') {
+        // o cenário é montado de novo, então a corrida em andamento termina aqui
+        if (jogo.state !== 'menu') {
+          painel.show(null);
+          jogo.quit();
+          menu.back = 'inicio';
+        }
+        photo(data.map, data.route);
+        jogo.rebuild();
+      }
       else if (key === 'voice' && data.voice) som.say('voz ligada');
       apply();
     },

@@ -276,7 +276,11 @@ th { width: 44px; font-weight: 700; }
   .atalhos button { min-height: 44px; font-size: 15px; }
   .principal { min-height: 48px; }
   #fim-lugar { font-size: 34px !important; }
-  th, td { height: 34px; }
+  /* o tempo sobe para o lado da colocação, e a tabela inteira cabe sem rolar */
+  [data-pagina='fim'] .rolagem { position: relative; gap: 5px; padding-bottom: 6px; }
+  .fim-tempo b { position: absolute; right: 32px; top: calc(var(--topo) + 15px); }
+  caption { padding-bottom: 3px; }
+  th, td { height: 31px; }
 }
 @media (max-width: 374px) {
   .abas { gap: 4px 11px; }
