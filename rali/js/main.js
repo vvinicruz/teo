@@ -54,7 +54,7 @@ function start(saved) {
         }, 2600);
       }
     },
-    message: (text) => painel.message(text),
+    message: (text, long) => painel.message(text, long),
     frame(game, dt) {
       const call = painel.update(game, dt);
       if (call?.fresh && data.voice) som.say(call.now.say);

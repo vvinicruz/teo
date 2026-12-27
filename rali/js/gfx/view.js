@@ -246,6 +246,7 @@ export class View {
     if (f.vol) f.vol = false;
     else if (f.ao) f.ao = false;
     else if (f.blur) f.blur = false;
+    else this.spent = true;
   }
 
   shadows(focus, ahead) {

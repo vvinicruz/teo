@@ -605,6 +605,11 @@ export class Jogo {
     // os primeiros quadros depois de carregar são lentos em qualquer aparelho: não contam para a qualidade
     if (this.quiet > 0) this.quiet -= dt;
     else if (state === 'corrida' || state === 'filme') this.view.adapt(ms);
+    // já baixou a resolução e os efeitos e ainda engasga: só trocando a qualidade
+    if (this.view.spent && !this.told && state === 'corrida' && this.guarda.data.quality !== 'leve') {
+      this.told = true;
+      this.ui.message('travando? use a qualidade leve nos ajustes', true);
+    }
     camera.end(dt);
   }
 
