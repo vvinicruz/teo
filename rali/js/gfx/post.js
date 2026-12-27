@@ -264,7 +264,9 @@ void main() {
   float ca = 0.0016 * on * dot(c, c) * 4.0;
   vec3 col = vec3(textureLod(uSrc, uv - c * ca, 0.0).r, textureLod(uSrc, uv, 0.0).g, textureLod(uSrc, uv + c * ca, 0.0).b);
   vec3 bloom = textureLod(uBloom, uv, 0.0).rgb * 0.2;
-  vec3 raw = pow(sat(col * uGrade.x * 0.34), vec3(1.0 / 2.2));
+  // sem a correção de cor a imagem sai crua, só com o topo dobrado de leve para não estourar
+  vec3 r0 = col * uGrade.x * 0.34;
+  vec3 raw = pow(sat(mix(r0, 0.6 + 0.4 * (1.0 - exp((0.6 - r0) / 0.4)), step(0.6, r0))), vec3(1.0 / 2.2));
   col = mix(col, bloom, uGrade.w * 0.5) + bloom * uGrade.w * 0.25;
   col *= uGrade.x;
   col *= 1.0 - uLens.x * smoothstep(0.12, 0.62, dot(c * vec2(0.82, 1.0), c * vec2(0.82, 1.0)) * 1.9);

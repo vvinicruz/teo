@@ -114,8 +114,10 @@ void main() {
   float r = sqrt(r2);
 #ifdef CHIP
   float soft = step(vZ, z);
-  float a = smoothstep(1.0, 0.55, r);
-  float shade = 1.0;
+  // pedaço torto, não bolinha: a borda é mordida pelo ruído
+  float bite = texture(uNoise, vQ * vec2(0.045, 0.07) + vI.x * vec2(5.3, 9.7)).g - 0.5;
+  float a = smoothstep(0.86, 0.6, r + bite * 1.5);
+  float shade = 0.86 + 0.28 * vQ.y;
 #else
   float soft = sat((z - vZ + vI.z * 0.25) / (vI.z * 0.85 + 0.05));
   vec2 s = vec2(vI.x * 3.7, vI.x * 9.1);
@@ -278,7 +280,7 @@ export class Particles {
       return { pool, geo, buf, mesh, mat };
     };
     this.puffs = set(new Pool(Math.round(480 * k), false));
-    this.chips = set(new Pool(Math.round(900 * k), true));
+    this.chips = set(new Pool(Math.round(1300 * k), true));
     this.chips.mesh.renderOrder = 2;
 
     const w = WEATHER[skyName];
@@ -358,7 +360,7 @@ export class Particles {
         up = 0.7;
       } else if (mapId === 'serra') {
         puffs = fast * (34 + 34 * off) + slide * 7;
-        chips = fast * (150 + 90 * off) + slide * 22;
+        chips = fast * (230 + 120 * off) + slide * 30;
         alpha = 0.6;
         up = 1.15 + off * 0.7;
       } else if (mapId === 'mata') {
@@ -399,7 +401,7 @@ export class Particles {
         this.chip(
           h.x - car.vx * t - sin * 0.25, h.y + 0.06, h.z - car.vz * t - cos * 0.25,
           car.vx * rnd(0.1, 0.55) + outX * push + rnd(-0.7, 0.7), rnd(0.8, 3.6) * up * (0.35 + 0.65 * fast), car.vz * rnd(0.1, 0.55) + outZ * push + rnd(-0.7, 0.7),
-          rnd(0.014, mapId === 'chapada' ? 0.034 : 0.062) * (0.5 + 0.5 * Math.random()), 0, rnd(0.35, 0.95), 0.95, cf, 0.5, 9.8,
+          rnd(0.009, mapId === 'chapada' ? 0.026 : 0.04) * (0.4 + 0.6 * Math.random()), 0, rnd(0.35, 0.95), 0.95, cf, 0.5, 9.8,
         );
       }
     }

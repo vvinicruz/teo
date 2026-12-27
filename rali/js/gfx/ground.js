@@ -591,9 +591,11 @@ function mountainHeight(kind, px, pz, out, seed) {
   const rise = smooth(60, 1500, out);
   const far = smooth(200, 2600, out);
   if (kind === 'serra') {
-    const r = ridge2(px / 1500 + seed, pz / 1500, 6);
-    const pass = 0.35 + 0.65 * smooth(-0.25, 0.4, noise2(px / 2300 + seed, pz / 2300 + 4));
-    return rise * (70 + 1180 * r * r * pass * far + 130 * fbm2(px / 420, pz / 420, 4));
+    // maciços largos com crista quebrada; detalhe menor que a malha viraria agulha
+    const mass = smooth(-0.3, 0.42, noise2(px / 1900 + seed, pz / 1900 + 4));
+    const r = ridge2(px / 1250 + seed, pz / 1250, 4);
+    const crag = ridge2(px / 460 + 7, pz / 460 + seed, 3);
+    return rise * (60 + far * (120 + 760 * mass * (0.42 + 0.58 * r) + 240 * mass * crag) + 90 * fbm2(px / 520, pz / 520, 3));
   }
   if (kind === 'mata') {
     const r = ridge2(px / 1200 + seed, pz / 1200, 5);
@@ -618,7 +620,7 @@ export function buildMountains(track, group, material, sun) {
   for (let i = 0; i < track.n; i += 50) base += track.y[i];
   base /= Math.ceil(track.n / 50);
   const R0 = 60;
-  const cols = 260;
+  const cols = 340;
   const rows = 54;
   const edgeAt = (ax, az) => {
     // distância do centro até onde a grade de terreno próximo acaba nesta direção

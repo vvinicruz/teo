@@ -2,8 +2,9 @@
 import * as THREE from '../vendor/three-0.187.0.min.js';
 import { Ajuda } from './ajuda.js';
 import { Camera } from './camera.js';
+import { PELOTAO, roteiro } from './cenas.js';
 import { Copiloto } from './copiloto.js';
-import { Driver, speedProfile } from './driver.js';
+import { Driver } from './driver.js';
 import { Garage, PAINTS, RIVAL_PAINTS } from './gfx/car.js';
 import { P, Particles } from './gfx/particles.js';
 import { Stage } from './gfx/stage.js';
@@ -297,35 +298,61 @@ export class Jogo {
   show() {
     this.grid();
     const { race, track } = this;
-    const lake = track.zones.find((z) => z.kind === 'lago') ?? track.zones[0];
-    const pace = speedProfile(track, 0.5);
-    let s = track.startS + 12;
-    if (lake) {
-      // recua no percurso o tempo exato para chegar na água junto com o "reflexo planar"
-      s = lake.kind === 'lago' ? lake.s0 + 90 : (lake.s0 + lake.s1) / 2;
-      let t = Filme.when(6) + (lake.kind === 'lago' ? 0.2 : 1.3);
-      while (t > 0 && s > track.startS + 12) {
-        t -= 1.02 / pace[Math.round(s)];
-        s -= 1;
-      }
-    }
     race.state = 'corrida';
     race.clock = 0;
-    [0, 13, 24, 37].forEach((gap, i) => race.cars[i].place(s + gap, i ? (i % 2 ? -1.3 : 1.3) : 0, pace[Math.round(s + gap)] * 0.92));
     race.drivers.forEach((d) => {
       if (d) d.awake = true;
     });
-    race.auto = new Driver(track, race.player, { skill: 0.5 });
+    race.auto = new Driver(track, race.player, { skill: 0.75 });
     race.auto.awake = true;
-    this.remember();
-    this.view.trails.clear();
-    this.particles.clear();
+    this.pace = race.auto.profile;
+    this.scenes = roteiro(track, this.view.light.sun, this.stage.world, this.pace);
+    this.filmKey = null;
+    this.lugar = 0;
     this.film = new Filme(this.fx, track.map.id);
     this.state = 'filme';
     this.controles.enable(false);
     this.som.play(true);
     this.camera.snap();
     this.quiet = 1;
+  }
+
+  /** corta o filme para outro trecho, já com os carros embalados, a neve no ar e as marcas no chão. */
+  cutTo({ s, lugar }) {
+    const { race, track, particles, view, pace } = this;
+    const lead = 0.9;
+    const from = clamp(s - pace[Math.round(s)] * lead, 30, track.finishS - 120);
+    const speed = (at) => pace[clamp(Math.round(at), 0, track.n - 1)] * 0.96;
+    race.player.place(from, 0, speed(from));
+    PELOTAO[lugar].forEach((gap, i) => race.cars[i + 1].place(from + gap, i % 2 ? 1.4 : -1.4, speed(from + gap)));
+    race.safe = 0;
+    particles.clear();
+    view.trails.clear();
+    const eye = { position: new THREE.Vector3() };
+    for (let k = 1; k <= lead / STEP; k++) {
+      race.step(STEP);
+      if (k % 3) continue;
+      const me = race.player;
+      particles.update(STEP * 3, race.cars, { position: eye.position.set(me.x, me.y + 1, me.z) });
+      view.trails.update(race.cars, me.x + Math.sin(me.yaw) * 11, me.z + Math.cos(me.yaw) * 11);
+    }
+    particles.last = null;
+    race.drain();
+    race.player.landing = 0;
+    this.lugar = lugar;
+    this.remember();
+    this.blend(1);
+    this.camera.snap();
+  }
+
+  /** durante o filme os rivais guardam distância, para ninguém entrar na frente da câmera. */
+  hold() {
+    const { race } = this;
+    PELOTAO[this.lugar].forEach((gap, i) => {
+      const car = race.cars[i + 1];
+      const now = car.s - race.player.s;
+      race.drivers[i + 1].cap = Math.max(6, race.player.speed + (gap - now) * 0.9);
+    });
   }
 
   leaveFilm() {
@@ -565,7 +592,11 @@ export class Jogo {
     if (moving) this.advance(dt);
     this.fx.update(dt);
     let film = null;
-    if (state === 'filme') film = this.film.update(dt, this.origin());
+    if (state === 'filme') {
+      if (this.lugar) this.hold();
+      film = this.film.update(dt, this.origin());
+      if (film.key !== this.filmKey && this.scenes[film.key]) this.cutTo(this.scenes[film.key]);
+    }
 
     this.place(dt, film);
     this.draw(dt, moving ? dt : state === 'menu' ? dt : 0);
@@ -610,10 +641,8 @@ export class Jogo {
     } else if (state === 'fim' || (state === 'corrida' && race.state === 'chegada' && this.ending > 0.7)) {
       camera.orbit(dt, me, track, { angle: 2.7, sway: 0.5, height: 1.2, size: 0.72, aim: 0.65, rate: 0.2 });
     } else if (film?.shot) {
-      if (film.key !== this.filmKey) camera.snap();
       camera.shot(dt, me, track, film.shot, film.k);
     } else {
-      if (film && film.key !== this.filmKey) camera.snap();
       if (camera.mode === 'capo' && !film && race.state !== 'largada') camera.hood(dt, me);
       else camera.chase(dt, me, track, film ? null : race);
     }

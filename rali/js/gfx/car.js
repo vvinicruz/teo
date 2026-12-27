@@ -196,7 +196,7 @@ function buildCar(cell) {
   }
   // placa, escapamento, antena, gancho e limpadores
   p.bevel([0, 0.7, -1.868], [0.205, 0.066, 0.012], 0.006, 3, { rx: 0.09 });
-  p.lathe([0.5, 0.31, -1.86], [[0.046, -0.02, 0.05], [0.052, 0.12], [0.047, 0.126], [0.04, 0.12], [0.036, 0.0]], 16, 5, -1);
+  p.lathe([0.5, 0.31, -1.86], [[0.046, -0.02, 0.05], [0.052, 0.12], [0.047, 0.126], [0.04, 0.12], [0.036, 0.04], [0.036, 0.04, undefined, 6], [0.0001, 0.03, undefined, 6]], 16, 5, -1);
   p.tube([0.2, 1.38, -0.62], [0.2, 1.93, -0.84], 0.006, 0.0025, 1, 5);
   p.bevel([0.2, 1.39, -0.62], [0.018, 0.014, 0.022], 0.006, 1);
   p.bevel([-0.52, 0.33, 2.03], [0.018, 0.045, 0.03], 0.012, 8);
@@ -777,7 +777,7 @@ export class Garage {
       G.uHeadP.value[i].set(hp.x, hp.y, hp.z, lamps);
       G.uHeadD.value[i].set(f.x, f.y - 0.035, f.z, 0);
       const tp = new THREE.Vector3(0, 0.62, -2.05).applyMatrix4(M);
-      G.uTail.value[i].set(tp.x, tp.y, tp.z, (0.35 + u.uBrake.value * 2.4) * lamps * (light?.preset.night ? 1 : 0));
+      G.uTail.value[i].set(tp.x, tp.y, tp.z, (0.3 + u.uBrake.value * 0.95) * lamps * (light?.preset.night ? 1 : 0));
       for (let w = 0; w < 4; w++) {
         const s = c.wheels[w];
         const slot = i * 4 + w;

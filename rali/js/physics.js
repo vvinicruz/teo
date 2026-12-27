@@ -66,6 +66,7 @@ export class Car {
     this.s = s;
     this.d = d;
     this.gear = 1;
+    while (this.gear < 6 && speed > GEARS[this.gear - 1] * 0.9) this.gear++;
     this.shift = 0;
     this.rpm = 1100;
     this.speed = speed;

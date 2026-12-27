@@ -136,11 +136,6 @@ export class Filme {
     tecnicas.set(new Array(12).fill(false));
   }
 
-  /** segundos até a técnica `i` entrar em cena. */
-  static when(i) {
-    return INTRO + i * EACH;
-  }
-
   /** `origin` = de onde sai a onda. devolve o que mostrar: { title, line, en, shot, k, pin, done }. */
   update(dt, origin) {
     this.t += dt;

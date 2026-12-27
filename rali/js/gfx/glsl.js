@@ -259,7 +259,8 @@ vec3 shade(Surf s, vec3 P, vec3 V, float sh) {
     float D = a2 / (PI * den * den);
     float k = a * 0.5;
     float G = 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
-    vec3 F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0);
+    // superfície áspera reflete menos no ângulo rasante: sem isso a neve contra o sol vira um clarão
+    vec3 F = F0 + (max(vec3(1.0 - r), F0) - F0) * pow(1.0 - vh, 5.0);
     direct += min(D * G, 60.0) * F * nl * PI * sun * sh * gl;
     // reflexo do céu
     vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
@@ -323,7 +324,9 @@ vec3 headlights(vec3 P, vec3 N, vec3 V, vec3 alb, float rough) {
       if (r < 130.0) {
         vec3 l = v / r;
         float e = headCone(P, i);
+        // o que está de frente para o farol, como o para-choque do carro à frente, não pode estourar
         float nl = sat(dot(N, l) * 0.9 + 0.12);
+        nl /= 1.0 + e * nl * 0.95;
         vec3 h = normalize(l + V);
         float sp = pow(max(dot(N, h), 0.0), mix(160.0, 6.0, rough)) * mix(1.6, 0.05, rough);
         sum += vec3(1.0, 0.93, 0.78) * e * (alb * nl + sp * 0.35 * step(0.0, dot(N, l)));

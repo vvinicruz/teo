@@ -13,16 +13,16 @@ import { fsMat } from './textures.js';
  */
 export const SKIES = {
   dourado: {
-    sun: [10, 14.5], sunCol: [7.6, 4.75, 2.3], zenith: [0.36, 0.33, 0.4], horizon: [1.5, 1.1, 0.7], anti: [0.7, 0.6, 0.66], fall: 2.4, fill: 0.62,
-    glow: [0.85, 0.5], cloud: [0.62, 0.8, 0.6, 3.0], cloudLit: [1.3, 1.0, 0.74], cloudDark: [0.36, 0.3, 0.33],
-    fog: [0.0014, 0.05, 0.88, 0.00005, 0.5], exposure: 0.94, disc: 26, head: 0.35, shafts: 0.6, wind: 0.6,
-    grade: { shadow: [0.92, 0.94, 1.2], light: [1.05, 1.0, 0.9], sat: 1.04, contrast: 1.1 },
+    sun: [10, 14.5], sunCol: [7.6, 4.6, 2.35], zenith: [0.25, 0.235, 0.31], horizon: [1.06, 0.78, 0.55], anti: [0.52, 0.45, 0.55], fall: 2.4, fill: 0.74,
+    glow: [0.8, 0.5], cloud: [0.62, 0.85, 0.6, 3.0], cloudLit: [0.92, 0.7, 0.55], cloudDark: [0.25, 0.21, 0.26],
+    fog: [0.0014, 0.05, 0.88, 0.00005, 0.5], exposure: 0.7, disc: 26, head: 0.35, shafts: 0.6, wind: 0.6,
+    grade: { shadow: [0.88, 0.9, 1.26], light: [1.05, 0.98, 0.91], sat: 1.05, contrast: 1.15 },
   },
   rosado: {
-    sun: [-9, 8.5], sunCol: [7.8, 3.7, 1.9], zenith: [0.25, 0.27, 0.48], horizon: [1.6, 0.86, 0.66], anti: [0.62, 0.48, 0.72], fall: 2.4, fill: 0.66,
-    glow: [1.15, 0.55], cloud: [0.52, 0.75, 0.55, 2.4], cloudLit: [2.0, 1.0, 0.78], cloudDark: [0.3, 0.25, 0.4],
-    fog: [0.0017, 0.05, 0.93, 0.0001, 0.55], exposure: 1.05, disc: 20, head: 0.4, shafts: 0.8, wind: 0.4,
-    grade: { shadow: [0.93, 0.93, 1.22], light: [1.05, 0.98, 0.93], sat: 1.08, contrast: 1.09 },
+    sun: [-9, 8.5], sunCol: [7.8, 3.8, 2.0], zenith: [0.19, 0.205, 0.37], horizon: [1.2, 0.68, 0.53], anti: [0.47, 0.37, 0.56], fall: 2.4, fill: 0.82,
+    glow: [1.0, 0.55], cloud: [0.52, 0.8, 0.55, 2.4], cloudLit: [1.5, 0.8, 0.64], cloudDark: [0.23, 0.195, 0.32],
+    fog: [0.0017, 0.05, 0.93, 0.0001, 0.55], exposure: 0.72, disc: 20, head: 0.4, shafts: 0.8, wind: 0.4,
+    grade: { shadow: [0.88, 0.93, 1.2], light: [1.03, 0.99, 0.94], sat: 1.02, contrast: 1.14 },
   },
   aurora: {
     sun: [14, 22], sunCol: [0.3, 0.42, 0.66], zenith: [0.012, 0.022, 0.05], horizon: [0.05, 0.085, 0.13], anti: [0.03, 0.05, 0.09], fall: 3.2,
@@ -55,10 +55,10 @@ export const SKIES = {
     grade: { shadow: [0.95, 0.98, 1.12], light: [1.05, 1.0, 0.92], sat: 1.09, contrast: 1.08 },
   },
   poente: {
-    sun: [-8, 10], sunCol: [8.8, 4.0, 1.55], zenith: [0.2, 0.23, 0.44], horizon: [1.9, 0.92, 0.44], anti: [0.56, 0.42, 0.56], fall: 2.3, fill: 0.72,
-    glow: [1.3, 0.6], cloud: [0.48, 0.8, 0.55, 2.6], cloudLit: [2.4, 1.08, 0.55], cloudDark: [0.3, 0.23, 0.33],
-    fog: [0.0019, 0.03, 0.93, 0.00018, 0.55], exposure: 0.98, disc: 18, head: 0.5, shafts: 1.1, wind: 0.7,
-    grade: { shadow: [0.94, 0.93, 1.18], light: [1.06, 0.99, 0.9], sat: 1.06, contrast: 1.1 },
+    sun: [-8, 10], sunCol: [8.4, 4.2, 1.9], zenith: [0.16, 0.19, 0.36], horizon: [1.35, 0.74, 0.44], anti: [0.42, 0.36, 0.5], fall: 2.4, fill: 0.95,
+    glow: [1.15, 0.6], cloud: [0.48, 0.85, 0.55, 2.6], cloudLit: [1.7, 0.84, 0.5], cloudDark: [0.23, 0.19, 0.28],
+    fog: [0.0013, 0.03, 0.9, 0.00016, 0.5], exposure: 1.02, disc: 18, head: 0.5, shafts: 0.95, wind: 0.7,
+    grade: { shadow: [0.88, 0.94, 1.24], light: [1.04, 1.0, 0.93], sat: 1.0, contrast: 1.12 },
   },
   luar: {
     sun: [12, 25], sunCol: [0.5, 0.62, 0.86], zenith: [0.014, 0.024, 0.056], horizon: [0.085, 0.12, 0.18], anti: [0.04, 0.062, 0.11], fall: 3.0,
