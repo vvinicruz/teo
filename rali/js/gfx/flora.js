@@ -749,10 +749,11 @@ in vec3 vP; in vec2 vT; in float vH; flat in vec4 vIn; flat in vec4 vRow; flat i
 uniform sampler2D uShotA, uShotB;
 uniform float uSolid;
 void main() {
-  float dz = ign(gl_FragCoord.xy + 17.0);
+  // o mesmo pontilhado da árvore de verdade, ao contrário: um ocupa os furos do outro e a troca não deixa buraco
   float keep = max(vIn.z, uSolid);
-  if (keep < 1.0 && dz >= keep) discard;
-  float v = floor(vRow.y + ign(gl_FragCoord.yx + 41.0));
+  if (keep < 1.0 && ign(gl_FragCoord.xy) >= keep) discard;
+  // só mistura dois ângulos perto da virada; no resto fica com um retrato só, de contorno limpo
+  float v = floor(vRow.y + 0.5 + (ign(gl_FragCoord.yx + 41.0) - 0.5) * 0.3);
   v = mod(v, 8.0);
   vec2 cell = vec2(1.0 / 8.0, 1.0 / 4.0);
   vec2 uv = (vec2(v, vRow.x) + clamp(vT, 0.004, 0.996)) * cell;
