@@ -3,6 +3,7 @@
  * só começa depois de um toque, como os navegadores exigem, e nunca derruba o jogo se falhar.
  */
 import { clamp, rng, smooth } from './util.js';
+import { Vigia } from './vigia.js';
 
 const TWO = Math.PI * 2;
 
@@ -91,12 +92,13 @@ export class Som {
     this.rivals = [];
     this.next = 0;
     this.scene = null;
+    this.guard = new Vigia(() => this.renew());
   }
 
   /** chame dentro de um toque ou clique. */
-  async start() {
+  start() {
     if (this.ctx) {
-      if (this.ctx.state !== 'running') await this.ctx.resume().catch(() => {});
+      this.touch();
       return;
     }
     const Ctx = window.AudioContext ?? window.webkitAudioContext;
@@ -104,11 +106,35 @@ export class Som {
     try {
       this.ctx = new Ctx({ latencyHint: 'interactive' });
       this.build();
-      await this.ctx.resume().catch(() => {});
+      // o aparelho pode demorar a liberar o som, então nada aqui espera por ele
+      this.guard.keep(this.ctx);
       if (this.scene) this.setScene(this.scene);
+      this.setVolume(this.volume);
+      this.play(this.on);
     } catch {
       this.ctx = null;
     }
+  }
+
+  /** qualquer toque ou tecla: é a hora em que o aparelho deixa o som voltar. */
+  touch() {
+    this.guard.touch();
+  }
+
+  /** joga fora um som que não volta mais e monta outro igual. */
+  renew() {
+    const old = this.ctx;
+    this.ctx = null;
+    this.rivals = [];
+    this.air = null;
+    this.grainSrc = null;
+    old?.close().catch(() => {});
+    this.start();
+  }
+
+  /** dá para mandar som agora? senão, tudo que ficou na fila sairia junto quando ele voltasse. */
+  get ready() {
+    return !!this.ctx && !this.guard.lost;
   }
 
   build() {
@@ -205,19 +231,20 @@ export class Som {
   play(on) {
     this.on = on;
     if (!this.ctx) return;
+    if (on) this.guard.check();
     this.world.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, on ? 0.12 : 0.05);
     this.ambient.gain.setTargetAtTime(on ? 1 : 0.55, this.ctx.currentTime, 0.3);
   }
 
   hush(hidden) {
-    if (!this.ctx) return;
-    if (hidden) this.ctx.suspend().catch(() => {});
-    else this.ctx.resume().catch(() => {});
+    this.guard.leave(hidden);
   }
 
   setScene(scene) {
     this.scene = scene;
     if (!this.ctx) return;
+    // montar o percurso trava a página, e é aí que o iphone perde a saída de som
+    this.guard.reopen();
     const { map, sky } = scene;
     const { gain, filter, loop } = this.make;
     const g = GROUND[map];
@@ -260,7 +287,7 @@ export class Som {
   /** `s` = { rpm, throttle, boost, speed, slide, off, kind, air, rivals: [{ dist, side, rpm, throttle }] } */
   update(dt, s) {
     const { ctx } = this;
-    if (!ctx || ctx.state !== 'running') return;
+    if (!this.ready || ctx.state !== 'running') return;
     const t = ctx.currentTime;
     const set = (param, v, tau = 0.04) => param.setTargetAtTime(v, t, tau);
     if (this.on) {
@@ -308,7 +335,7 @@ export class Som {
   }
 
   tone(f0, f1, dur, vol, type = 'sine', to = this.master, delay = 0) {
-    if (!this.ctx) return;
+    if (!this.ready) return;
     const t = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -324,7 +351,7 @@ export class Som {
   }
 
   burst(type, f0, f1, q, dur, vol, delay = 0, to = this.master) {
-    if (!this.ctx) return;
+    if (!this.ready) return;
     const t = this.ctx.currentTime + delay;
     const s = this.ctx.createBufferSource();
     s.buffer = this.noise;

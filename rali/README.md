@@ -62,7 +62,8 @@ dá para ligar e desligar cada uma dentro do jogo, em "12 técnicas", ou ver o f
 
 - `js/routes.js`, `track.js`, `world.js`: percursos, relevo, obstáculos e vegetação
 - `js/physics.js`, `driver.js`, `race.js`: carro, rivais e regras da corrida
-- `js/jogo.js`, `camera.js`, `som.js`, `controles.js`: o jogo rodando
+- `js/jogo.js`, `camera.js`, `controles.js`: o jogo rodando
+- `js/som.js`, `vigia.js`: o som, e o vigia que religa ele quando o aparelho corta
 - `js/menu.js`, `painel.js`, `main.js`: menus e painel da corrida
 - `js/tecnicas.js`, `cenas.js`: o filme das 12 técnicas
 - `js/gfx/`: tudo que é desenho. `view.js` tem as três qualidades (leve, média e alta) e ajusta a resolução sozinho para a corrida ficar lisa
@@ -78,6 +79,7 @@ node rali/testes/percursos.mjs           # todo percurso tem passagem livre e n�
 node rali/testes/corridas.mjs [mapa]     # corridas inteiras, nos três ritmos, sem carro preso
 node rali/testes/jogador.mjs             # um jogador comum consegue terminar e disputar
 node rali/testes/filme.mjs [mapa]        # o filme das técnicas passa sem batida nem câmera tampada
+node rali/testes/som.mjs                 # o som volta sozinho quando o aparelho corta, congela ou trava
 ```
 
 os retratos da pasta `img/`, que aparecem enquanto o cenário carrega, são tirados do próprio jogo. mudou o visual de um percurso? gere de novo (precisa do playwright):

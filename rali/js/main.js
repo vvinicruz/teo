@@ -136,17 +136,22 @@ function start(saved) {
     },
     paint: () => jogo.repaint(),
     resume() {
+      som.start();
       menu.go(null);
       painel.root.hidden = false;
       jogo.resume();
     },
-    restart: () => race(),
+    restart() {
+      som.start();
+      race();
+    },
     quit() {
       painel.show(null);
       jogo.quit();
       menu.go('inicio');
     },
     next() {
+      som.start();
       const { map, route } = menu.next;
       guarda.set({ map: map.id, route: route.id });
       jogo.quit();
@@ -300,10 +305,8 @@ function start(saved) {
     if (document.hidden && jogo.state === 'corrida') pause();
     som.hush(document.hidden);
   });
-  // o ios às vezes pausa o som ao voltar de outro app; o próximo toque religa
-  document.addEventListener('pointerup', () => {
-    if (som.ctx && som.ctx.state !== 'running' && !document.hidden) som.ctx.resume().catch(() => {});
-  });
+  // quando o aparelho corta o som, quase sempre só um toque ou uma tecla tem permissão de religar
+  for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) window.addEventListener(type, () => som.touch(), { capture: true, passive: true });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
 
   apply();
