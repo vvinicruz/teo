@@ -25,7 +25,7 @@ function deadTree(mapId, seed, L, R, lush, whole) {
   for (let i = 0; i <= n; i++) {
     const t = i / n;
     pts.push(axis(t));
-    rad.push(R * lerp(1, whole ? 0.16 : 0.66, t ** (whole ? 0.9 : 1.1)) * (t < 0.08 ? 1.25 : 1));
+    rad.push(R * lerp(1, whole ? 0.16 : 0.8, t ** (whole ? 0.9 : 1.1)) * (t < 0.08 ? 1.25 : 1));
   }
   m.tube(pts, rad, 14, 0, { vScale: 0.42, ao: () => 0.85, sway: () => 0, rib: (a) => 1 + 0.05 * Math.sin(a * 3 + seed * 20) + 0.035 * Math.sin(a * 7), cap: !whole });
   // torrão de terra e raízes
@@ -51,7 +51,7 @@ function deadTree(mapId, seed, L, R, lush, whole) {
     m.tube([p, p.map((v, i) => v + d[i] * (R * 0.6 + len))], [0.045, 0.018], 5, 0, { vScale: 1, ao: () => 0.9, cap: true });
   }
   if (mapId === 'serra') {
-    const rows = whole ? 20 : 15;
+    const rows = whole ? 20 : 6;
     let turn = r() * TAU;
     for (let l = 0; l < rows; l++) {
       const t = lerp(whole ? 0.13 : 0.24, 0.985, l / (rows - 1));
@@ -64,9 +64,10 @@ function deadTree(mapId, seed, L, R, lush, whole) {
       }
     }
   } else if (mapId === 'mata') {
-    const limbs = whole ? 9 : 6;
+    // a que já estava no chão foi serrada para abrir passagem: sobra o tronco grosso, com a madeira clara no corte
+    const limbs = whole ? 9 : 2;
     for (let k = 0; k < limbs; k++) {
-      const t = lerp(whole ? 0.5 : 0.42, 0.98, k / (limbs - 1));
+      const t = whole ? lerp(0.5, 0.98, k / (limbs - 1)) : 0.3 + k * 0.17;
       const a = k * 2.39996 + r();
       const p = axis(t);
       const len = r.range(0.7, 1.35) * (1.15 - t * 0.5);
@@ -79,8 +80,9 @@ function deadTree(mapId, seed, L, R, lush, whole) {
         const q = r() * TAU;
         const h = Math.sqrt(1 - u * u);
         const o = [h * Math.cos(q), u, h * Math.sin(q)];
-        const s = r.range(0.45, 0.8);
-        leafCard(m, e.map((v, i) => v + o[i] * s), o, r.range(0.75, 1.1), 0, r.range(0.55, 1), 0, r);
+        // galho serrado: folhas soltas em volta da ponta, sem formar bola
+        const s = whole ? r.range(0.45, 0.8) : r.range(0.05, 0.62);
+        leafCard(m, e.map((v, i) => v + o[i] * s), o, r.range(0.75, 1.1), 0, r.range(0.55, 1), 0, r, whole ? 0.5 : 1.4);
       }
     }
     for (let k = 0; k < 5; k++) frond(m, axis(r.range(0.1, 0.5)), r() * TAU, r.range(0.5, 0.9), 1.2, 1.1, 0.2, 2, r, 0.5, 0, 4);

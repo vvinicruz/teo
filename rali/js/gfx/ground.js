@@ -504,6 +504,8 @@ export function* buildTerrain(track, group, material, shade) {
   const nx = Math.ceil((maxX - minX) / TC);
   const nz = Math.ceil((maxZ - minZ) / TC);
   const loc = {};
+  // paredão é íngreme demais para a malha de 6 m: a crista vira dente de serra
+  const fine = track.map.id === 'chapada' ? 4 : 6;
   for (let cz = 0; cz < nz; cz++) {
     for (let cx = 0; cx < nx; cx++) {
       const x0 = minX + cx * TC;
@@ -511,7 +513,7 @@ export function* buildTerrain(track, group, material, shade) {
       let near = Infinity;
       for (let a = 0; a <= 2; a++) for (let b = 0; b <= 2; b++) near = Math.min(near, track.farDist(x0 + (a * TC) / 2, z0 + (b * TC) / 2));
       if (near > 430) continue;
-      const cell = near < 105 ? 6 : near < 230 ? 12 : 24;
+      const cell = near < 105 ? fine : near < 230 ? 12 : 24;
       const m = TC / cell;
       const w = m + 3;
       const hs = new Float32Array(w * w);
@@ -550,7 +552,10 @@ export function* buildTerrain(track, group, material, shade) {
       for (let j = 0; j < m; j++) {
         for (let i = 0; i < m; i++) {
           const a = i + j * (m + 1);
-          idx.push(a, a + m + 1, a + 1, a + 1, a + m + 1, a + m + 2);
+          // corta o quadrado na diagonal mais nivelada, para a aresta seguir a crista
+          const k = i + 1 + (j + 1) * w;
+          if (Math.abs(hs[k] - hs[k + w + 1]) < Math.abs(hs[k + 1] - hs[k + w])) idx.push(a, a + m + 1, a + m + 2, a, a + m + 2, a + 1);
+          else idx.push(a, a + m + 1, a + 1, a + 1, a + m + 1, a + m + 2);
         }
       }
       // saia nas bordas, para não abrir fresta entre pedaços de resolução diferente

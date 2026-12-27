@@ -658,6 +658,10 @@ void main() {
   plant(vUv2, vExt, vP, vIn.y, gl_FrontFacing, 0.0, n, alb, alpha, rough, thin, ao, snow);
   if (alpha < 0.5) discard;
   if (vIn.z > 0.0 && ign(gl_FragCoord.xy) < vIn.z) discard;
+#if defined(ONE) && MAP == 2
+  // madeira morta, desbotada pelo sol: precisa aparecer contra a terra vermelha
+  if (vExt.x < 0.5) alb = alb * 1.35 + vec3(0.085, 0.078, 0.066);
+#endif
   vec3 V = normalize(cameraPosition - vP);
   float fA = FXV(FX_RUIDO), fN = FXV(FX_NORMAIS);
 #if MAP == 0

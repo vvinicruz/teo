@@ -204,6 +204,12 @@ function decorate(track, r, wet) {
       if (clear(s, d)) out.signs.push({ ...q, side });
     }
   }
+  // o que já está caído na pista ganha duas setas na frente, apontando o lado livre
+  for (const h of hazards) {
+    if (!['tronco', 'toras', 'pedra'].includes(h.type)) continue;
+    const w = hw[Math.round(h.s)];
+    for (const [k, back] of [[0.42, 5.2], [0.8, 4.4]]) out.signs.push({ ...spot(h.s - h.span - back, h.side * w * k), side: h.side });
+  }
   out.arches.push({ ...spot(startS, 0), w: hw[startS], kind: 'largada' }, { ...spot(finishS, 0), w: hw[finishS], kind: 'chegada' });
   const crowd = (s0, side, count, spread) => {
     for (let i = 0; i < count; i++) {

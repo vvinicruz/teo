@@ -541,7 +541,7 @@ function placeHazards(track, r) {
       const b = world(h.s - skew * 0.4, tip);
       h.root = a;
       h.tip = b;
-      h.radius = map.id === 'chapada' ? 0.3 : r.range(0.34, 0.42);
+      h.radius = map.id === 'chapada' ? 0.36 : r.range(0.34, 0.42);
       h.seed = r();
       h.shapes.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r: h.radius + 0.12, y: Math.max(a.y, b.y) + 0.9 });
       h.lo = Math.min(tip, rootD);

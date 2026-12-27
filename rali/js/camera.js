@@ -123,10 +123,11 @@ export class Camera {
     this.lens(lerp(72, 58, this.wide) + fast * 8, dt, 3);
     const t = this.t * 9;
     const amp = 0.004 + fast * 0.008 + this.shake ** 2 * 0.12;
-    const y = c.y + 1.02 - Math.sin(c.pitch) * 0.95 + noise2(t, 2.2) * amp;
-    const x = c.x + s * 0.95 + noise2(t, 5.1) * amp;
-    const z = c.z + k * 0.95;
-    this.aim(x, y, z, x + s * 10, y - 0.55 - Math.sin(c.pitch) * 9, z + k * 10);
+    // alto o bastante para o corte da lente não atravessar o capô
+    const y = c.y + 1.24 - Math.sin(c.pitch) * 0.6 + noise2(t, 2.2) * amp;
+    const x = c.x + s * 0.6 + noise2(t, 5.1) * amp;
+    const z = c.z + k * 0.6;
+    this.aim(x, y, z, x + s * 10, y - 0.75 - Math.sin(c.pitch) * 9, z + k * 10);
     this.cam.rotateZ(-c.roll * 0.8);
   }
 
