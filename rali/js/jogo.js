@@ -647,7 +647,9 @@ export class Jogo {
     const me = poses[0];
     const { safe } = race;
     const ghost = safe > 0 && this.state === 'corrida' ? 0.25 + 0.3 * (0.5 + 0.5 * Math.sin(this.time * 24)) : 0;
-    garage.update(poses, Math.max(dt, 0.001), { lamps: 1, ghost });
+    // parado de frente para a câmera, o farol cheio esconderia o carro
+    const lamps = this.state === 'corrida' || this.state === 'filme' ? 1 : 0.32;
+    garage.update(poses, Math.max(dt, 0.001), { lamps, ghost });
     const down = stage.update(view.camera, race.cars, live);
     for (const k of down) {
       particles.burst(k.x, k.y + 0.5, k.z, 4, race.player.vx * 0.6, race.player.vz * 0.6, P.LASCA);

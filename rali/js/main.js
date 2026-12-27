@@ -219,6 +219,15 @@ function start(saved) {
     }
   }
   $('b-pausa').addEventListener('click', pause);
+  // na corrida quem escuta o esc são os controles; aqui ele fecha a pausa, o filme e as páginas do caderno
+  window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.repeat || (e.code !== 'Escape' && !(e.code === 'KeyP' && menu.page === 'pausa'))) return;
+    if (jogo.state === 'filme') pause();
+    else if (menu.page === 'pausa') act.resume();
+    else if (['carro', 'tecnicas', 'ajustes'].includes(menu.page)) menu.go(menu.back);
+    else return;
+    e.preventDefault();
+  });
   $('b-camera').addEventListener('click', () => {
     jogo.action('camera');
     menu.sync('camera');

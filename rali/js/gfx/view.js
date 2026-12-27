@@ -127,6 +127,9 @@ export class View {
     this.slow = 0;
     this.fast = 0;
     this.avg = 16;
+    /** milissegundos de corrida lisa antes de arriscar uma imagem mais nítida. dobra a cada tentativa que não deu certo. */
+    this.patience = 5000;
+    this.climbed = false;
     this.first = true;
     this.fxOn = new Array(12).fill(1);
   }
@@ -208,23 +211,31 @@ export class View {
     if (!(ms > 2 && ms < 400)) return;
     this.avg = damp(this.avg, ms, 1.4, ms / 1000);
     if (this.locked) return;
-    if (this.avg > 21.5) this.slow += ms;
+    const goal = this.half ? 33.4 : 16.7;
+    if (this.avg > goal * 1.28) this.slow += ms;
     else this.slow = Math.max(0, this.slow - ms * 0.5);
-    if (this.avg < 17.6) this.fast += ms;
+    if (this.avg < goal * 1.055) this.fast += ms;
     else this.fast = 0;
     if (this.slow > 700) {
       this.slow = 0;
-      this.fast = -6000;
-      const next = Math.max(this.q.min / this.q.max, this.scale * (this.avg > 32 ? 0.78 : 0.88));
+      this.fast = 0;
+      if (this.climbed) this.patience = Math.min(60000, Math.max(5000, this.patience) * 2);
+      this.climbed = false;
+      const next = Math.max(this.q.min / this.q.max, this.scale * (this.avg > goal * 1.9 ? 0.78 : 0.88));
       if (next < this.scale - 0.01) {
         this.scale = next;
         this.apply();
+      } else if (!this.half && Math.abs(this.avg - 33.4) < 2.6) {
+        // nem a menor imagem passou de 30 quadros: é o aparelho economizando bateria. aceita os 30 e devolve a nitidez
+        this.half = true;
+        this.patience = 900;
       } else {
         this.shed();
       }
-    } else if (this.fast > 5000 && this.scale < 1) {
+    } else if (this.fast > this.patience && this.scale < 1) {
       this.fast = 0;
-      this.scale = Math.min(1, this.scale * 1.08);
+      this.climbed = true;
+      this.scale = Math.min(1, this.scale * (this.half ? 1.16 : 1.08));
       this.apply();
     }
   }

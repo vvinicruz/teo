@@ -39,7 +39,8 @@ vec3 airLight(vec3 c, vec3 rd, vec3 tone, float glow) {
     if (uHeadP[i].w > 0.001) h += headCone(c, i);
     if (uTail[i].w > 0.001) { vec3 v = uTail[i].xyz - c; l += vec3(1.0, 0.05, 0.02) * uTail[i].w * 0.8 / (1.0 + dot(v, v) * 1.3); }
   }
-  l += vec3(1.0, 0.9, 0.72) * h * uHeadOn * 0.55;
+  // poeira colada num farol não pode virar clarão: a força satura
+  l += vec3(1.0, 0.9, 0.72) * h / (1.0 + h * 1.6) * uHeadOn * 0.55;
 #endif
   return tone * l;
 }
@@ -84,7 +85,7 @@ void main() {
   vec3 p = c + R * p2.x + U * p2.y;
   vQ = q;
   vZ = -(viewMatrix * vec4(c, 1.0)).z;
-  float close = smoothstep(0.5, 2.6, vZ);
+  float close = smoothstep(0.7, 3.8, vZ);
   vI = vec4(iB.x, iB.y * close, size, iB.w);
   vec3 col = tone.a > 0.5 ? tone.rgb * (1.0 - iB.w) : airLight(c, rd, tone.rgb, glow);
   vLit = vec4(col, tone.a);

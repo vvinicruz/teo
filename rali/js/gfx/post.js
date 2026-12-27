@@ -123,7 +123,7 @@ void main() {
       float r = sqrt(max(dot(v, v) - b * b, 0.0) + 0.0016);
       s += (atan((far - b) / r) + atan(b / r)) / r * (inner ? 1.0 : 0.7);
     }
-    sum += vec3(1.0, 0.86, 0.62) * s * uVol.w * smoothstep(-0.3, 0.75, face);
+    sum += vec3(1.0, 0.86, 0.62) * s * uVol.w * uHeadP[j].w * smoothstep(-0.3, 0.75, face);
   }
   o = vec4(sum, 1.0);
 }
