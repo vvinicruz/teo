@@ -145,9 +145,10 @@ export class Menu {
 
   /** andamento do carregamento dentro do próprio botão. */
   progress(f, text, waiting) {
-    const b = this.$('#largar');
-    b.style.setProperty('--p', f.toFixed(3));
-    b.toggleAttribute('data-esperando', waiting && f < 1);
+    const foot = this.$('#pe');
+    foot.style.setProperty('--p', f.toFixed(3));
+    foot.toggleAttribute('data-montando', f < 1);
+    this.$('#largar').toggleAttribute('data-esperando', waiting && f < 1);
     this.$('#largar-texto').textContent = waiting && f < 1 ? `${text}…` : 'largar';
     this.$('#preparo').textContent = f < 1 && !waiting ? `${text}…` : '';
   }

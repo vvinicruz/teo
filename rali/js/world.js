@@ -90,7 +90,10 @@ export function populate(track, amount = 1) {
         const sp = list[v];
         const grow = clamp(0.5 + 0.5 * noise2(x / 60 + 9, z / 60) + (r() - 0.5) * 0.7, 0, 1);
         const h = sp.h[0] + (sp.h[1] - sp.h[0]) * grow;
-        trees.push({ x, y: y - 0.05 * h * slope - 0.06, z, h, rot: r() * Math.PI * 2, v, tint: r(), s, d });
+        const one = { x, y: y - 0.05 * h * slope - 0.06, z, h, rot: r() * Math.PI * 2, v, tint: r(), s, d };
+        // canto de onde a câmera do menu olha o carro na largada
+        if (s > track.startS - 34 && s < track.startS - 14 && d > 0 && d < 16) continue;
+        trees.push(one);
         if (s >= 0 && dist < 17 && sp.r > 0) {
           const k = Math.floor(s / 8);
           (colliders[k] ??= []).push({ ax: x, az: z, bx: x, bz: z, r: Math.max(0.2, h * sp.r), y: y + h * 0.7, tree: trees.length - 1, soft: !!sp.low });

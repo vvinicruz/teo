@@ -168,8 +168,10 @@ legend { padding: 0; }
 .atalhos { display: flex; justify-content: space-between; gap: 4px; }
 .atalhos button { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px; background: none; font-weight: 600; font-size: 15.5px; white-space: nowrap; }
 .atalhos svg { width: 21px; height: 21px; stroke-width: 1.8; }
-#preparo { min-height: 18px; text-align: center; font-size: 13.5px; line-height: 18px; color: var(--tinta-2); }
-#preparo:empty { display: none; }
+/* enquanto o cenário é montado, um traço corre no alto do rodapé, sem empurrar nada */
+#pe { position: relative; }
+#pe::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 3px; background: var(--tinta); transform: scaleX(var(--p, 0)); transform-origin: left; opacity: 0; transition: transform .25s, opacity .4s .15s; }
+#pe[data-montando]::before { opacity: 1; }
 
 /* escolhas: rádio de verdade por baixo, para teclado e leitor de tela */
 .abas input, .segmento input, .percurso input, .pintura input, .chave input { position: absolute; opacity: 0; width: 1px; height: 1px; }
