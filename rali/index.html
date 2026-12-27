@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>rali bravo</title>
+<meta name="claude:search" content="Jogo de rali em 3D que roda no navegador, no celular em pé ou no computador. São 3 mapas (serra gelada, mata fechada e chapada) com 3 percursos cada, 3 rivais e obstáculos como árvores caídas, toras, pedras rolando, gelo e travessia de rio. As 12 técnicas de imagem que deixam o jogo realista podem ser ligadas e desligadas durante a corrida.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#1a1f1c">
+<link rel="preload" href="fontes/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fontes/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/rali.css">
+</head>
+<body data-tela="inicio">
+<main id="jogo">
+  <div id="palco">
+    <canvas id="tela"></canvas>
+    <picture id="foto"><source id="foto-deitada" media="(min-aspect-ratio: 1/1)" srcset="img/serra-bosque-d.jpg"><img id="foto-em-pe" src="img/serra-bosque-p.jpg" alt=""></picture>
+  </div>
+  <div id="pista" aria-hidden="true"></div>
+
+  <p class="marca" id="marca">rali bravo</p>
+
+  <div id="hud" hidden>
+    <div class="topo">
+      <span id="pos" aria-label="posição">P4</span>
+      <span id="barra" aria-hidden="true"></span>
+      <span id="vel"><b id="vel-num">0</b><small>km/h</small></span>
+    </div>
+    <div class="canto">
+      <svg id="mapinha" viewBox="0 0 72 72" aria-hidden="true"></svg>
+      <span id="relogio">0:00,0</span>
+    </div>
+    <div id="aviso">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="aviso-seta" d=""></path></svg>
+      <p><strong id="aviso-que"></strong><span id="aviso-dica"></span><span id="aviso-depois"></span></p>
+    </div>
+    <p id="recado" role="status"></p>
+    <p id="conta" aria-live="assertive"></p>
+    <div id="legenda">
+      <p id="legenda-titulo"></p>
+      <p id="legenda-frase"></p>
+      <p id="legenda-en" lang="en"></p>
+    </div>
+    <svg id="linha-guia" aria-hidden="true"></svg>
+    <div id="dica" hidden>
+      <span class="dedo" aria-hidden="true"></span>
+      <p id="dica-texto"></p>
+    </div>
+    <div class="botoes">
+      <button type="button" id="b-pausa" aria-label="pausar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5v14M15.5 5v14"></path></svg></button>
+      <button type="button" id="b-camera" aria-label="trocar de câmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"></path><circle cx="12" cy="13" r="3.4"></circle></svg></button>
+    </div>
+  </div>
+
+  <div id="toque">
+    <span id="guia" aria-hidden="true"><i></i></span>
+    <div class="setas">
+      <button type="button" id="t-esq" aria-label="virar à esquerda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+      <button type="button" id="t-dir" aria-label="virar à direita"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+    </div>
+    <div class="pedais">
+      <button type="button" id="t-mao">freio<br>de mão</button>
+      <button type="button" id="t-freio">freio</button>
+      <button type="button" id="t-gas">acelerar</button>
+    </div>
+  </div>
+
+  <aside id="folha" aria-label="menu">
+    <section data-pagina="inicio">
+      <div class="rolagem">
+        <h1 class="so-leitor" tabindex="-1" data-foco>rali bravo: escolha o percurso</h1>
+        <fieldset class="abas" id="mapas"><legend class="so-leitor">mapa</legend></fieldset>
+        <p id="mapa-frase" class="apoio"></p>
+        <fieldset id="percursos"><legend class="so-leitor">percurso</legend></fieldset>
+        <fieldset class="linha-escolha"><legend>ritmo dos rivais</legend><div class="segmento" id="ritmos"></div></fieldset>
+      </div>
+      <div class="rodape">
+        <button type="button" class="principal" id="largar" data-faz="start"><span id="largar-texto">largar</span></button>
+        <nav class="atalhos" aria-label="mais opções">
+          <button type="button" data-faz="carro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 16.5v-4l2-1 2.4-4.2h7.6l3.4 4.2 1.6.8v4.2zM8 8v3.5h9"></path><circle cx="7.6" cy="16.8" r="2"></circle><circle cx="16.6" cy="16.8" r="2"></circle></svg>carro</button>
+          <button type="button" data-faz="tecnicas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8.5 4.5L12 13 3.5 8.5zM4 12.6l8 4.2 8-4.2M4 16.4l8 4.1 8-4.1"></path></svg>12 técnicas</button>
+          <button type="button" data-faz="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"></path><circle cx="15.5" cy="7" r="2.4"></circle><circle cx="8.5" cy="17" r="2.4"></circle></svg>ajustes</button>
+        </nav>
+        <p id="preparo" role="status"></p>
+      </div>
+    </section>
+
+    <section data-pagina="carro" hidden>
+      <form id="form-carro">
+        <div class="rolagem">
+          <h2 tabindex="-1" data-foco>seu carro</h2>
+          <fieldset id="pinturas"><legend>pintura</legend></fieldset>
+          <div class="campos">
+            <label>nome no aerofólio<input id="nome" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label>
+            <label>número<input id="numero" type="text" inputmode="numeric" maxlength="2" autocomplete="off" enterkeyhint="done"></label>
+          </div>
+        </div>
+        <div class="rodape"><button type="submit" class="principal">pronto</button></div>
+      </form>
+    </section>
+
+    <section data-pagina="tecnicas" hidden>
+      <div class="rolagem">
+        <h2 tabindex="-1" data-foco>as 12 técnicas</h2>
+        <p class="apoio">cada uma deixa o jogo um pouco mais real. ligue e desligue para ver a diferença: a mudança sai do carro como uma onda verde.</p>
+        <div class="tecnicas-acoes">
+          <button type="button" class="secundario" data-faz="film">mostrar uma por uma</button>
+          <button type="button" class="simples" id="todas" data-faz="all">desligar todas</button>
+          <span id="quantas" role="status"></span>
+        </div>
+        <ul id="lista-tecnicas"></ul>
+      </div>
+      <div class="rodape"><button type="button" class="principal" data-faz="voltar">voltar</button></div>
+    </section>
+
+    <section data-pagina="ajustes" hidden>
+      <div class="rolagem">
+        <h2 tabindex="-1" data-foco>ajustes</h2>
+        <fieldset class="linha-escolha"><legend>direção no toque</legend><div class="segmento">
+          <label><input type="radio" name="steer" value="arrastar" data-ajuste="steer"><span>arrastar o dedo</span></label>
+          <label><input type="radio" name="steer" value="setas" data-ajuste="steer"><span>setas</span></label>
+        </div></fieldset>
+        <fieldset class="linha-escolha"><legend>resposta do volante</legend><div class="segmento">
+          <label><input type="radio" name="sense" value="leve" data-ajuste="sense"><span>suave</span></label>
+          <label><input type="radio" name="sense" value="normal" data-ajuste="sense"><span>normal</span></label>
+          <label><input type="radio" name="sense" value="rapida" data-ajuste="sense"><span>rápida</span></label>
+        </div></fieldset>
+        <fieldset class="linha-escolha"><legend>pedais ficam na</legend><div class="segmento">
+          <label><input type="radio" name="side" value="esquerda" data-ajuste="side"><span>esquerda</span></label>
+          <label><input type="radio" name="side" value="direita" data-ajuste="side"><span>direita</span></label>
+        </div></fieldset>
+        <label class="chave"><span class="chave-texto"><strong>acelerar sozinho</strong><span class="frase">no toque, o carro acelera e você cuida do volante e do freio</span></span><input type="checkbox" role="switch" data-ajuste="auto"><span class="pino"></span></label>
+        <label class="chave"><span class="chave-texto"><strong>ajuda na direção</strong><span class="frase">segura o carro nas curvas e alivia o pé antes das fechadas</span></span><input type="checkbox" role="switch" data-ajuste="help"><span class="pino"></span></label>
+        <fieldset class="linha-escolha"><legend>câmera</legend><div class="segmento">
+          <label><input type="radio" name="camera" value="perto" data-ajuste="camera"><span>perto</span></label>
+          <label><input type="radio" name="camera" value="longe" data-ajuste="camera"><span>longe</span></label>
+          <label><input type="radio" name="camera" value="capo" data-ajuste="camera"><span>capô</span></label>
+        </div></fieldset>
+        <label class="volume"><span>som</span><input type="range" min="0" max="100" step="1" data-ajuste="volume"></label>
+        <label class="chave"><span class="chave-texto"><strong>voz do navegador</strong><span class="frase">lê em voz alta as curvas e os obstáculos</span></span><input type="checkbox" role="switch" data-ajuste="voice"><span class="pino"></span></label>
+        <fieldset class="linha-escolha"><legend>qualidade da imagem</legend><div class="segmento">
+          <label><input type="radio" name="quality" value="leve" data-ajuste="quality"><span>leve</span></label>
+          <label><input type="radio" name="quality" value="media" data-ajuste="quality"><span>média</span></label>
+          <label><input type="radio" name="quality" value="alta" data-ajuste="quality"><span>alta</span></label>
+        </div></fieldset>
+        <p class="apoio" id="nota-qualidade">trocar a qualidade monta o cenário de novo. a resolução também se ajusta sozinha para a corrida ficar lisa.</p>
+        <div class="teclas">
+          <h3>no teclado</h3>
+          <dl>
+            <div><dt>setas ou w a s d</dt><dd>dirigir, acelerar e frear</dd></div>
+            <div><dt>espaço</dt><dd>freio de mão</dd></div>
+            <div><dt>c</dt><dd>trocar de câmera</dd></div>
+            <div><dt>r</dt><dd>voltar para a pista</dd></div>
+            <div><dt>esc ou p</dt><dd>pausar</dd></div>
+            <div><dt>m</dt><dd>tirar e pôr o som</dd></div>
+          </dl>
+        </div>
+      </div>
+      <div class="rodape"><button type="button" class="principal" data-faz="voltar">voltar</button></div>
+    </section>
+
+    <section data-pagina="pausa" hidden>
+      <div class="rolagem">
+        <h2 tabindex="-1" data-foco>pausa</h2>
+        <button type="button" class="principal" data-faz="resume">continuar</button>
+        <div class="dupla">
+          <button type="button" class="secundario" data-faz="restart">recomeçar</button>
+          <button type="button" class="secundario" data-faz="quit">trocar de percurso</button>
+        </div>
+        <nav class="atalhos" aria-label="mais opções">
+          <button type="button" data-faz="tecnicas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8.5 4.5L12 13 3.5 8.5zM4 12.6l8 4.2 8-4.2M4 16.4l8 4.1 8-4.1"></path></svg>12 técnicas</button>
+          <button type="button" data-faz="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"></path><circle cx="15.5" cy="7" r="2.4"></circle><circle cx="8.5" cy="17" r="2.4"></circle></svg>ajustes</button>
+        </nav>
+      </div>
+    </section>
+
+    <section data-pagina="fim" hidden>
+      <div class="rolagem">
+        <h2 id="fim-lugar" tabindex="-1" data-foco></h2>
+        <p class="fim-tempo"><b id="fim-tempo"></b><span id="fim-nota"></span></p>
+        <table><caption id="fim-onde"></caption><tbody id="fim-tabela"></tbody></table>
+      </div>
+      <div class="rodape">
+        <button type="button" class="principal" data-faz="restart">correr de novo</button>
+        <div class="dupla">
+          <button type="button" class="secundario" data-faz="next"><span>próximo<small id="proximo-nome"></small></span></button>
+          <button type="button" class="secundario" data-faz="quit">trocar de percurso</button>
+        </div>
+      </div>
+    </section>
+
+    <section data-pagina="erro" hidden>
+      <div class="rolagem">
+        <h2 id="erro-titulo" tabindex="-1" data-foco></h2>
+        <p id="erro-texto" class="apoio"></p>
+        <button type="button" class="principal" id="erro-botao" data-faz="retry">tentar de novo</button>
+      </div>
+    </section>
+  </aside>
+  <noscript><p class="sem-js">este jogo precisa de javascript ligado no navegador.</p></noscript>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

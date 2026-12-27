@@ -1,0 +1,303 @@
+/** liga tudo: página, menu, painel, controles, som e o jogo. */
+import { Controles } from './controles.js';
+import { Guarda } from './guarda.js';
+import { Jogo } from './jogo.js';
+import { Menu } from './menu.js';
+import { Painel } from './painel.js';
+import { findRoute } from './routes.js';
+import { Som } from './som.js';
+
+const $ = (id) => document.getElementById(id);
+const { body } = document;
+const page = document.documentElement;
+
+function start(saved) {
+  const guarda = new Guarda(saved ?? {});
+  const { data } = guarda;
+  const som = new Som();
+  som.volume = data.volume;
+  const painel = new Painel($('hud'));
+  let waiting = null; // o que fazer assim que o percurso ficar pronto
+  let teachT = 0;
+  let mute = null;
+
+  // --------------------------------------------------------------- jogo -> página
+
+  const ui = {
+    progress(f, text) {
+      menu.progress(f, text, !!waiting);
+      if (f === 0) delete body.dataset.vivo;
+    },
+    live() {
+      body.dataset.vivo = '';
+      frame();
+      menu.progress(1, '', false);
+      const go = waiting;
+      waiting = null;
+      go?.();
+    },
+    failed(error) {
+      console.error(error);
+      waiting = null;
+      trouble('não deu para montar este percurso', 'pode ter faltado memória no aparelho. feche outras abas e tente de novo, ou escolha a qualidade leve nos ajustes.', 'tentar de novo');
+    },
+    lost() {
+      waiting = null;
+      trouble('a imagem foi interrompida', 'o aparelho desligou os gráficos para poupar memória. seus tempos estão guardados.', 'voltar ao jogo');
+    },
+    count(n) {
+      painel.count(n);
+      if (n === 0 && !data.taught) {
+        guarda.set({ taught: true });
+        teachT = setTimeout(() => {
+          $('dica').hidden = true;
+        }, 2600);
+      }
+    },
+    message: (text) => painel.message(text),
+    frame(game, dt) {
+      const call = painel.update(game, dt);
+      if (call?.fresh && data.voice) som.say(call.now.say);
+    },
+    finish(r) {
+      body.dataset.tela = 'chegada';
+      painel.note(null);
+      const { big } = painel.el;
+      big.textContent = r.position === 1 ? 'vitória!' : 'chegada!';
+      big.dataset.n = '';
+      void big.offsetWidth;
+      big.dataset.n = 'fim';
+    },
+    results(r, rows) {
+      painel.show(null);
+      menu.result(r, rows);
+      menu.go('fim');
+    },
+    table: (rows) => menu.table(rows),
+    film: (game, f, spot, dt) => painel.film(game, f, spot, dt),
+    filmEnd() {
+      painel.show(null);
+      menu.go('tecnicas');
+    },
+  };
+
+  const controles = new Controles({
+    surface: $('pista'), left: $('t-esq'), right: $('t-dir'), gas: $('t-gas'), brake: $('t-freio'), hand: $('t-mao'), guide: $('guia'),
+  }, {
+    onKind: (kind) => body.toggleAttribute('data-toque', kind === 'toque'),
+    onAction(name) {
+      if (name === 'pausa') pause();
+      else if (name === 'mudo') {
+        mute = mute === null ? data.volume || 0.8 : null;
+        guarda.set({ volume: mute === null ? data.volume || 0.8 : 0 });
+        som.setVolume(data.volume);
+        menu.sync('volume');
+        painel.message(data.volume ? 'som ligado' : 'som desligado');
+      } else {
+        jogo.action(name);
+        menu.sync('camera');
+      }
+    },
+  });
+
+  // --------------------------------------------------------------- página -> jogo
+
+  const act = {
+    tap: () => som.tap(),
+    state: () => jogo.fx.on,
+    pick(map, route) {
+      photo(map, route);
+      waiting = null;
+      jogo.load(map, route, 420);
+    },
+    start() {
+      som.start();
+      whenReady(race);
+    },
+    view(name) {
+      body.dataset.tela = name ?? 'corrida';
+      jogo.scene = name === 'carro' ? 'carro' : 'inicio';
+      frame();
+    },
+    change(key) {
+      if (key === 'volume') som.setVolume(data.volume);
+      else if (key === 'quality') jogo.rebuild();
+      else if (key === 'voice' && data.voice) som.say('voz ligada');
+      apply();
+    },
+    paint: () => jogo.repaint(),
+    resume() {
+      menu.go(null);
+      painel.root.hidden = false;
+      jogo.resume();
+    },
+    restart: () => race(),
+    quit() {
+      painel.show(null);
+      jogo.quit();
+      menu.go('inicio');
+    },
+    next() {
+      const { map, route } = menu.next;
+      guarda.set({ map: map.id, route: route.id });
+      jogo.quit();
+      menu.go('inicio');
+      photo(map.id, route.id);
+      whenReady(race);
+      jogo.load(map.id, route.id);
+    },
+    toggle: (i) => jogo.live && jogo.toggle(i),
+    all() {
+      if (!jogo.live) return;
+      jogo.all(jogo.fx.count < 12);
+      menu.refreshTechs();
+    },
+    film() {
+      som.start();
+      // o filme passa no percurso do lago, como no vídeo; sem lago por perto não há o que espelhar
+      const { map, route } = findRoute(data.map, data.route);
+      if (!/!(lago|vau)/.test(route.path)) {
+        const wet = map.routes.find((r) => /!(lago|vau)/.test(r.path));
+        guarda.set({ map: map.id, route: wet.id });
+        photo(map.id, wet.id);
+        menu.go('inicio');
+        jogo.state = 'menu';
+        whenReady(film);
+        jogo.load(map.id, wet.id);
+      } else whenReady(film);
+    },
+    async retry() {
+      menu.go('inicio');
+      photo(data.map, data.route);
+      if (jogo.view) await jogo.rebuild();
+      else open();
+    },
+  };
+
+  const menu = new Menu($('folha'), guarda, act);
+  const jogo = new Jogo({ canvas: $('tela'), guarda, som, controles, ui });
+  // só para testes automáticos no computador de quem desenvolve
+  if (location.hostname === 'localhost') window.rali = { jogo, menu, painel, som, guarda, controles };
+
+  function whenReady(fn) {
+    if (jogo.live) return fn();
+    waiting = fn;
+    menu.progress(jogo.progress ?? 0, 'abrindo o mapa', true);
+    return undefined;
+  }
+
+  function race() {
+    const { route } = findRoute(data.map, data.route);
+    clearTimeout(teachT);
+    painel.route(route);
+    menu.go(null);
+    painel.show('corrida');
+    const hint = $('dica');
+    hint.hidden = data.taught;
+    hint.toggleAttribute('data-teclado', controles.kind !== 'toque');
+    $('dica-texto').textContent = controles.kind !== 'toque' ? 'setas ou w a s d para dirigir, espaço para o freio de mão'
+      : data.steer === 'setas' ? 'use as setas para virar' : 'arraste o dedo para os lados para virar';
+    jogo.start();
+  }
+
+  function film() {
+    const { route } = findRoute(data.map, data.route);
+    painel.route(route);
+    menu.go(null);
+    body.dataset.tela = 'filme';
+    painel.show('filme');
+    $('dica').hidden = true;
+    jogo.show();
+  }
+
+  function pause() {
+    if (jogo.state === 'filme') {
+      jogo.leaveFilm();
+      ui.filmEnd();
+    } else if (jogo.race?.state !== 'chegada' && jogo.pause()) {
+      painel.root.hidden = true;
+      menu.go('pausa');
+    }
+  }
+  $('b-pausa').addEventListener('click', pause);
+  $('b-camera').addEventListener('click', () => {
+    jogo.action('camera');
+    menu.sync('camera');
+  });
+
+  function trouble(title, text, button) {
+    $('erro-titulo').textContent = title;
+    $('erro-texto').textContent = text;
+    $('erro-botao').textContent = button;
+    painel.show(null);
+    delete body.dataset.vivo;
+    menu.go('erro');
+  }
+
+  /** retrato do percurso, que aparece na hora enquanto o cenário de verdade é montado. */
+  function photo(map, route) {
+    $('foto-deitada').srcset = `img/${map}-${route}-d.jpg`;
+    $('foto-em-pe').src = `img/${map}-${route}-p.jpg`;
+  }
+
+  function apply() {
+    controles.set(data);
+    body.dataset.dirige = data.steer;
+    body.dataset.lado = data.side;
+    body.toggleAttribute('data-auto', data.auto);
+  }
+
+  /** conta para a câmera qual pedaço da tela o caderno deixa livre. */
+  function frame() {
+    if (!jogo.camera) return;
+    const w = page.clientWidth;
+    const h = page.clientHeight;
+    const sheet = $('folha');
+    let box = [0, 0, w, h];
+    if (!sheet.hidden) {
+      const r = sheet.getBoundingClientRect();
+      box = w >= h ? [r.right, 0, w, h] : [0, 30, w, r.top];
+    }
+    const [x0, y0, x1, y1] = box;
+    jogo.camera.free = { x: (x0 + x1) / w - 1, y: 1 - (y0 + y1) / h, w: Math.max(0.2, (x1 - x0) / w), h: Math.max(0.2, (y1 - y0) / h) };
+  }
+
+  async function open() {
+    try {
+      jogo.open();
+    } catch (error) {
+      console.error(error);
+      trouble('este navegador não abriu o 3d', 'o jogo usa webgl 2. atualize o navegador ou tente em outro aparelho.', 'tentar de novo');
+      return;
+    }
+    frame();
+    jogo.load(data.map, data.route);
+  }
+
+  new ResizeObserver(() => {
+    jogo.resize();
+    frame();
+  }).observe($('palco'));
+  new ResizeObserver(frame).observe($('folha'));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && jogo.state === 'corrida') pause();
+    som.hush(document.hidden);
+  });
+  // o ios às vezes pausa o som ao voltar de outro app; o próximo toque religa
+  document.addEventListener('pointerup', () => {
+    if (som.ctx && som.ctx.state !== 'running' && !document.hidden) som.ctx.resume().catch(() => {});
+  });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+  apply();
+  body.toggleAttribute('data-toque', controles.kind === 'toque');
+  photo(data.map, data.route);
+  menu.go('inicio', true);
+  const type = Promise.all([document.fonts.load('800 100px Archivo', 'BRAVO 88'), document.fonts.load('600 20px Figtree')]);
+  Promise.race([type, new Promise((ok) => setTimeout(ok, 2500))]).catch(() => {}).then(open);
+
+  window.claude?.hot?.snapshot?.(() => ({ map: data.map, route: data.route, level: data.level }));
+}
+
+if (window.claude?.hot?.ready) window.claude.hot.ready(start);
+else start(window.claude?.hot?.data ?? {});

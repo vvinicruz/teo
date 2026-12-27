@@ -1,0 +1,89 @@
+/** guarda no aparelho os ajustes, o carro e os melhores tempos. sem permissão do navegador, vale só enquanto a página estiver aberta. */
+import { MAPS } from './routes.js';
+
+const KEY = 'rali:v1';
+
+const CHOICES = {
+  steer: ['arrastar', 'setas'],
+  sense: ['leve', 'normal', 'rapida'],
+  side: ['direita', 'esquerda'],
+  camera: ['perto', 'longe', 'capo'],
+  quality: ['leve', 'media', 'alta'],
+  paint: ['limao', 'laranja', 'amarelo', 'turquesa', 'preto'],
+};
+
+export const DEFAULTS = {
+  map: 'serra', route: 'bosque', level: 1,
+  paint: 'limao', name: 'BRAVO', num: '88',
+  steer: 'arrastar', sense: 'normal', side: 'direita', auto: true, help: true,
+  camera: 'perto', quality: 'media', volume: 0.8, voice: false,
+  best: {}, taught: false,
+};
+
+/** deixa só o que cabe no aerofólio: letras, números e espaço. */
+export const cleanName = (text) => String(text ?? '').normalize('NFC').toUpperCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trimStart().slice(0, 10);
+export const cleanNumber = (text) => String(text ?? '').replace(/\D/g, '').slice(0, 2);
+
+function valid(raw) {
+  const out = { ...DEFAULTS, best: {} };
+  if (!raw || typeof raw !== 'object') return out;
+  const map = MAPS.find((m) => m.id === raw.map);
+  if (map) {
+    out.map = map.id;
+    out.route = (map.routes.find((r) => r.id === raw.route) ?? map.routes[0]).id;
+  }
+  if ([0, 1, 2].includes(raw.level)) out.level = raw.level;
+  for (const [k, list] of Object.entries(CHOICES)) if (list.includes(raw[k])) out[k] = raw[k];
+  for (const k of ['auto', 'help', 'voice', 'taught']) if (typeof raw[k] === 'boolean') out[k] = raw[k];
+  if (Number.isFinite(raw.volume)) out.volume = Math.min(1, Math.max(0, raw.volume));
+  if (typeof raw.name === 'string') out.name = cleanName(raw.name).trim() || DEFAULTS.name;
+  if (typeof raw.num === 'string') out.num = cleanNumber(raw.num) || DEFAULTS.num;
+  for (const m of MAPS) {
+    for (const r of m.routes) {
+      const b = raw.best?.[`${m.id}/${r.id}`];
+      if (b && Number.isFinite(b.time) && b.time > 5) out.best[`${m.id}/${r.id}`] = { time: b.time, position: Math.min(4, Math.max(1, b.position | 0)) };
+    }
+  }
+  return out;
+}
+
+export class Guarda {
+  constructor(extra = {}) {
+    let raw = null;
+    try {
+      raw = JSON.parse(localStorage.getItem(KEY));
+    } catch {
+      // navegador sem armazenamento: segue com o padrão
+    }
+    this.data = valid({ ...raw, ...extra });
+  }
+
+  set(patch) {
+    Object.assign(this.data, patch);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(this.data));
+    } catch {
+      // idem
+    }
+  }
+
+  best(map, route) {
+    return this.data.best[`${map}/${route}`] ?? null;
+  }
+
+  /** anota o resultado. devolve se foi recorde e qual era o tempo anterior. */
+  record(map, route, time, position) {
+    const old = this.best(map, route);
+    const faster = !old || time < old.time;
+    const best = { time: faster ? time : old.time, position: old ? Math.min(old.position, position) : position };
+    this.set({ best: { ...this.data.best, [`${map}/${route}`]: best } });
+    return { first: !old, record: faster, previous: old?.time ?? null };
+  }
+}
+
+/** 83.27 -> 1:23,3 */
+export const clock = (t) => {
+  if (t === null || t === undefined) return '–';
+  const d = Math.max(0, Math.floor(t * 10 + 1e-6));
+  return `${Math.floor(d / 600)}:${String(Math.floor(d / 10) % 60).padStart(2, '0')},${d % 10}`;
+};

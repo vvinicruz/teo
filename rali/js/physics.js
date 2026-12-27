@@ -79,6 +79,7 @@ export class Car {
     this.gLong = 0;
     this.gLat = 0;
     this.slip = 0;
+    this.bank = 0;
     for (const w of this.wheels) {
       w.comp = STATIC;
       w.slide = 0;
@@ -249,6 +250,29 @@ export class Car {
       }
     }
 
+    // barranco de neve, barro ou areia na beira: devolve o carro para a pista sem parar ele de vez
+    const edge = Math.abs(this.d) - track.hw[clamp(Math.round(this.s), 0, track.n - 1)] + 0.45;
+    if (edge > 0 && edge < 7 && this.contact > 0) {
+      const i = clamp(Math.round(this.s), 0, track.n - 1);
+      const o = Math.sign(this.d);
+      // direção para fora da pista neste ponto
+      const ox = -track.tz[i] * o;
+      const oz = track.tx[i] * o;
+      const firm = track.map.barranco * (1 - track.mirror(this.x, this.z)) * this.contact;
+      const going = Math.max(0, this.vx * ox + this.vz * oz);
+      const push = firm * (Math.min(edge, 1.6) * 0.8 + going * 0.34 * Math.min(edge, 1));
+      this.vx -= ox * push * dt;
+      this.vz -= oz * push * dt;
+      this.bank = Math.min(1, going * 0.25) * Math.min(1, edge);
+      if (u > 5) {
+        // a frente é empurrada para dentro, como quando o bico encosta no monte de neve
+        const turn = clamp(-this.headingError() * o, -0.6, 0.6) * o;
+        torque += (turn * 5.5 - this.yawRate * 0.5) * Math.min(edge, 1) * firm * 0.2 * S.inertiaYaw;
+      }
+    } else {
+      this.bank = 0;
+    }
+
     // integra o movimento
     const ax = (fLong * sin - fSide * cos) / S.mass;
     const az = (fLong * cos + fSide * sin) / S.mass;
@@ -412,6 +436,16 @@ export function hitShape(car, sh) {
   }
   nx /= dist;
   nz /= dist;
+  if (sh.soft) {
+    // muda ou arbusto: quebra, tira um pouco da velocidade e o carro segue
+    sh.off = true;
+    const v = Math.hypot(car.vx, car.vz);
+    car.vx *= 0.94;
+    car.vz *= 0.94;
+    car.hitX = sh.ax;
+    car.hitZ = sh.az;
+    return v * 0.12;
+  }
   const push = Math.min(min - Math.min(dist, min), 0.5);
   car.x += nx * push;
   car.z += nz * push;

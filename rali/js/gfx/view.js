@@ -335,6 +335,9 @@ export class View {
     renderer.setClearColor(0x000000, 0);
     renderer.clear();
     renderer.render(this.main, camera);
+    post.on.ao = this.fxOn[3] > 0;
+    post.on.vol = this.fxOn[9] > 0;
+    post.on.blur = this.fxOn[10] > 0;
     const hdr = post.light(camera, this.invVP);
     if (this.overlay) {
       renderer.setRenderTarget(hdr);

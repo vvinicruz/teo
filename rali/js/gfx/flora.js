@@ -1132,10 +1132,17 @@ export class Flora {
     for (const c of this.cells) {
       const i = c.ids.indexOf(index);
       if (i >= 0) {
+        (this.gone ??= []).push([c.data, i * 8 + 3, c.data[i * 8 + 3]]);
         c.data[i * 8 + 3] = 0.001;
         return;
       }
     }
+  }
+
+  /** devolve as árvores atropeladas, para recomeçar a corrida. */
+  restore() {
+    for (const [data, at, h] of (this.gone ?? []).reverse()) data[at] = h;
+    this.gone = [];
   }
 
   dispose() {

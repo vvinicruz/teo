@@ -19,9 +19,10 @@ export const MAPS = [
     blurb: 'neve funda, pinheiros carregados e um lago congelado no caminho',
     ground: 'neve',
     halfWidth: 4.9,
-    grip: 0.9,
-    offGrip: 0.62,
-    offDrag: 1.0,
+    grip: 1.03,
+    offGrip: 0.74,
+    offDrag: 0.62,
+    barranco: 5.6,
     routes: [
       {
         id: 'bosque',
@@ -64,9 +65,10 @@ export const MAPS = [
     blurb: 'barro vermelho, neblina, poças fundas e travessia de rio',
     ground: 'barro',
     halfWidth: 4.7,
-    grip: 0.92,
-    offGrip: 0.66,
-    offDrag: 0.8,
+    grip: 1.03,
+    offGrip: 0.76,
+    offDrag: 0.52,
+    barranco: 5.0,
     routes: [
       {
         id: 'jequitiba',
@@ -109,9 +111,10 @@ export const MAPS = [
     blurb: 'poeira, paredões de pedra e uma salina que vira espelho',
     ground: 'terra',
     halfWidth: 5.0,
-    grip: 0.98,
-    offGrip: 0.72,
-    offDrag: 0.55,
+    grip: 1.08,
+    offGrip: 0.82,
+    offDrag: 0.36,
+    barranco: 4.2,
     routes: [
       {
         id: 'poeira',

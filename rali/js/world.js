@@ -74,16 +74,18 @@ export function populate(track, amount = 1) {
           d = loc.d;
         }
         if (dist < d0 || dist > d1) continue;
-        const small = e < smallShare || (s >= 0 && dist < hw[Math.round(s)] + 4.6);
+        const small = e < smallShare || (s >= 0 && dist < hw[Math.round(s)] + 6.4);
         if (s >= 0) {
           const w = hw[clamp(Math.round(s), 0, n - 1)];
-          if (dist < w + (small ? 2.6 : 4.4)) continue;
+          if (dist < w + (small ? 3 : 6.2)) continue;
         }
         if (wet(x, z)) continue;
         if (fallen.some((h) => Math.hypot(h.root.x - x, h.root.z - z) < 3.6 || Math.hypot((h.root.x + h.tip.x) / 2 - x, (h.root.z + h.tip.z) / 2 - z) < 5)) continue;
         const y = track.terrainAt(x, z);
         const slope = Math.max(Math.abs(track.terrainAt(x + 1.5, z) - y), Math.abs(track.terrainAt(x, z + 1.5) - y)) / 1.5;
         if (slope > (kind === 'chapada' ? 0.42 : 0.85)) continue;
+        // na beira de paredão a malha do chão é mais lisa que o cálculo: a árvore ficaria no ar
+        if (kind === 'chapada' && [[5, 0], [-5, 0], [0, 5], [0, -5]].some(([i, j]) => Math.abs(track.terrainAt(x + i, z + j) - y) > 2.4)) continue;
         const v = pickFrom(small ? low : tall);
         const sp = list[v];
         const grow = clamp(0.5 + 0.5 * noise2(x / 60 + 9, z / 60) + (r() - 0.5) * 0.7, 0, 1);
@@ -91,7 +93,7 @@ export function populate(track, amount = 1) {
         trees.push({ x, y: y - 0.05 * h * slope - 0.06, z, h, rot: r() * Math.PI * 2, v, tint: r(), s, d });
         if (s >= 0 && dist < 17 && sp.r > 0) {
           const k = Math.floor(s / 8);
-          (colliders[k] ??= []).push({ ax: x, az: z, bx: x, bz: z, r: Math.max(0.2, h * sp.r), y: y + h * 0.7, tree: trees.length - 1 });
+          (colliders[k] ??= []).push({ ax: x, az: z, bx: x, bz: z, r: Math.max(0.2, h * sp.r), y: y + h * 0.7, tree: trees.length - 1, soft: !!sp.low });
         }
       }
     }

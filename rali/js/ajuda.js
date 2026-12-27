@@ -1,0 +1,49 @@
+/**
+ * ajuda na direção: dá uma mão para manter o carro na curva sem dirigir por ninguém.
+ * o volante de quem joga sempre manda; a ajuda só completa e nunca desvia de obstáculo.
+ */
+import { speedProfile } from './driver.js';
+import { SPEC } from './physics.js';
+import { clamp, lerp, smooth, wrapAngle } from './util.js';
+
+export class Ajuda {
+  constructor(track) {
+    this.track = track;
+    /** velocidade segura em cada metro para quem ainda está pegando o jeito. */
+    this.safe = speedProfile(track, 0.5);
+    this.p = {};
+  }
+
+  /** devolve o volante final. `user` = o que a pessoa pediu (-1 direita, 1 esquerda). */
+  steer(car, user, amount) {
+    if (amount <= 0 || car.speed < 3) return user;
+    const { track } = this;
+    const look = 7 + 0.42 * car.speed;
+    const i = clamp(Math.round(car.s + look), 0, track.n - 1);
+    // mira na pista à frente mantendo a faixa em que o carro já está
+    const edge = Math.max(track.hw[i] - 1.7, 1);
+    const d = clamp(car.d, -edge, edge) * 0.92;
+    track.toWorld(i, d, this.p);
+    const dx = this.p.x - car.x;
+    const dz = this.p.z - car.z;
+    const alpha = wrapAngle(Math.atan2(dx, dz) - car.yaw);
+    if (Math.abs(alpha) > 1.4) return user;
+    const delta = Math.atan2(2 * (SPEC.front + SPEC.rear) * Math.sin(alpha), Math.max(4, Math.hypot(dx, dz)));
+    const maxSteer = lerp(0.6, 0.15, smooth(4, 46, car.speed));
+    // compara o giro que a curva pede com o que o carro está fazendo: segura quando ele escapa de frente
+    const need = (2 * Math.sin(alpha) * car.speed) / Math.max(4, Math.hypot(dx, dz));
+    const road = clamp(delta / maxSteer + clamp(need - car.yawRate, -0.5, 0.5) * 0.9, -0.95, 0.95);
+    // quanto mais a pessoa vira, menos a ajuda interfere
+    const room = 1 - 0.72 * smooth(0.12, 0.85, Math.abs(user));
+    return clamp(user + road * amount * room, -1, 1);
+  }
+
+  /** alivia o acelerador (e freia um pouco) quando a curva vem forte demais para a velocidade. */
+  pedals(car, gas, brake, amount) {
+    if (amount <= 0 || brake > 0.05) return { gas, brake };
+    const { n } = this.track;
+    const goal = this.safe[clamp(Math.round(car.s + car.speed * 0.2), 0, n - 1)] * lerp(1.45, 1.12, amount);
+    const over = car.speed - goal;
+    return { gas: gas * (1 - smooth(-1.5, 2.5, over)), brake: clamp((over - 2.5) * 0.12, 0, 0.75) * amount };
+  }
+}

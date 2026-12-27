@@ -329,6 +329,8 @@ export class Post {
     });
     this.final = mk(FINAL_FS, { uSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uSharp: { value: 0.35 } });
     this.fx = { ao: true, vol: true, blur: true, bloom: true };
+    /** desliga de vez a etapa cuja técnica não está em uso, em vez de só esconder o resultado. */
+    this.on = { ao: true, vol: true, blur: true };
   }
 
   resize(w, h) {
@@ -385,7 +387,8 @@ export class Post {
     S.uCam.value.copy(camera.position);
     camera.getWorldDirection(S.uFwd.value);
     const u = this.compose.uniforms;
-    if (this.fx.ao) {
+    const vol = this.fx.vol && this.on.vol;
+    if (this.fx.ao && this.on.ao) {
       quad.draw(renderer, this.ao, this.aoA);
       this.smooth.uniforms.uSrc.value = this.aoA.texture;
       this.smooth.uniforms.uPx.value.set(1 / this.aoA.width, 1 / this.aoA.height);
@@ -398,14 +401,14 @@ export class Post {
       renderer.clear(true, false, false);
       u.uAo.value = this.aoB.texture;
     }
-    if (this.fx.vol) {
+    if (vol) {
       quad.draw(renderer, this.vol, this.volA);
       this.smooth.uniforms.uSrc.value = this.volA.texture;
       this.smooth.uniforms.uPx.value.set(1 / this.volA.width, 1 / this.volA.height);
       this.smooth.uniforms.uTol.value = 0.25;
       quad.draw(renderer, this.smooth, this.volB);
     }
-    u.uVolOn.value = this.fx.vol ? 1 : 0;
+    u.uVolOn.value = vol ? 1 : 0;
     u.uVolT.value = this.volB.texture;
     u.uColor.value = this.main.textures[0];
     quad.draw(renderer, this.compose, this.hdr);
@@ -416,7 +419,7 @@ export class Post {
   finish(screen) {
     const { renderer, quad } = this;
     let src = this.hdr;
-    if (this.fx.blur) {
+    if (this.fx.blur && this.on.blur) {
       this.blur.uniforms.uSrc.value = src.texture;
       quad.draw(renderer, this.blur, this.hdr2);
       src = this.hdr2;

@@ -54,6 +54,36 @@ const bell = (t) => {
   return c * c;
 };
 
+/**
+ * desenho rápido do percurso, para os mini-mapas: pontos [x, y] já virados para a largada ficar embaixo.
+ * esquerda na tela = esquerda de quem dirige.
+ */
+export function sketch(route, step = 6) {
+  const segs = parsePath(route.path);
+  const pts = [[0, 0]];
+  let th = 0;
+  let x = 0;
+  let y = 0;
+  let left = 0;
+  const marks = [];
+  for (const g of segs) {
+    const k = g.kind === 'S' ? 0 : (g.kind === 'L' ? 1 : -1) / g.radius;
+    left += g.len;
+    if (g.feature) marks.push({ type: g.feature, at: pts.length + Math.floor(g.len / step / 2) });
+    for (; left >= step; left -= step) {
+      th += k * step;
+      x -= Math.sin(th) * step;
+      y -= Math.cos(th) * step;
+      pts.push([x, y]);
+    }
+  }
+  const [ex, ey] = pts[pts.length - 1];
+  const turn = -Math.PI / 2 - Math.atan2(ey, ex);
+  const c = Math.cos(turn);
+  const s = Math.sin(turn);
+  return { points: pts.map(([a, b]) => [a * c - b * s, a * s + b * c]), marks, length: segs.reduce((a, g) => a + g.len, 0) };
+}
+
 export function buildTrack(map, route) {
   const r = rng(route.seed * 7919 + 17);
   const segs = [

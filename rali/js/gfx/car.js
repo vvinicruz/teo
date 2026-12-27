@@ -1,6 +1,6 @@
 /** o carro de rali: lataria esculpida, pintura por shader, aerofólio com nome, faróis e rodas. */
 import * as THREE from '../../vendor/three-0.187.0.min.js';
-import { TAU, clamp, damp, lerp } from '../util.js';
+import { TAU, clamp, damp, lerp, smooth } from '../util.js';
 import { BASE, HEAD, LIGHT, OUT, SKY, VS_COMMON } from './glsl.js';
 import { box, polygon, sculpt, smax, smin } from './sculpt.js';
 import { DEPTH_FS } from './flora.js';
@@ -563,9 +563,9 @@ in vec2 aMat;
 in mat4 iM;
 in mat4 iPrev;
 in vec4 iC; // cor do aro, giro
-out vec3 vP; out vec3 vN; out vec3 vO; out vec2 vT; out vec2 vM; flat out vec4 vC; flat out vec3 vAx;
+out vec3 vP; out vec3 vN; out vec3 vO; out vec2 vT; out vec2 vM; flat out vec4 vC; flat out vec3 vAx; flat out float vG;
 void main() {
-  vO = position; vT = uv; vM = aMat; vC = iC;
+  vO = position; vT = uv; vM = aMat; vC = iC; vG = iPrev[3].w - 1.0;
   vec3 p = (iM * vec4(position, 1.0)).xyz;
   vN = mat3(iM) * normal; vAx = mat3(iM) * vec3(1.0, 0.0, 0.0);
   vP = p;
@@ -575,9 +575,10 @@ void main() {
 const WHEEL_FS = /* glsl */ `
 precision highp float; precision highp int; precision highp sampler2DShadow;
 ${BASE}${SKY}${LIGHT}${HEAD}${OUT}
-in vec3 vP; in vec3 vN; in vec3 vO; in vec2 vT; in vec2 vM; flat in vec4 vC; flat in vec3 vAx;
+in vec3 vP; in vec3 vN; in vec3 vO; in vec2 vT; in vec2 vM; flat in vec4 vC; flat in vec3 vAx; flat in float vG;
 uniform float uDirt; uniform vec3 uDirtCol;
 void main() {
+  if (vG > 0.0 && ign(gl_FragCoord.xy) < vG) discard;
   fxBegin(vP);
   vec3 N = normalize(vN), V = normalize(cameraPosition - vP);
   float spin = clamp(abs(vC.w) / 34.0, 0.0, 1.0);
@@ -748,8 +749,9 @@ export class Garage {
     this.setText(c, look.name, look.num);
   }
 
-  /** copia a física para o desenho. `a` = mistura entre os dois últimos passos da física. */
+  /** copia a física para o desenho. `ghost` = transparência do jogador logo depois de voltar para a pista. */
   update(poses, dt, { lamps = 1, ghost = 0 } = {}) {
+    const eye = this.view.camera.position;
     const { e, q, p, one, m, m2 } = this.tmp;
     const { G, light } = this.view;
     poses.forEach((c, i) => {
@@ -763,7 +765,10 @@ export class Garage {
       if (k.first) u.uPrevModel.value.copy(u.uModel.value);
       u.uBrake.value = damp(u.uBrake.value, c.brake ? 1 : 0, 22, dt);
       u.uLampOn.value = lamps;
-      u.uGhost.value = i === 0 ? ghost : 0;
+      // rival entre a câmera e o carro fica translúcido, para ninguém dirigir às cegas
+      const near = i === 0 ? 0 : 0.86 * (1 - smooth(2.6, 4.6, Math.hypot(c.x - eye.x, c.z - eye.z)));
+      const see = i === 0 ? ghost : near;
+      u.uGhost.value = see;
       u.uDirt.value = c.dirt;
       const M = u.uModel.value;
       const f = new THREE.Vector3(0, 0, 1).transformDirection(M);
@@ -789,6 +794,7 @@ export class Garage {
         this.wm.array.set(m.elements, slot * 16);
         // giro muito rápido viraria serrilhado no desfoque: usa só o deslocamento
         m2.copy(m).setPosition(W.p.elements[12], W.p.elements[13], W.p.elements[14]);
+        m2.elements[15] = 1 + see;
         this.wp.array.set(m2.elements, slot * 16);
         this.wc.array.set([k.rim.x, k.rim.y, k.rim.z, s.spin], slot * 4);
       }

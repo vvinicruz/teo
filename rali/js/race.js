@@ -9,11 +9,11 @@ export const RIVALS = [
   { name: 'branco', skill: 0.14, bias: -0.7 },
   { name: 'vermelho', skill: 0.28, bias: 0.3 },
 ];
-/** ritmo dos rivais escolhido no menu. */
+/** ritmo dos rivais escolhido no menu. `ease` = quanto aliviam quando estão longe na frente; `chase` = quanto apertam atrás. */
 export const LEVELS = [
-  { id: 'passeio', name: 'passeio', add: 0.02 },
-  { id: 'disputa', name: 'disputa', add: 0.28 },
-  { id: 'campeao', name: 'campeão', add: 0.62 },
+  { id: 'passeio', name: 'passeio', add: 0, ease: 0.6, chase: 1 },
+  { id: 'disputa', name: 'disputa', add: 0.2, ease: 0.76, chase: 1.03 },
+  { id: 'campeao', name: 'campeão', add: 0.6, ease: 0.93, chase: 1.06 },
 ];
 export const COUNTDOWN = 3.6;
 
@@ -31,7 +31,8 @@ export class Race {
     this.cars = [this.player];
     this.drivers = [null];
     this.done = [null, null, null, null];
-    const add = LEVELS[level]?.add ?? 0.4;
+    this.level = LEVELS[level] ?? LEVELS[1];
+    const { add } = this.level;
     const s0 = track.startS;
     this.player.place(s0 - 34, 1.7, 0);
     RIVALS.forEach((r, i) => {
@@ -46,11 +47,14 @@ export class Race {
     this.best = 0;
     this.moving = track.hazards.filter((h) => h.type === 'cai' || h.type === 'rola');
     for (const h of this.moving) this.arm(h);
+    // mudas quebradas na corrida anterior voltam a ficar de pé
+    for (const list of colliders ?? []) for (const sh of list ?? []) if (sh.soft) sh.off = false;
   }
 
   arm(h) {
     h.state = 'espera';
     h.t = 0;
+    h.bounces = 0;
     if (h.type === 'cai') {
       h.angle = 0;
       h.rate = 0;
@@ -126,7 +130,7 @@ export class Race {
       const driver = this.drivers[i];
       const gap = cars[i].s - player.s;
       // rivais aliviam se abrirem demais e apertam se ficarem muito para trás.
-      driver.pace = gap > 0 ? lerp(1, 0.86, clamp((gap - 45) / 160, 0, 1)) : lerp(1, 1.05, clamp((-gap - 60) / 200, 0, 1));
+      driver.pace = gap > 0 ? lerp(1, this.level.ease, clamp((gap - 30) / 130, 0, 1)) : lerp(1, this.level.chase, clamp((-gap - 60) / 200, 0, 1));
       if (cars[i].s > track.finishS + 25) driver.cap = clamp((track.n - 14 - i * 9 - cars[i].s) * 0.5, 0, 40);
       driver.drive(dt, cars);
     }
@@ -247,7 +251,7 @@ export class Race {
           if (!list) continue;
           for (const sh of list) {
             const hit = hitShape(car, sh);
-            if (hit > 1.2) this.emit('bate', { car, power: hit, what: 'arvore', x: car.hitX, z: car.hitZ, tree: sh });
+            if (hit > (sh.soft ? 0 : 1.2)) this.emit('bate', { car, power: hit, what: sh.soft ? 'muda' : 'arvore', x: car.hitX, z: car.hitZ, tree: sh });
           }
         }
       }

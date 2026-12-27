@@ -1,0 +1,226 @@
+/** o painel por cima da corrida: posição, barra de 12 traços e velocidade como no vídeo, mais mini-mapa e avisos do navegador. */
+import { clock } from './guarda.js';
+import { REDLINE } from './physics.js';
+import { RIVAL_PAINTS } from './gfx/car.js';
+import { sketch } from './track.js';
+import { clamp } from './util.js';
+
+const NS = 'http://www.w3.org/2000/svg';
+export const svg = (tag, attrs = {}, parent = null) => {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  parent?.append(el);
+  return el;
+};
+
+/** encaixa o traçado num quadrado de lado `size`. */
+export function fitRoute(route, size, pad) {
+  const { points, marks, length } = sketch(route);
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const x1 = Math.max(...xs);
+  const y0 = Math.min(...ys);
+  const y1 = Math.max(...ys);
+  const k = (size - pad * 2) / Math.max(x1 - x0, y1 - y0);
+  const ox = (size - (x1 - x0) * k) / 2 - x0 * k;
+  const oy = (size - (y1 - y0) * k) / 2 - y0 * k;
+  const pts = points.map(([x, y]) => [x * k + ox, y * k + oy]);
+  return { pts, marks, length, d: pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('') };
+}
+
+const ANGLE = { 1: 168, 2: 118, 3: 82, 4: 52, 5: 28 };
+
+/** seta do caderno de navegação: sobe e dobra conforme a curva. */
+function turnPath(left, sev) {
+  const A = ((ANGLE[sev] ?? 40) * Math.PI) / 180;
+  const r = sev === 1 ? 4.2 : sev === 2 ? 5.5 : 9;
+  const side = left ? -1 : 1;
+  const x0 = 12 - side * (sev <= 2 ? 4.5 : 3);
+  const y0 = sev <= 2 ? 12 : 13.5;
+  const ex = x0 + side * r * (1 - Math.cos(A));
+  const ey = y0 - r * Math.sin(A);
+  const dx = side * Math.sin(A);
+  const dy = -Math.cos(A);
+  const l = sev === 1 ? 5 : 3.4;
+  const tx = ex + dx * l;
+  const ty = ey + dy * l;
+  const h = 3.7;
+  const wing = (s) => `${(tx - dx * h - dy * h * 0.8 * s).toFixed(1)} ${(ty - dy * h + dx * h * 0.8 * s).toFixed(1)}`;
+  return `M${x0} 21V${y0}A${r} ${r} 0 ${A > Math.PI ? 1 : 0} ${left ? 0 : 1} ${ex.toFixed(1)} ${ey.toFixed(1)}L${tx.toFixed(1)} ${ty.toFixed(1)}M${wing(1)}L${tx.toFixed(1)} ${ty.toFixed(1)}L${wing(-1)}`;
+}
+
+const HAZARD = {
+  free: (left) => (left ? 'M19 19V12H5M10 7L5 12L10 17' : 'M5 19V12H19M14 7L19 12L14 17'),
+  warn: 'M12 4L21 20H3ZM12 10V14.5M12 17.2V17.3',
+  jump: 'M3 19L13 11H16M9 7L17 5M17 5L13.4 2.6M17 5L14.6 8.8',
+  water: 'M3 9C6 6 9 12 12 9S18 6 21 9M3 15C6 12 9 18 12 15S18 12 21 15',
+};
+
+export class Painel {
+  constructor(root) {
+    const $ = (id) => root.querySelector(`#${id}`);
+    this.root = root;
+    this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica') };
+    this.segs = Array.from({ length: 12 }, () => {
+      const i = document.createElement('i');
+      this.el.bar.append(i);
+      return i;
+    });
+    this.was = {};
+    this.slow = 0;
+    this.guidePath = svg('path', {}, this.el.guide);
+    this.guideDot = svg('circle', { r: 6 }, this.el.guide);
+    this.guideCore = svg('circle', { r: 2.4, class: 'miolo' }, this.el.guide);
+  }
+
+  /** só mexe na página quando o valor muda. */
+  text(key, value) {
+    if (this.was[key] === value) return false;
+    this.was[key] = value;
+    this.el[key].textContent = value;
+    return true;
+  }
+
+  route(route) {
+    const { map } = this.el;
+    map.replaceChildren();
+    const fit = fitRoute(route, 72, 7);
+    this.fit = fit;
+    svg('path', { d: fit.d, class: 'fundo' }, map);
+    svg('path', { d: fit.d, class: 'faixa' }, map);
+    this.done = svg('path', { d: fit.d, class: 'feito', pathLength: 100, 'stroke-dasharray': '0 200' }, map);
+    this.dots = [2, 1, 0].map((i) => svg('circle', { r: 2.7, fill: RIVAL_PAINTS[i].a, class: 'ponto', 'data-i': i + 1 }, map));
+    this.dots.push(svg('circle', { r: 3.9, class: 'eu', 'data-i': 0 }, map));
+  }
+
+  /** `mode`: corrida | filme | null. */
+  show(mode) {
+    this.root.dataset.modo = mode ?? '';
+    this.root.hidden = !mode;
+    this.was = {};
+    this.el.big.dataset.n = '';
+    this.el.big.textContent = '';
+    this.el.toast.removeAttribute('data-on');
+    this.note(null);
+    if (mode !== 'filme') this.el.guide.removeAttribute('data-on');
+  }
+
+  bar(n) {
+    if (this.was.bar === n) return;
+    this.was.bar = n;
+    this.segs.forEach((e, i) => e.toggleAttribute('data-on', i < n));
+  }
+
+  base(jogo, dt) {
+    const { race } = jogo;
+    const me = race.player;
+    const place = race.position();
+    if (this.text('pos', `P${place}`) && this.place !== undefined && place !== this.place) {
+      this.el.pos.dataset.vai = place < this.place ? 'sobe' : 'desce';
+      clearTimeout(this.posT);
+      this.posT = setTimeout(() => delete this.el.pos.dataset.vai, 700);
+    }
+    this.place = place;
+    this.text('speed', String(Math.round(Math.abs(me.speed) * 3.6)));
+    this.slow -= dt;
+    if (this.slow > 0) return;
+    this.slow = 0.09;
+    const { pts } = this.fit;
+    for (const dot of this.dots) {
+      const c = race.cars[Number(dot.dataset.i)];
+      const k = clamp((c.s - 60) / 6, 0, pts.length - 1.001);
+      const i = Math.floor(k);
+      const f = k - i;
+      dot.setAttribute('cx', (pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f).toFixed(1));
+      dot.setAttribute('cy', (pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f).toFixed(1));
+    }
+    this.done.setAttribute('stroke-dasharray', `${((clamp(me.s - 60, 0, 1e5) / 6 / pts.length) * 100).toFixed(1)} 200`);
+  }
+
+  update(jogo, dt) {
+    this.base(jogo, dt);
+    const { race } = jogo;
+    const me = race.player;
+    // conta-giros: os três últimos traços só acendem na hora de trocar de marcha
+    this.bar(Math.round(clamp((me.rpm - 1300) / (REDLINE * 0.965 - 1300), 0, 1) * 12));
+    this.text('clock', clock(Math.max(0, race.done[0] ?? race.clock)));
+    const call = race.state === 'corrida' ? jogo.copilot.update(me.s, me.speed) : null;
+    this.note(call);
+    return call;
+  }
+
+  note(call) {
+    const { note, icon, what, tip, next } = this.el;
+    if (!call) {
+      if (this.was.note !== null) note.removeAttribute('data-on');
+      this.was.note = null;
+      return;
+    }
+    const { now, dist } = call;
+    if (this.was.note !== now) {
+      this.was.note = now;
+      note.setAttribute('data-on', '');
+      note.dataset.tipo = now.kind === 'curva' ? (now.sev <= 2 ? 'forte' : 'curva') : now.block ? 'perigo' : 'atencao';
+      const wet = now.type === 'poca' || now.type === 'vau';
+      icon.setAttribute('d', now.kind === 'curva' ? turnPath(now.left, now.sev) : now.left !== null ? HAZARD.free(now.left) : now.type === 'salto' ? HAZARD.jump : wet ? HAZARD.water : HAZARD.warn);
+      what.textContent = now.title;
+      tip.textContent = now.tip;
+      tip.hidden = !now.tip;
+    }
+    const after = call.next ? `depois, ${call.next.title}` : '';
+    if (this.was.after !== after) {
+      this.was.after = after;
+      next.textContent = after;
+      next.hidden = !after;
+    }
+    const near = Math.round(clamp(1 - dist / 130, 0, 1) * 40) / 40;
+    if (this.was.near !== near) {
+      this.was.near = near;
+      note.style.setProperty('--perto', near);
+    }
+  }
+
+  count(n) {
+    const { big } = this.el;
+    big.textContent = n > 0 ? String(n) : 'vai!';
+    big.dataset.n = '';
+    void big.offsetWidth; // recomeça a animação
+    big.dataset.n = String(n);
+  }
+
+  message(text, long = false) {
+    const { toast } = this.el;
+    toast.textContent = text;
+    toast.setAttribute('data-on', '');
+    clearTimeout(this.toastT);
+    this.toastT = setTimeout(() => toast.removeAttribute('data-on'), long ? 3400 : 1700);
+  }
+
+  /** legenda grande do filme, com a linha apontando para onde a técnica aparece. */
+  film(jogo, f, spot, dt) {
+    this.base(jogo, dt);
+    this.bar(jogo.fx.count);
+    const { cap, title, line, en, guide } = this.el;
+    if (this.was.film !== f.key) {
+      this.was.film = f.key;
+      title.textContent = f.title;
+      line.textContent = f.line;
+      en.textContent = f.en ?? '';
+      cap.removeAttribute('data-on');
+      void cap.offsetWidth;
+      cap.setAttribute('data-on', '');
+      this.capBottom = cap.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top;
+    }
+    const box = this.root.getBoundingClientRect();
+    const ok = spot && spot.x > 14 && spot.x < box.width - 14 && spot.y > this.capBottom + 40 && spot.y < box.height - 20;
+    guide.toggleAttribute('data-on', !!ok);
+    if (!ok) return;
+    const x = spot.x.toFixed(1);
+    this.guidePath.setAttribute('d', `M${x} ${(this.capBottom + 12).toFixed(1)}V${(spot.y - 6).toFixed(1)}`);
+    for (const c of [this.guideDot, this.guideCore]) {
+      c.setAttribute('cx', x);
+      c.setAttribute('cy', spot.y.toFixed(1));
+    }
+  }
+}
