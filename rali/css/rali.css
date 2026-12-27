@@ -145,7 +145,7 @@ body[data-dirige='setas'] #guia { display: none; }
 #folha::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 16px 16px 0 0; background: var(--papel); -webkit-mask: radial-gradient(circle 4px at 50% 12px, transparent 96%, #000 100%) 50% 0 / 24px 100% repeat-x; mask: radial-gradient(circle 4px at 50% 12px, transparent 96%, #000 100%) 50% 0 / 24px 100% repeat-x; }
 #folha section, #folha form { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 #folha section { animation: folha .3s cubic-bezier(.2, .8, .2, 1); }
-.rolagem { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: 20px; padding: 6px 16px 14px; display: grid; align-content: start; gap: 12px; touch-action: pan-y; scrollbar-width: thin; }
+.rolagem { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: 20px; padding: 6px 16px 14px; display: grid; align-content: start; gap: 12px; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #b9c1b4 transparent; }
 .rodape { flex: none; padding: 10px 16px calc(var(--base) + 0px); display: grid; gap: 6px; border-top: 1px solid var(--risco); }
 #folha h2 { font: 850 32px/1.05 var(--titulo); font-stretch: 116%; letter-spacing: -.035em; }
 #folha h3 { font-size: 16px; font-weight: 700; }
@@ -257,7 +257,8 @@ th { width: 44px; font-weight: 700; }
   :root { --painel: min(404px, 47vw); }
   #folha { top: 0; right: auto; width: var(--painel); max-height: none; filter: drop-shadow(6px 0 26px rgb(14 20 26 / .28)); }
   #folha::before { border-radius: 0 16px 16px 0; -webkit-mask: radial-gradient(circle 4px at calc(100% - 12px) 50%, transparent 96%, #000 100%) 0 50% / 100% 24px repeat-y; mask: radial-gradient(circle 4px at calc(100% - 12px) 50%, transparent 96%, #000 100%) 0 50% / 100% 24px repeat-y; }
-  .rolagem { margin-top: 0; padding: calc(var(--topo) + 10px) 32px 14px var(--esq); }
+  /* a barra de rolagem do computador fica antes do picote, sem cobrir os furos */
+  .rolagem { margin: 0 20px 0 0; padding: calc(var(--topo) + 10px) 12px 14px var(--esq); }
   .rodape { padding: 10px 32px var(--base) var(--esq); }
   .marca { left: calc(var(--painel) + 26px); top: calc(var(--topo) + 12px); font-size: clamp(34px, 5vw, 60px); }
   [data-pagina='pausa'] .rolagem, [data-pagina='erro'] .rolagem { align-content: center; }
@@ -280,7 +281,7 @@ th { width: 44px; font-weight: 700; }
   #fim-lugar { font-size: 34px !important; }
   /* o tempo sobe para o lado da colocação, e a tabela inteira cabe sem rolar */
   [data-pagina='fim'] .rolagem { position: relative; gap: 5px; padding-bottom: 6px; }
-  .fim-tempo b { position: absolute; right: 32px; top: calc(var(--topo) + 15px); }
+  .fim-tempo b { position: absolute; right: 12px; top: calc(var(--topo) + 15px); }
   caption { padding-bottom: 3px; }
   th, td { height: 31px; }
 }
