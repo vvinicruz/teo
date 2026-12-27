@@ -37,6 +37,8 @@ export class Driver {
     this.stuck = 0;
     this.resets = 0;
     this.cap = Infinity;
+    /** 1 = corta as curvas por dentro; perto de 0 = anda no meio da pista, para a câmera do filme caber dos lados. */
+    this.apex = 1;
     /** só procura socorro depois que a corrida começou. */
     this.awake = false;
     this.p = {};
@@ -52,7 +54,8 @@ export class Driver {
 
     // perto de obstáculo ninguém ultrapassa: segue a linha livre e respeita quem está na frente.
     const narrow = track.hazards.some((h) => h.lo !== undefined && h.s > car.s - 7 && h.s < car.s + 22 + u * 1.1);
-    let want = narrow ? 0 : this.bias;
+    const cut = lerp(this.apex, 1, smooth(0.002, 0.009, Math.abs(line.k[i])));
+    let want = narrow ? 0 : this.bias - line.d[i] * (1 - cut);
     let follow = Infinity;
     for (const o of others) {
       if (o === car) continue;

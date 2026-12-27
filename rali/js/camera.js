@@ -158,8 +158,9 @@ export class Camera {
   /**
    * close preso ao carro, para mostrar uma técnica. tudo em metros a partir do carro:
    * `at` = [direita, altura, frente] da câmera, `to` = para onde olha. `slide` = movimento durante o plano.
+   * `see` = ponto do carro que tem de aparecer: se o barranco tapa, a câmera sobe até enxergar.
    */
-  shot(dt, c, track, { at, to, fov, slide = [0, 0, 0], steady = 0.5 }, k) {
+  shot(dt, c, track, { at, to, see, fov, slide = [0, 0, 0], steady = 0.5 }, k) {
     const yaw = this.cut || this.base === undefined ? c.yaw : this.base + wrapAngle(c.yaw - this.base) * (1 - Math.exp(-(2 + 8 * steady) * dt));
     this.base = yaw;
     this.y = this.cut ? c.y : damp(this.y, c.y, 10, dt);
@@ -169,6 +170,17 @@ export class Camera {
     const a = place(at[0] + slide[0] * k, at[1] + slide[1] * k, at[2] + slide[2] * k);
     const b = place(...to);
     a[1] = Math.max(a[1], track.heightAt(a[0], a[2], c.s + at[2]) + 0.22);
+    let lift = 0;
+    if (see) {
+      const p = place(...see);
+      for (let j = 1; j < 8; j++) {
+        const f = j / 10;
+        const ground = track.heightAt(lerp(a[0], p[0], f), lerp(a[2], p[2], f), c.s + at[2] * (1 - f)) + 0.1;
+        lift = Math.max(lift, (ground - lerp(a[1], p[1], f)) / (1 - f));
+      }
+    }
+    this.lift = this.cut ? lift : damp(this.lift ?? 0, lift, 5, dt);
+    a[1] += Math.min(this.lift, 2.4);
     this.cam.fov = fov * lerp(1, 0.8, this.wide);
     const t = this.t * 6;
     const amp = 0.01 + this.shake ** 2 * 0.2;

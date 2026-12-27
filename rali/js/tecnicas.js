@@ -17,7 +17,7 @@ export const TECNICAS = [
   },
   {
     name: 'mapa de rugosidade', en: 'roughness map', line: 'o gelo brilha, a borracha não', mata: 'a poça brilha, a borracha não', chapada: 'a lataria brilha, a borracha não',
-    shot: { at: [2.75, 0.62, 3.1], to: [0.85, 0.42, 1.1], fov: 42, slide: [0.2, 0, -0.9], steady: 1 }, pin: [0.93, 0.5, 1.27],
+    shot: { at: [2.75, 0.62, 3.1], to: [0.85, 0.42, 1.1], see: [0.95, 0.12, 1.27], fov: 42, slide: [0.2, 0, -0.9], steady: 1 }, pin: [0.93, 0.5, 1.27],
   },
   {
     name: 'oclusão de ambiente', en: 'ambient occlusion', line: 'sombra debaixo das árvores', chapada: 'sombra no pé do paredão',
@@ -33,7 +33,7 @@ export const TECNICAS = [
   },
   {
     name: 'reflexo planar', en: 'planar reflection', line: 'o lago vira espelho', mata: 'o rio vira espelho',
-    shot: { at: [3.7, 0.72, -3.5], to: [0.5, 0.42, 1.4], fov: 50, slide: [-0.2, 0.05, 0.7] }, pin: [1.5, 0, 0.3],
+    shot: { at: [3.7, 0.72, -3.5], to: [0.5, 0.42, 1.4], see: [0.95, 0.12, 0], fov: 50, slide: [-0.2, 0.05, 0.7] }, pin: [1.5, 0, 0.3],
   },
   {
     name: 'dispersão de luz', en: 'subsurface scattering', line: 'a neve acende por dentro', mata: 'a folha acende por dentro', chapada: 'a folha acende por dentro',
@@ -41,19 +41,19 @@ export const TECNICAS = [
   },
   {
     name: 'partículas', en: 'particles', line: 'neve voando de cada roda', mata: 'barro voando de cada roda', chapada: 'poeira subindo de cada roda',
-    shot: { at: [2.75, 0.62, -4.3], to: [0.5, 0.5, -0.4], fov: 50, slide: [0, 0, 0.6], steady: 1 }, pin: [0.9, 0.3, -1.5],
+    shot: { at: [2.75, 0.62, -4.3], to: [0.5, 0.5, -0.4], see: [0.95, 0.12, -1.3], fov: 50, slide: [0, 0, 0.6], steady: 1 }, pin: [0.9, 0.3, -1.5],
   },
   {
     name: 'luz volumétrica', en: 'volumetric light', line: 'o farol ganha facho',
-    shot: { at: [2.0, 1.0, 7.0], to: [0.1, 0.75, 0.8], fov: 46, slide: [0.5, -0.1, -0.7], steady: 1 }, pin: [0.56, 0.74, 2.02],
+    shot: { at: [2.0, 1.0, 7.0], to: [0.1, 0.75, 0.8], see: [0.7, 0.3, 2], fov: 46, slide: [0.5, -0.1, -0.7], steady: 1 }, pin: [0.56, 0.74, 2.02],
   },
   {
     name: 'desfoque de movimento', en: 'motion blur', line: 'agora parece rápido',
-    shot: { at: [2.5, 0.85, -4.9], to: [0.6, 0.85, 5], fov: 64, slide: [0, 0, 0.3], steady: 1 }, pin: null,
+    shot: { at: [2.5, 0.85, -4.9], to: [0.6, 0.85, 5], see: [0.95, 0.2, -1.3], fov: 64, slide: [0, 0, 0.3], steady: 1 }, pin: null,
   },
   {
     name: 'correção de cor', en: 'color grade', line: 'o jogo vira filme',
-    shot: { at: [-3.4, 1.05, 4.7], to: [0, 0.68, 0.2], fov: 46, slide: [-0.4, 0, -3.4], steady: 1 }, pin: null,
+    shot: { at: [-3.4, 1.05, 4.7], to: [0, 0.68, 0.2], see: [-0.95, 0.15, 1.27], fov: 46, slide: [-0.4, 0, -3.4], steady: 1 }, pin: null,
   },
 ];
 

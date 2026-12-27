@@ -42,6 +42,8 @@ export class Race {
       this.drivers.push(new Driver(track, car, { skill: clamp(r.skill + add, 0, 1), bias: r.bias }));
     });
     this.auto = null;
+    /** até quantos m/s o piloto automático leva o carro do jogador. */
+    this.cruise = 30;
     this.away = 0;
     this.safe = 0;
     this.best = 0;
@@ -135,7 +137,7 @@ export class Race {
       driver.drive(dt, cars);
     }
     if (this.auto) {
-      this.auto.cap = clamp((track.n - 12 - player.s) * 0.45, 0, 30);
+      this.auto.cap = clamp((track.n - 12 - player.s) * 0.45, 0, this.cruise);
       this.auto.drive(dt, cars);
     }
     for (const car of cars) {
@@ -178,9 +180,20 @@ export class Race {
     }
   }
 
-  moveHazards(dt) {
+  /** leva um obstáculo que se mexe direto para o lugar final: árvore já caída, pedra já parada. */
+  settle(h) {
+    if (h.state === 'parado') return;
+    h.state = 'movendo';
+    h.t = 0;
+    h.rate = 0.42;
+    h.angle = 0.02;
+    for (let i = 0; i < 1500 && h.state === 'movendo'; i++) this.moveHazards(STEP, h);
+  }
+
+  /** `only` = mexe só este obstáculo. */
+  moveHazards(dt, only = null) {
     const me = this.player;
-    for (const h of this.moving) {
+    for (const h of only ? [only] : this.moving) {
       if (h.state === 'espera') {
         const gap = h.s - me.s;
         const warn = h.type === 'cai' ? 26 + Math.max(me.speed, 8) * 2.9 : 22 + Math.max(me.speed, 8) * 2.6;

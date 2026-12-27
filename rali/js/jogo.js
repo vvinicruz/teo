@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three-0.187.0.min.js';
 import { Ajuda } from './ajuda.js';
 import { Camera } from './camera.js';
-import { PELOTAO, roteiro } from './cenas.js';
+import { EMBALO, dirigir, formar, roteiro, segurar } from './cenas.js';
 import { Copiloto } from './copiloto.js';
 import { Driver } from './driver.js';
 import { Garage, PAINTS, RIVAL_PAINTS } from './gfx/car.js';
@@ -298,14 +298,7 @@ export class Jogo {
   show() {
     this.grid();
     const { race, track } = this;
-    race.state = 'corrida';
-    race.clock = 0;
-    race.drivers.forEach((d) => {
-      if (d) d.awake = true;
-    });
-    race.auto = new Driver(track, race.player, { skill: 0.75 });
-    race.auto.awake = true;
-    this.pace = race.auto.profile;
+    this.pace = dirigir(race);
     this.scenes = roteiro(track, this.view.light.sun, this.stage.world, this.pace);
     this.filmKey = null;
     this.lugar = 0;
@@ -318,18 +311,14 @@ export class Jogo {
   }
 
   /** corta o filme para outro trecho, já com os carros embalados, a neve no ar e as marcas no chão. */
-  cutTo({ s, lugar }) {
-    const { race, track, particles, view, pace } = this;
-    const lead = 0.9;
-    const from = clamp(s - pace[Math.round(s)] * lead, 30, track.finishS - 120);
-    const speed = (at) => pace[clamp(Math.round(at), 0, track.n - 1)] * 0.96;
-    race.player.place(from, 0, speed(from));
-    PELOTAO[lugar].forEach((gap, i) => race.cars[i + 1].place(from + gap, i % 2 ? 1.4 : -1.4, speed(from + gap)));
-    race.safe = 0;
+  cutTo(scene) {
+    const { race, particles, view } = this;
+    formar(race, this.pace, scene);
     particles.clear();
     view.trails.clear();
     const eye = { position: new THREE.Vector3() };
-    for (let k = 1; k <= lead / STEP; k++) {
+    for (let k = 1; k <= EMBALO / STEP; k++) {
+      segurar(race, scene.lugar);
       race.step(STEP);
       if (k % 3) continue;
       const me = race.player;
@@ -339,20 +328,10 @@ export class Jogo {
     particles.last = null;
     race.drain();
     race.player.landing = 0;
-    this.lugar = lugar;
+    this.lugar = scene.lugar;
     this.remember();
     this.blend(1);
     this.camera.snap();
-  }
-
-  /** durante o filme os rivais guardam distância, para ninguém entrar na frente da câmera. */
-  hold() {
-    const { race } = this;
-    PELOTAO[this.lugar].forEach((gap, i) => {
-      const car = race.cars[i + 1];
-      const now = car.s - race.player.s;
-      race.drivers[i + 1].cap = Math.max(6, race.player.speed + (gap - now) * 0.9);
-    });
   }
 
   leaveFilm() {
@@ -593,7 +572,7 @@ export class Jogo {
     this.fx.update(dt);
     let film = null;
     if (state === 'filme') {
-      if (this.lugar) this.hold();
+      if (this.lugar) segurar(this.race, this.lugar);
       film = this.film.update(dt, this.origin());
       if (film.key !== this.filmKey && this.scenes[film.key]) this.cutTo(this.scenes[film.key]);
     }
