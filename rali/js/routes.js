@@ -1,0 +1,173 @@
+/**
+ * mapas e percursos.
+ *
+ * cada percurso é escrito como o caderno de um navegador de rali, um trecho por vez:
+ *   S120        reta de 120 m
+ *   L4:60       curva à esquerda, gravidade 4, 60 graus (R = direita)
+ *   @3          sobe 3 m no trecho (@-3 desce)
+ *   !tronco-e   obstáculo ou acidente no meio do trecho (e = vem da esquerda, d = da direita)
+ *
+ * gravidade: 1 grampo, 2 bem fechada, 3 fechada, 4 média, 5 aberta, 6 quase reta.
+ */
+
+export const RADIUS = { 1: 21, 2: 40, 3: 64, 4: 100, 5: 160, 6: 260 };
+
+export const MAPS = [
+  {
+    id: 'serra',
+    name: 'serra gelada',
+    blurb: 'neve funda, pinheiros carregados e um lago congelado no caminho',
+    ground: 'neve',
+    halfWidth: 4.9,
+    grip: 0.9,
+    offGrip: 0.62,
+    offDrag: 1.0,
+    routes: [
+      {
+        id: 'bosque',
+        name: 'estrada do bosque',
+        when: 'fim de tarde',
+        blurb: 'curvas largas entre os pinheiros, com árvores caídas na pista',
+        seed: 27,
+        sky: 'dourado',
+        path: `S170 L5:50@2 S80!tronco-d R4:35@2 S60 L4:80@-2 S110!salto R5:30 S70!gelo
+               L3:70@-2 S70!tronco-e R3:60 S80@2 L5:55 S130!cai-d R4:40@3 S70!monte-e L6:45
+               S110!salto L4:50@-3 S80!toras-d R3:75 S70!pedra-e R5:30 S230`,
+      },
+      {
+        id: 'lago',
+        name: 'lago espelho',
+        when: 'pôr do sol',
+        blurb: 'desce a serra e atravessa 400 metros de gelo liso',
+        seed: 61,
+        sky: 'rosado',
+        path: `S150 R5:50@-1 S80!tronco-e L4:40@-2 S60 R3:80@-2 S90!pedra-d L3:45@-1 S70!gelo R5:50@-2
+               S60 L4:40@-1 S70@0 S420@0!lago S60@0 R4:60@1 S90!cai-e R3:85@3 S70!monte-d L5:35@3
+               S120!salto R3:80@2 S80!tronco-d L4:70 S60 R2:60@2 S90!toras-e L5:40 S240`,
+      },
+      {
+        id: 'aurora',
+        name: 'passo da aurora',
+        when: 'noite',
+        blurb: 'subida em grampos no escuro, farol aceso e aurora no céu',
+        seed: 94,
+        sky: 'aurora',
+        path: `S160 L4:50@3 S70!pedra-d R3:85@4 S80 L1:172@4 S130!tronco-e R1:172@4 S120!gelo L1:170@4
+               S110 R2:105@3 S100!cai-e L5:45@2 S90!salto R3:70@-3 S60!monte-d L3:95@-4 S90!toras-d
+               R4:75@-3 S70 L2:70@-4 S80!cai-d R5:55@-3 S110!salto R4:35@-2 S60!pedra-e L4:80@-2 S240`,
+      },
+    ],
+  },
+  {
+    id: 'mata',
+    name: 'mata fechada',
+    blurb: 'barro vermelho, neblina, poças fundas e travessia de rio',
+    ground: 'barro',
+    halfWidth: 4.7,
+    grip: 0.92,
+    offGrip: 0.66,
+    offDrag: 0.8,
+    routes: [
+      {
+        id: 'jequitiba',
+        name: 'trilha do jequitibá',
+        when: 'manhã de neblina',
+        blurb: 'sol entrando pelas copas e troncos atravessados',
+        seed: 33,
+        sky: 'neblina',
+        path: `S160 R4:70@2 S70!poca R5:45@1 S80!tronco-d L3:50@-2 S60 R3:95@-2 S90!pedra-e L4:45@2
+               S70!poca R5:60@2 S120!cai-e R3:70@-1 S70!monte-d L3:95@-2 S100!salto R4:50 S80!tronco-e
+               L2:95@2 S70!poca R4:45@2 S90!toras-d L5:55@-2 S230`,
+      },
+      {
+        id: 'rio',
+        name: 'beira do rio',
+        when: 'depois da chuva',
+        blurb: 'duas travessias de rio e muita poça refletindo o céu',
+        seed: 58,
+        sky: 'limpo',
+        path: `S150 L5:55@-2 S80!tronco-e R4:40@-2 S80@0 S70@0!vau S70@1 L3:80@2 S80!pedra-d R3:45@2
+               S110!salto L4:85 S70!poca R5:50@-1 S120!cai-d L2:80@-2 S60!poca R3:50@-2 S80@0 S70@0!vau
+               S80@1 L4:60@3 S80!toras-e R2:85@3 S70 L5:50 S90!tronco-d R4:45@-1 S60!monte-e S230`,
+      },
+      {
+        id: 'temporal',
+        name: 'temporal',
+        when: 'chuva forte',
+        blurb: 'raios, barro fundo e árvores caindo na sua frente',
+        seed: 77,
+        sky: 'temporal',
+        path: `S150 L3:90@2 S90!cai-d R3:90@3 S60!poca L3:60@2 S80!tronco-e R2:110@3 S110!cai-e
+               L2:100@-2 S70!poca R2:85@-2 S80!monte-d L5:50@-2 S100!salto R3:95@-1 S70!pedra-d L4:65@2
+               S120!cai-d L3:70@2 S70!poca R3:85@-2 S80!toras-e L4:60@-3 S90!tronco-d R5:40 S240`,
+      },
+    ],
+  },
+  {
+    id: 'chapada',
+    name: 'chapada',
+    blurb: 'poeira, paredões de pedra e uma salina que vira espelho',
+    ground: 'terra',
+    halfWidth: 5.0,
+    grip: 0.98,
+    offGrip: 0.72,
+    offDrag: 0.55,
+    routes: [
+      {
+        id: 'poeira',
+        name: 'poeira vermelha',
+        when: 'tarde',
+        blurb: 'retões, lombadas que fazem voar e pedras soltas',
+        seed: 19,
+        sky: 'tarde',
+        path: `S200 R5:60@1 S160!salto L4:35@-1 S90!pedra-e R5:50@1 S200!salto L3:120@-1 S80!tronco-d
+               L5:55 S110!areia R3:60@2 S80!rola-e L4:65@2 S180!salto R5:45@-2 S80!toras-e R3:95@-2
+               S90!pedra-d L4:60 S120!salto R5:35 S240`,
+      },
+      {
+        id: 'canion',
+        name: 'boca do cânion',
+        when: 'poente',
+        blurb: 'espremido entre paredões, com pedra rolando do alto',
+        seed: 46,
+        sky: 'poente',
+        path: `S160 L4:75@-3 S80!pedra-d R3:110@-4 S90!rola-d L3:90@-4 S70 R2:130@-3 S80!tronco-e L2:120@-1
+               S100!rola-e R4:60@1 S70!areia L1:150@3 S90!pedra-e R2:115@3 S100!rola-d L3:70@4 S80!toras-d
+               R4:90@3 S120!salto L5:60@1 S70!tronco-d R5:45 S240`,
+      },
+      {
+        id: 'salina',
+        name: 'salina da lua',
+        when: 'noite de lua',
+        blurb: 'uma lâmina de água no sal que espelha o céu inteiro',
+        seed: 83,
+        sky: 'luar',
+        path: `S160 L4:55@-2 S90!tronco-d R3:60@-2 S80!pedra-e L5:70@-1 S100!salto L4:50@-1 S70@0
+               S460@0!lago S70@0 L4:75@1 S90!rola-e L3:85@2 S70!areia R3:55@2 S90!toras-d L5:60@1
+               S120!salto R2:80@-1 S80!pedra-d L4:85 S70!tronco-e R5:40 S250`,
+      },
+    ],
+  },
+];
+
+/** o que o navegador fala sobre cada obstáculo. `free` = lado livre quando ele vem da esquerda/direita. */
+export const HAZARDS = {
+  tronco: { label: 'árvore caída', block: true },
+  cai: { label: 'árvore caindo', block: true },
+  toras: { label: 'toras na pista', block: true },
+  pedra: { label: 'pedras na pista', block: true },
+  rola: { label: 'pedra rolando', block: true },
+  monte: { label: 'monte na pista', block: false },
+  gelo: { label: 'gelo', block: false },
+  poca: { label: 'poça funda', block: false },
+  areia: { label: 'areia fofa', block: false },
+  salto: { label: 'salto', block: false },
+  lago: { label: 'lago', block: false },
+  vau: { label: 'rio na pista', block: false },
+};
+
+export const findRoute = (mapId, routeId) => {
+  const map = MAPS.find((m) => m.id === mapId) ?? MAPS[0];
+  const route = map.routes.find((r) => r.id === routeId) ?? map.routes[0];
+  return { map, route };
+};

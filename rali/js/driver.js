@@ -1,0 +1,107 @@
+/** piloto automático: guia os rivais e assume o carro do jogador depois da chegada. */
+import { G, SPEC } from './physics.js';
+import { clamp, lerp, smooth, wrapAngle } from './util.js';
+
+/** velocidade possível em cada metro, dada a habilidade: freia antes das curvas e dos obstáculos. */
+export function speedProfile(track, skill) {
+  const { n, line } = track;
+  const v = new Float64Array(n);
+  const p = {};
+  const surf = {};
+  for (let i = 0; i < n; i++) {
+    track.toWorld(i, line.d[i], p);
+    track.surfaceAt(i, line.d[i], p.x, p.z, surf);
+    const k = Math.max(Math.abs(line.k[i]), 1e-4);
+    v[i] = Math.min(54 * lerp(0.86, 1, skill), Math.sqrt((surf.grip * G * lerp(0.56, 0.86, skill)) / k));
+  }
+  for (const h of track.hazards) {
+    const cap = h.lo !== undefined && h.type !== 'monte' ? lerp(25, 36, skill)
+      : h.type === 'salto' ? lerp(29, 38, skill)
+        : h.type === 'vau' ? lerp(20, 27, skill)
+          : h.type === 'poca' || h.type === 'gelo' || h.type === 'areia' ? lerp(24, 33, skill) : 99;
+    for (let i = Math.max(0, Math.floor(h.s - 8)); i < Math.min(n, h.s + 10); i++) v[i] = Math.min(v[i], cap);
+  }
+  const brake = lerp(4.6, 6.6, skill);
+  for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * brake));
+  return v;
+}
+
+export class Driver {
+  constructor(track, car, { skill = 0.6, bias = 0 } = {}) {
+    this.track = track;
+    this.car = car;
+    this.profile = speedProfile(track, skill);
+    this.bias = bias;
+    this.offset = bias;
+    this.pace = 1;
+    this.stuck = 0;
+    this.resets = 0;
+    this.cap = Infinity;
+    /** só procura socorro depois que a corrida começou. */
+    this.awake = false;
+    this.p = {};
+  }
+
+  /** `others` = os outros carros, para não bater na traseira de ninguém. */
+  drive(dt, others = []) {
+    const { car, track } = this;
+    const { line, n } = track;
+    const u = Math.max(car.speed, 0);
+    const look = 6 + 0.34 * u;
+    const i = clamp(Math.round(car.s + look), 0, n - 1);
+
+    // perto de obstáculo ninguém ultrapassa: segue a linha livre e respeita quem está na frente.
+    const narrow = track.hazards.some((h) => h.lo !== undefined && h.s > car.s - 7 && h.s < car.s + 22 + u * 1.1);
+    let want = narrow ? 0 : this.bias;
+    let follow = Infinity;
+    for (const o of others) {
+      if (o === car) continue;
+      const gap = o.s - car.s;
+      if (narrow) {
+        if (gap > 0.5 && gap < 5 + u * 0.4) follow = Math.min(follow, Math.max(o.speed, 4) + (gap - 6) * 0.9);
+        continue;
+      }
+      if (gap > 0.5 && gap < 6 + u * 0.45 && o.speed < u + 3) {
+        const lateral = o.d - car.d;
+        if (Math.abs(lateral) < 2.4) {
+          const room = o.d > line.d[i] ? -1 : 1;
+          want = o.d + room * 2.7 - line.d[i];
+        }
+      } else if (Math.abs(gap) <= 3.5 && Math.abs(o.d - car.d) < 2.3) {
+        want = car.d - Math.sign(o.d - car.d || 1) * 1.2 - line.d[i];
+      }
+    }
+    this.offset = lerp(this.offset, want, 1 - Math.exp(-2.2 * dt));
+    const d = clamp(line.d[i] + this.offset, line.lo[i], line.hi[i]);
+    track.toWorld(i, d, this.p);
+    const dx = this.p.x - car.x;
+    const dz = this.p.z - car.z;
+    const alpha = wrapAngle(Math.atan2(dx, dz) - car.yaw);
+    const dist = Math.max(3, Math.hypot(dx, dz));
+    const delta = Math.atan2(2 * (SPEC.front + SPEC.rear) * Math.sin(alpha), dist);
+    const maxSteer = lerp(0.6, 0.15, smooth(4, 46, Math.abs(car.speed)));
+    car.input.steer = clamp((delta * 1.15) / maxSteer - car.yawRate * 0.05, -1, 1);
+
+    const goal = Math.min(this.profile[clamp(Math.round(car.s + u * 0.12), 0, n - 1)] * this.pace, this.cap, follow);
+    const err = goal - u;
+    const straight = 1 - smooth(0.25, 0.75, Math.abs(alpha));
+    car.input.throttle = err > 0 ? clamp(err * 0.45 + 0.2, 0, 1) * lerp(0.45, 1, straight) : 0;
+    car.input.brake = err < -1 ? clamp(-err * 0.22, 0, 1) : 0;
+    car.input.hand = false;
+
+    // ficou preso? volta para a pista no primeiro lugar livre à frente.
+    const lost = Math.abs(car.d) > 13 || Math.abs(car.headingError()) > 2.2;
+    if ((Math.abs(car.speed) < 2 || lost) && this.cap > 3 && this.awake) this.stuck += dt;
+    else this.stuck = Math.max(0, this.stuck - dt * 2);
+    if (this.stuck > 2.2) {
+      for (let k = 0; k < 12; k++) {
+        const s = clamp(car.s + k * 5, 5, n - 6);
+        if (!others.every((o) => o === car || Math.abs(o.s - s) > 7)) continue;
+        car.place(s, line.d[Math.round(s)], 9);
+        this.stuck = 0;
+        this.resets++;
+        break;
+      }
+    }
+  }
+}

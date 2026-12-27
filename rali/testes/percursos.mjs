@@ -1,0 +1,56 @@
+/** confere se os 9 percursos são válidos: sem cruzar, sem subida impossível, sempre com passagem livre. */
+import { performance } from 'node:perf_hooks';
+import { MAPS } from '../js/routes.js';
+import { buildTrack } from '../js/track.js';
+
+let bad = 0;
+const fail = (msg) => {
+  bad++;
+  console.log('   ✗', msg);
+};
+
+for (const map of MAPS) {
+  for (const route of map.routes) {
+    const t0 = performance.now();
+    const t = buildTrack(map, route);
+    const ms = performance.now() - t0;
+    let closest = Infinity;
+    let where = '';
+    for (let i = 0; i < t.n; i += 5) {
+      for (let j = i + 90; j < t.n; j += 5) {
+        const d = Math.hypot(t.x[i] - t.x[j], t.z[i] - t.z[j]);
+        if (d < closest) {
+          closest = d;
+          where = `${i}-${j}`;
+        }
+      }
+    }
+    let grade = 0;
+    for (let i = 10; i < t.n; i++) grade = Math.max(grade, Math.abs(t.y[i] - t.y[i - 10]) / 10);
+    let gap = Infinity;
+    for (const h of t.hazards) {
+      if (h.lo === undefined) continue;
+      const w = t.hw[Math.round(h.s)];
+      gap = Math.min(gap, h.side > 0 ? h.lo + w : w - h.hi);
+    }
+    const kinds = {};
+    for (const h of t.hazards) kinds[h.type] = (kinds[h.type] ?? 0) + 1;
+    console.log(
+      `${map.id}/${route.id}`.padEnd(20),
+      `${(t.finishS - t.startS).toFixed(0)} m`.padEnd(8),
+      `montado em ${ms.toFixed(0)} ms`.padEnd(20),
+      `distância mínima entre trechos ${closest.toFixed(0)} m (${where})`.padEnd(52),
+      `inclinação máx ${(grade * 100).toFixed(0)}%`.padEnd(22),
+      `vão livre mín ${gap.toFixed(1)} m`,
+    );
+    console.log('   ', Object.entries(kinds).map(([k, v]) => `${v}× ${k}`).join(', '));
+    if (closest < 40) fail(`trechos perto demais: ${closest.toFixed(1)} m em ${where}`);
+    if (grade > 0.17) fail(`inclinação ${(grade * 100).toFixed(0)}%`);
+    if (gap < 3.6) fail(`vão livre de só ${gap.toFixed(1)} m`);
+    for (const a of [t.x, t.y, t.z, t.line.d, t.line.k]) {
+      if (a.some((v) => !Number.isFinite(v))) fail('número inválido no traçado');
+    }
+  }
+}
+console.log(bad ? `\n${bad} problema(s)` : '\npercursos ok');
+process.exit(bad ? 1 : 0);

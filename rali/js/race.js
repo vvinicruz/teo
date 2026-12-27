@@ -1,0 +1,267 @@
+/** regras da corrida: largada, posições, obstáculos que se mexem, batidas, chegada e tempos. */
+import { Driver } from './driver.js';
+import { Car, hitCars, hitShape } from './physics.js';
+import { clamp, lerp, noise2, rng } from './util.js';
+
+export const STEP = 1 / 120;
+export const RIVALS = [
+  { name: 'azul', skill: 0.0, bias: 0.7 },
+  { name: 'branco', skill: 0.14, bias: -0.7 },
+  { name: 'vermelho', skill: 0.28, bias: 0.3 },
+];
+/** ritmo dos rivais escolhido no menu. */
+export const LEVELS = [
+  { id: 'passeio', name: 'passeio', add: 0.02 },
+  { id: 'disputa', name: 'disputa', add: 0.28 },
+  { id: 'campeao', name: 'campeão', add: 0.62 },
+];
+export const COUNTDOWN = 3.6;
+
+export class Race {
+  /** `colliders` = árvores e pedras da beira da pista, separadas por trecho de 8 m. */
+  constructor(track, { level = 1, colliders = null } = {}) {
+    this.track = track;
+    this.colliders = colliders;
+    this.time = 0;
+    this.clock = -COUNTDOWN;
+    this.state = 'largada';
+    this.events = [];
+    this.random = rng(track.route.seed + 5);
+    this.player = new Car(track, 0);
+    this.cars = [this.player];
+    this.drivers = [null];
+    this.done = [null, null, null, null];
+    const add = LEVELS[level]?.add ?? 0.4;
+    const s0 = track.startS;
+    this.player.place(s0 - 34, 1.7, 0);
+    RIVALS.forEach((r, i) => {
+      const car = new Car(track, i + 1);
+      car.place(s0 - 26 + i * 8, i % 2 ? 1.7 : -1.7, 0);
+      this.cars.push(car);
+      this.drivers.push(new Driver(track, car, { skill: clamp(r.skill + add, 0, 1), bias: r.bias }));
+    });
+    this.auto = null;
+    this.away = 0;
+    this.safe = 0;
+    this.best = 0;
+    this.moving = track.hazards.filter((h) => h.type === 'cai' || h.type === 'rola');
+    for (const h of this.moving) this.arm(h);
+  }
+
+  arm(h) {
+    h.state = 'espera';
+    h.t = 0;
+    if (h.type === 'cai') {
+      h.angle = 0;
+      h.rate = 0;
+      for (const sh of h.shapes) sh.off = true;
+    } else {
+      h.pos = { x: h.from.x, y: h.from.y + h.to.r, z: h.from.z };
+      h.turn = 0;
+      for (const sh of h.shapes) sh.off = true;
+    }
+  }
+
+  emit(type, data = {}) {
+    this.events.push({ type, ...data });
+  }
+
+  /** entrega e esvazia a lista de acontecimentos (sons, partículas e avisos usam isso). */
+  drain() {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  position() {
+    const me = this.player;
+    let p = 1;
+    for (let i = 1; i < 4; i++) {
+      const mine = this.done[0];
+      const his = this.done[i];
+      if (mine !== null) {
+        if (his !== null && his < mine) p++;
+      } else if (his !== null || this.cars[i].s > me.s) p++;
+    }
+    return p;
+  }
+
+  progress() {
+    const { startS, finishS } = this.track;
+    return clamp((this.player.s - startS) / (finishS - startS), 0, 1);
+  }
+
+  reset(manual = true) {
+    const me = this.player;
+    const { line, n } = this.track;
+    // nunca volta em cima de um obstáculo
+    let s = clamp(me.s - (manual ? 6 : 3), 8, n - 8);
+    for (const h of this.track.hazards) {
+      if (h.lo !== undefined && Math.abs(h.s - s) < h.span + 7) s = h.s - h.span - 12;
+    }
+    s = clamp(s, 8, n - 8);
+    me.place(s, line.d[Math.round(s)], this.state === 'corrida' ? 7 : 0);
+    this.safe = 1.6;
+    this.away = 0;
+    this.emit('volta');
+  }
+
+  step(dt) {
+    this.time += dt;
+    const { track, cars, player } = this;
+    const before = this.clock;
+    this.clock += dt;
+
+    if (this.state === 'largada') {
+      for (const n of [3, 2, 1]) if (before < -n && this.clock >= -n) this.emit('conta', { n });
+      if (this.clock >= 0) {
+        this.state = 'corrida';
+        for (const d of this.drivers) if (d) d.awake = true;
+        this.emit('conta', { n: 0 });
+      }
+    }
+    const hold = this.state === 'largada';
+
+    for (let i = 1; i < 4; i++) {
+      const driver = this.drivers[i];
+      const gap = cars[i].s - player.s;
+      // rivais aliviam se abrirem demais e apertam se ficarem muito para trás.
+      driver.pace = gap > 0 ? lerp(1, 0.86, clamp((gap - 45) / 160, 0, 1)) : lerp(1, 1.05, clamp((-gap - 60) / 200, 0, 1));
+      if (cars[i].s > track.finishS + 25) driver.cap = clamp((track.n - 14 - i * 9 - cars[i].s) * 0.5, 0, 40);
+      driver.drive(dt, cars);
+    }
+    if (this.auto) {
+      this.auto.cap = clamp((track.n - 12 - player.s) * 0.45, 0, 30);
+      this.auto.drive(dt, cars);
+    }
+    for (const car of cars) {
+      if (hold) {
+        const rev = car.input.throttle;
+        car.input.throttle = 0;
+        car.input.brake = 0;
+        car.input.steer = 0;
+        car.vx = 0;
+        car.vz = 0;
+        car.yawRate = 0;
+        car.step(dt);
+        car.rpm = lerp(car.rpm, 1300 + rev * 4800, 0.12);
+        car.input.throttle = rev;
+      } else {
+        car.step(dt);
+      }
+    }
+
+    this.moveHazards(dt);
+    this.collide();
+
+    for (let i = 0; i < 4; i++) {
+      if (this.done[i] === null && cars[i].s >= track.finishS && this.state !== 'largada') {
+        this.done[i] = this.clock;
+        if (i === 0) {
+          this.state = 'chegada';
+          this.auto = new Driver(track, player, { skill: 0.3 });
+          this.auto.awake = true;
+          this.emit('chegada', { position: this.position(), time: this.clock });
+        }
+      }
+    }
+
+    if (this.state === 'corrida') {
+      if (this.safe > 0) this.safe -= dt;
+      const far = Math.abs(player.d) > 17 || player.s < 4;
+      this.away = far ? this.away + dt : 0;
+      if (this.away > 1.6) this.reset(false);
+    }
+  }
+
+  moveHazards(dt) {
+    const me = this.player;
+    for (const h of this.moving) {
+      if (h.state === 'espera') {
+        const gap = h.s - me.s;
+        const warn = h.type === 'cai' ? 26 + Math.max(me.speed, 8) * 2.9 : 22 + Math.max(me.speed, 8) * 2.6;
+        if (gap < warn && gap > -5 && this.state === 'corrida') {
+          h.state = 'movendo';
+          h.rate = 0.42;
+          h.angle = 0.02;
+          this.emit(h.type === 'cai' ? 'estala' : 'rola', { hazard: h });
+        }
+      } else if (h.state === 'movendo') {
+        h.t += dt;
+        if (h.type === 'cai') {
+          h.rate += 1.75 * Math.sin(Math.max(h.angle, 0.03)) * dt;
+          h.angle += h.rate * dt;
+          const end = Math.PI / 2;
+          if (h.angle > 1.18) for (const sh of h.shapes) sh.off = false;
+          if (h.angle >= end) {
+            h.angle = end;
+            h.bounces = (h.bounces ?? 0) + 1;
+            if (h.rate > 0.45 && h.bounces < 4) {
+              if (h.bounces === 1) this.emit('tombou', { hazard: h });
+              h.rate *= -0.16;
+            } else {
+              h.state = 'parado';
+            }
+          }
+        } else {
+          const T = 2.5;
+          const k = clamp(h.t / T, 0, 1);
+          const e = 1 - (1 - k) * (1 - k);
+          const { from, to } = h;
+          const x = lerp(from.x, to.x, e);
+          const z = lerp(from.z, to.z, e);
+          const ground = this.track.heightAt(x, z, h.s);
+          const hop = Math.abs(Math.sin(k * Math.PI * 3.5)) * (1 - k) * 2.1;
+          h.turn += (Math.hypot(x - h.pos.x, z - h.pos.z)) / to.r;
+          h.pos.x = x;
+          h.pos.z = z;
+          h.pos.y = ground + to.r * 0.8 + hop;
+          h.hop = hop;
+          const sh = h.shapes[0];
+          sh.ax = sh.bx = x;
+          sh.az = sh.bz = z;
+          sh.y = h.pos.y + to.r;
+          sh.off = hop > 1.4;
+          if (k >= 1) h.state = 'parado';
+        }
+      }
+    }
+  }
+
+  collide() {
+    const { cars, track, colliders } = this;
+    for (const car of cars) {
+      car.impact = 0;
+      const ghost = car === this.player && this.safe > 0;
+      for (const h of track.hazards) {
+        if (!h.shapes?.length || Math.abs(h.s - car.s) > 16) continue;
+        for (const sh of h.shapes) {
+          const hit = hitShape(car, sh);
+          if (hit > 1.2) this.emit('bate', { car, power: hit, what: h.type, x: car.hitX, z: car.hitZ });
+        }
+      }
+      if (colliders) {
+        const c = Math.floor(car.s / 8);
+        for (let k = c - 1; k <= c + 1; k++) {
+          const list = colliders[k];
+          if (!list) continue;
+          for (const sh of list) {
+            const hit = hitShape(car, sh);
+            if (hit > 1.2) this.emit('bate', { car, power: hit, what: 'arvore', x: car.hitX, z: car.hitZ, tree: sh });
+          }
+        }
+      }
+      if (ghost) car.impact = 0;
+    }
+    for (let i = 0; i < 4; i++) {
+      for (let j = i + 1; j < 4; j++) {
+        if (this.safe > 0 && i === 0) continue;
+        const hit = hitCars(cars[i], cars[j]);
+        if (hit > 0.8) this.emit('bate', { car: cars[i], other: cars[j], power: hit, what: 'carro', x: cars[i].hitX, z: cars[i].hitZ });
+      }
+    }
+  }
+}
+
+/** pequena variação de aderência por carro, para os rivais não andarem colados. */
+export const wobble = (id, t) => noise2(t * 0.2, id * 7.7);
