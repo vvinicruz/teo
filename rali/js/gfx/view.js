@@ -26,7 +26,7 @@ export function sharedUniforms() {
     uShadowM0: { value: new THREE.Matrix4() }, uShadowM1: { value: new THREE.Matrix4() }, uShadowS0: v4(), uShadowS1: v4(),
     uSoft: { value: 0.012 }, uLightX: v3(), uLightY: v3(), uNoise: { value: null }, uSky: { value: null },
     uHeadP: list4(4), uHeadD: list4(4), uTail: list4(4), uHeadOn: { value: 1 }, uPrevVP: { value: new THREE.Matrix4() },
-    uEye: v3(), uWind: v4(),
+    uEye: v3(), uWind: v4(), uFlat: { value: 3 },
   };
 }
 
@@ -91,6 +91,7 @@ export class View {
     this.mirrored = new THREE.Scene();
     for (const s of [this.main, this.casters, this.mirrored]) s.matrixWorldAutoUpdate = true;
     this.c1 = new Cascade(1024, 1024);
+    renderer.initRenderTarget(this.c1.rt);
     this.G.uShadow1.value = this.c1.rt.depthTexture;
     this.G.uShadowD1.value = this.c1.rt.texture;
     this.mirrorRt = null;
@@ -144,6 +145,8 @@ export class View {
     G.uFog.value.set(p.fog[0], p.fog[1], baseY, p.fog[2]);
     G.uFog2.value.set(p.fog[3], p.fog[4], 0, 0);
     G.uHeadOn.value = p.head;
+    // sem o céu hdri a luz é chapada: este fator desfaz a exposição, para o "antes" ter a mesma claridade em qualquer percurso
+    G.uFlat.value = 1 / (0.34 * p.exposure);
     const wl = 0.7;
     G.uWind.value.set(Math.cos(wl), Math.sin(wl), p.wind, 0);
     this.skyFx.value.set(p.disc, p.moon ?? 0, p.stars ?? 0, p.aurora ?? 0);
@@ -156,6 +159,8 @@ export class View {
     const low = L.sun.y < 0.42;
     this.c0?.rt.dispose();
     this.c0 = new Cascade(q.shadow, low ? q.shadow / 2 : Math.round(q.shadow * 0.75));
+    // com a técnica das sombras desligada o mapa nunca é desenhado, mas o shader ainda precisa dele no lugar
+    this.renderer.initRenderTarget(this.c0.rt);
     G.uShadow0.value = this.c0.rt.depthTexture;
     G.uShadowD0.value = this.c0.rt.texture;
     const g = this.post.grade.uniforms;
@@ -163,7 +168,7 @@ export class View {
     g.uLight.value.fromArray(p.grade.light);
     g.uGrade.value.set(p.exposure, p.grade.sat, p.grade.contrast, p.night ? 0.42 : 0.26);
     g.uLens.value.set(p.night ? 0.42 : 0.3, p.night ? 0.05 : 0.032, 0, p.rain ? 1 : 0);
-    this.post.vol.uniforms.uVol.value.set(p.shafts, p.head * (p.night ? 1 : 0.35), 120, 0);
+    this.post.vol.uniforms.uVol.value.set(p.shafts, p.head * (p.night ? 1 : 0.35), 120, (0.05 + 0.05 * p.head) / p.exposure);
     this.trails.clear();
     this.first = true;
     this.c1.stamp = -99;

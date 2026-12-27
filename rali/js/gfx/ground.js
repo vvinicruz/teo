@@ -91,11 +91,11 @@ void main() {
   float bank = 0.0;
   float forest = 0.0;
 #if MAP == 0
-  vec3 flatC = vec3(0.86, 0.89, 0.93);
+  vec3 flatC = vec3(0.86, 0.97, 1.0);
 #elif MAP == 1
-  vec3 flatC = vec3(0.21, 0.30, 0.11);
+  vec3 flatC = vec3(0.17, 0.46, 0.09);
 #else
-  vec3 flatC = vec3(0.62, 0.39, 0.24);
+  vec3 flatC = vec3(0.86, 0.5, 0.24);
 #endif
 
 #ifdef ROAD
@@ -116,12 +116,12 @@ void main() {
   bank = smoothstep(1.7, 0.2, abs(ad - hw - 1.1));
 #if MAP == 0
   ice = cr.a * rw;
-  flatC = mix(flatC, vec3(0.74, 0.79, 0.85), rw);
+  flatC = mix(flatC, vec3(0.74, 0.87, 0.93), rw);
 #elif MAP == 1
   wet = cr.a * rw;
-  flatC = mix(flatC, vec3(0.42, 0.22, 0.12), rw);
+  flatC = mix(flatC, vec3(0.6, 0.35, 0.16), rw);
 #else
-  flatC = mix(flatC, vec3(0.68, 0.44, 0.27), rw);
+  flatC = mix(flatC, vec3(0.93, 0.6, 0.32), rw);
 #endif
   // trechos especiais: gelo liso, poça funda e areia
   if (vMix.x > 0.01) {
@@ -130,7 +130,7 @@ void main() {
     float crack = 1.0 - smoothstep(0.55, 0.95, cr2.a);
     vec3 ic = mix(vec3(0.15, 0.215, 0.27), vec3(0.3, 0.38, 0.45), mid.r) + crack * 0.22;
     alb = mix(alb, ic, k);
-    flatC = mix(flatC, vec3(0.45, 0.62, 0.74), k);
+    flatC = mix(flatC, vec3(0.42, 0.74, 0.9), k);
     det *= 1.0 - 0.82 * k;
     rough = mix(rough, 0.09 + crack * 0.2, k);
     ice = max(ice, k);
@@ -172,7 +172,7 @@ void main() {
     rough = mix(rough, rn.b, steep);
     ao = mix(ao, rn.a, steep);
     det *= 1.0 - steep;
-    flatC = mix(flatC, MAP == 2 ? vec3(0.6, 0.3, 0.17) : vec3(0.4, 0.4, 0.42), steep);
+    flatC = mix(flatC, MAP == 2 ? vec3(0.78, 0.33, 0.14) : vec3(0.4, 0.46, 0.52), steep);
   }
 
   // marcas de pneu frescas, gravadas numa textura que acompanha a corrida
@@ -221,15 +221,15 @@ void main() {
     vec4 cr2 = texture(uRockN, vP.xz / 23.0);
     vec4 cr3 = texture(uRockN, R2 * vP.xz / 9.0);
     float crack = (1.0 - smoothstep(0.35, 0.9, cr2.a)) + 0.5 * (1.0 - smoothstep(0.35, 0.8, cr3.a));
-    float drift = smoothstep(0.53, 0.74, big.g * 0.6 + mid.r * 0.5);
+    float drift = smoothstep(0.6, 0.8, big.g * 0.6 + mid.r * 0.5);
 #ifdef ROAD
-    drift = max(drift * 0.85, smoothstep(0.42, 0.75, (1.0 - cr.a) * rw * mid.g * 1.25) * 0.55);
+    drift = max(drift * 0.7, smoothstep(0.5, 0.85, (1.0 - cr.a) * rw * mid.g * 1.25) * 0.3);
 #endif
-    vec3 ic = mix(vec3(0.035, 0.075, 0.10), vec3(0.10, 0.17, 0.21), mid.r) + crack * vec3(0.17, 0.2, 0.22);
+    vec3 ic = mix(vec3(0.018, 0.034, 0.046), vec3(0.045, 0.078, 0.1), mid.r) + crack * vec3(0.06, 0.072, 0.08);
     vec3 sn = vec3(0.82, 0.86, 0.91);
     float k = lake;
     alb = mix(alb, mix(ic, sn, drift), k);
-    flatC = mix(flatC, vec3(0.55, 0.72, 0.82), k);
+    flatC = mix(flatC, vec3(0.42, 0.74, 0.9), k);
     det = mix(det, mix(det * 0.05, det * 0.8, drift), k);
     grad *= 1.0 - k;
     rough = mix(rough, mix(0.06 + crack * 0.14, 0.6, drift), k);
@@ -237,7 +237,7 @@ void main() {
     ao = mix(ao, 1.0, k * (1.0 - drift));
     mirror = k * (1.0 - drift);
     rip = det * 0.05 + (mid.rg - 0.5) * 0.012;
-    f0 = mix(f0, 0.045, k);
+    f0 = mix(f0, 0.24, k * (1.0 - drift));
   }
 #elif MAP == 1
   float flow = max(lake, puddle);
@@ -248,7 +248,7 @@ void main() {
     alb = mix(alb, mix(vec3(0.085, 0.04, 0.02), vec3(0.07, 0.055, 0.03), river), flow * 0.94);
     float edge = lake * (1.0 - lake) * 4.0;
     alb = mix(alb, vec3(0.55, 0.52, 0.45), edge * smoothstep(0.45, 0.7, mid.g) * 0.6);
-    flatC = mix(flatC, vec3(0.38, 0.5, 0.55), flow);
+    flatC = mix(flatC, vec3(0.3, 0.6, 0.78), flow);
     det = mix(det, w, flow);
     grad *= 1.0 - flow;
     rough = mix(rough, 0.03, flow);
@@ -365,7 +365,7 @@ void main() {
 #if MAP == 0
   float snow = smoothstep(0.60, 0.74, n.y + (mid.g - 0.5) * 0.34 + (big.r - 0.5) * 0.24);
   vec3 alb = mix(rock * vec3(0.62, 0.6, 0.68), vec3(0.84, 0.87, 0.92), snow);
-  vec3 flatC = mix(vec3(0.5, 0.55, 0.62), vec3(0.9), smoothstep(0.55, 0.75, N0.y));
+  vec3 flatC = mix(vec3(0.42, 0.56, 0.66), vec3(0.88, 0.96, 1.0), smoothstep(0.55, 0.75, N0.y));
   // mata escura subindo a encosta
   float wood = smoothstep(0.34, 0.10, vMix.y + (mid.r - 0.5) * 0.3);
   alb = mix(alb, mix(vec3(0.028, 0.036, 0.034), vec3(0.5, 0.54, 0.6), smoothstep(0.45, 0.8, mid.b) * 0.42), wood * 0.9);
@@ -375,13 +375,13 @@ void main() {
   vec3 alb = mix(vec3(0.028, 0.055, 0.015), vec3(0.085, 0.135, 0.032), crown * 0.7 + mid.r * 0.4);
   alb = mix(alb, rock * 0.7, smoothstep(0.6, 0.45, N0.y));
   n = normalize(N0 + vec3(mid.r - 0.5, 0.0, mid.g - 0.5) * 1.2 * fN + vec3(crown - 0.5) * 0.4 * fN);
-  vec3 flatC = vec3(0.2, 0.33, 0.13);
+  vec3 flatC = vec3(0.09, 0.42, 0.12);
 #else
   float lay = texture(uNoise, vec2(0.13, vP.y / 90.0)).r;
   vec3 alb = mix(vec3(0.42, 0.18, 0.095), vec3(0.72, 0.42, 0.25), smoothstep(0.32, 0.68, lay));
   alb = mix(vec3(0.33, 0.24, 0.11) * (0.7 + 0.6 * mid.r), alb, smoothstep(0.86, 0.7, N0.y));
   alb *= 0.75 + 0.5 * mid.g;
-  vec3 flatC = vec3(0.62, 0.36, 0.22);
+  vec3 flatC = vec3(0.82, 0.42, 0.2);
 #endif
   alb = mix(flatC, alb, fA);
   Surf sf = Surf(alb, rough, 0.0, n, 0.85, sss * 0.6, vec3(1.0, 0.7, 0.6), 0.03, 0.0);

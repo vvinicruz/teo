@@ -32,7 +32,7 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const DIRT = { serra: [0.16, 0.62], mata: [0.12, 0.85], chapada: [0.1, 0.7] };
 
 export class Jogo {
-  /** `ui` recebe os avisos: progress, live, count, message, frame, finish, results, film, lost. */
+  /** `ui` recebe os avisos: progress, live, failed, lost, count, message, frame, finish, results, table, film, filmEnd. */
   constructor({ canvas, guarda, som, controles, ui }) {
     this.canvas = canvas;
     this.guarda = guarda;
@@ -603,10 +603,10 @@ export class Jogo {
     const me = this.poses[0];
     camera.mode = guarda.data.camera;
     if (state === 'menu') {
-      if (this.scene === 'carro') camera.orbit(dt, me, track, { angle: 0.62, sway: 0.5, height: 1.5, size: 0.8, aim: 0.85, rate: 0.35 });
+      if (this.scene === 'carro') camera.orbit(dt, me, track, { angle: 0.44, sway: 0.24, height: 1.35, size: 0.84, aim: 0.85, rate: 0.35 });
       else camera.orbit(dt, me, track, { angle: 2.62, sway: 0.34, height: 0.95, size: 0.84, aim: 0.7 });
     } else if (state === 'pausa') {
-      camera.orbit(dt, me, track, { angle: 0.5, sway: 1.5, height: 1.6, size: 0.7, aim: 0.6, rate: 0.12 });
+      camera.orbit(dt, me, track, { angle: 2.72, sway: 0.3, height: 1.2, size: 0.72, aim: 0.6, rate: 0.2 });
     } else if (state === 'fim' || (state === 'corrida' && race.state === 'chegada' && this.ending > 0.7)) {
       camera.orbit(dt, me, track, { angle: 2.7, sway: 0.5, height: 1.2, size: 0.72, aim: 0.65, rate: 0.2 });
     } else if (film?.shot) {
@@ -649,6 +649,8 @@ export class Jogo {
     this.storm(live);
     this.focus.set(me.x, me.y, me.z);
     this.ahead.set(Math.sin(me.yaw), 0, Math.cos(me.yaw));
+    // corte de câmera não é movimento: sem isso o quadro seguinte sairia todo borrado
+    if (this.camera.cut) view.first = true;
     view.render({ cars: race.cars, focus: this.focus, ahead: this.ahead, mirror: this.mirror(), dt, time: this.time });
   }
 

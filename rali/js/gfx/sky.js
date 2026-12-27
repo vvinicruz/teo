@@ -279,7 +279,7 @@ uniform mat4 uPrevVP;
 ${BASE}${SKY}
 uniform vec3 uSunDir, uSunCol;
 uniform vec4 uSkyFx; // disco, lua, estrelas, aurora
-uniform float uTime, uFlash;
+uniform float uTime, uFlash, uFlat;
 uniform float uFxA[12]; uniform float uFxB[12]; uniform vec4 uWave;
 float star(vec3 d) {
   vec3 q = d * 190.0;
@@ -323,7 +323,7 @@ void main() {
     }
   }
   c += vec3(0.75, 0.82, 1.0) * uFlash * (0.4 + 0.6 * smoothstep(0.7, 0.0, d.y));
-  oCol = vec4(mix(vec3(0.62, 0.72, 0.8), c, hdr), 0.0);
+  oCol = vec4(mix(vec3(0.41, 0.6, 0.65) * uFlat, c, hdr), 0.0);
   vec4 prv = uPrevVP * vec4(cameraPosition + d * 6000.0, 1.0);
   vec2 v = clamp((vCur.xy - prv.xy / prv.w) * 0.5 / 0.2, -1.0, 1.0);
   oAux = vec4(0.5, 0.5, sign(v) * sqrt(abs(v)) * 0.5 + 0.5);

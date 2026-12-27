@@ -32,7 +32,7 @@ vec3 airLight(vec3 c, vec3 rd, vec3 tone, float glow) {
   float ph = 0.42 + glow * (0.5 * mu * mu * mu + 1.5 * pow(mu, 14.0));
   vec3 amb = irradiance(vec3(0.0, 1.0, 0.0)) * 0.55 + irradiance(-rd) * 0.45;
   vec3 sun = uSunCol * sh * ph;
-  vec3 l = mix(vec3(1.5), amb + sun, FXV(FX_CEU));
+  vec3 l = mix(vec3(0.72, 0.8, 0.84) * uFlat, amb + sun, FXV(FX_CEU));
 #ifdef HEADS
   float h = 0.0;
   for (int i = 0; i < 4; i++) {
@@ -53,7 +53,7 @@ in vec4 iA; // x, y, z, tamanho
 in vec4 iB; // semente, opacidade, família, idade
 in vec4 iC; // velocidade
 uniform vec3 uCamV;
-out vec2 vQ; flat out vec4 vI; flat out vec4 vLit; flat out vec4 vFog; flat out float vZ; flat out vec3 vS; flat out float vOn;
+out vec2 vQ; flat out vec4 vI; flat out vec4 vLit; flat out vec4 vFog; flat out float vZ; flat out vec3 vS; flat out float vOn; flat out vec3 vBall;
 void main() {
   vec3 c = iA.xyz;
   fxBegin(c);
@@ -88,6 +88,8 @@ void main() {
   vI = vec4(iB.x, iB.y * close, size, iB.w);
   vec3 col = tone.a > 0.5 ? tone.rgb * (1.0 - iB.w) : airLight(c, rd, tone.rgb, glow);
   vLit = vec4(col, tone.a);
+  // bolinha chapada do "antes": a cor média da família, com a mesma luz
+  vBall = tone.a > 0.5 ? col : airLight(c, rd, tone.rgb * 0.6 + 0.4, 0.0);
   vS = normalize(vec3(dot(uSunDir, R), dot(uSunDir, U), 0.35));
 #ifndef CHIP
   // luz em coordenadas do próprio floco girado
@@ -101,7 +103,7 @@ const AIR_FS = /* glsl */ `
 precision highp float; precision highp int;
 layout(location = 0) out vec4 o;
 #define sat(x) clamp(x, 0.0, 1.0)
-in vec2 vQ; flat in vec4 vI; flat in vec4 vLit; flat in vec4 vFog; flat in float vZ; flat in vec3 vS; flat in float vOn;
+in vec2 vQ; flat in vec4 vI; flat in vec4 vLit; flat in vec4 vFog; flat in float vZ; flat in vec3 vS; flat in float vOn; flat in vec3 vBall;
 uniform sampler2D uDepth, uNoise;
 uniform vec4 uProj;
 void main() {
@@ -127,7 +129,7 @@ void main() {
   float ball = step(r, 0.62);
   a = mix(ball * 0.9, a, vOn);
   soft = mix(step(vZ, z), soft, vOn);
-  vec3 col = mix(vec3(1.9), vLit.rgb * shade, vOn);
+  vec3 col = mix(vLit.a > 0.5 ? vLit.rgb : vBall, vLit.rgb * shade, vOn);
   a *= vI.y * soft;
   if (a < 0.004) discard;
   if (vLit.a < 0.5) col = mix(col, vFog.rgb, vFog.a * vOn);
@@ -355,10 +357,10 @@ export class Particles {
         alpha = 0.3;
         up = 0.7;
       } else if (mapId === 'serra') {
-        puffs = fast * (26 + 34 * off) + slide * 7;
-        chips = fast * (95 + 90 * off) + slide * 20;
-        alpha = 0.62;
-        up = 0.95 + off * 0.8;
+        puffs = fast * (34 + 34 * off) + slide * 7;
+        chips = fast * (150 + 90 * off) + slide * 22;
+        alpha = 0.6;
+        up = 1.15 + off * 0.7;
       } else if (mapId === 'mata') {
         puffs = fast * (5 + 8 * off) + slide * 2.4;
         chips = fast * (22 + 20 * off) + slide * 9;

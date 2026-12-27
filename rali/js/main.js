@@ -143,8 +143,8 @@ function start(saved) {
       jogo.quit();
       menu.go('inicio');
       photo(map.id, route.id);
-      whenReady(race);
       jogo.load(map.id, route.id);
+      whenReady(race);
     },
     toggle: (i) => jogo.live && jogo.toggle(i),
     all() {
@@ -161,10 +161,9 @@ function start(saved) {
         guarda.set({ map: map.id, route: wet.id });
         photo(map.id, wet.id);
         menu.go('inicio');
-        jogo.state = 'menu';
-        whenReady(film);
         jogo.load(map.id, wet.id);
-      } else whenReady(film);
+      }
+      whenReady(film);
     },
     async retry() {
       menu.go('inicio');

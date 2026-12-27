@@ -106,6 +106,25 @@ void main() {
     if (uVol.y > 0.0) for (int j = 0; j < 4; j++) if (uHeadP[j].w > 0.001) headSum += headCone(P, j) * den;
   }
   sum = uSunCol * sunSum * ph * uVol.x * 0.0016 + vec3(1.0, 0.9, 0.72) * headSum * uVol.y * 0.0034;
+  // halo de cada farol no ar frio: luz de um ponto espalhada ao longo do olhar, somada de uma vez só
+  if (uVol.w > 0.0) for (int j = 0; j < 4; j++) {
+    vec3 c = uHeadP[j].xyz - uCam;
+    if (uHeadP[j].w < 0.001 || dot(c, c) > 8100.0) continue;
+    vec3 dir = uHeadD[j].xyz;
+    float face = dot(-rd, dir);
+    if (face < -0.3) continue;
+    vec3 side = normalize(cross(dir, vec3(0.0, 1.0, 0.0)));
+    float s = 0.0;
+    for (int k = 0; k < 4; k++) {
+      float q = k < 2 ? -1.0 : 1.0;
+      bool inner = (k & 1) == 1;
+      vec3 v = c + side * q * (inner ? 0.285 : 0.585) + vec3(0.0, inner ? 0.03 : -0.065, 0.0) + dir * 0.06;
+      float b = dot(v, rd);
+      float r = sqrt(max(dot(v, v) - b * b, 0.0) + 0.0016);
+      s += (atan((far - b) / r) + atan(b / r)) / r * (inner ? 1.0 : 0.7);
+    }
+    sum += vec3(1.0, 0.86, 0.62) * s * uVol.w * smoothstep(-0.3, 0.75, face);
+  }
   o = vec4(sum, 1.0);
 }
 `;

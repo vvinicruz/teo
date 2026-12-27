@@ -148,8 +148,8 @@ class Parts {
     for (let i = 0; i < n - 1; i++) {
       for (let k = 0; k < sides; k++) {
         const [a, b, d, e] = [rows[i][k], rows[i][k + 1], rows[i + 1][k], rows[i + 1][k + 1]];
-        if (dir > 0) this.idx.push(a, d, b, b, d, e);
-        else this.idx.push(a, b, d, b, e, d);
+        if (dir > 0) this.idx.push(a, b, d, b, e, d);
+        else this.idx.push(a, d, b, b, d, e);
       }
     }
   }
@@ -502,7 +502,7 @@ void main() {
     rough = 0.08; f0 = 0.08; ao = 1.0;
     float hot = exp(-r * r * 2.2);
     emit = vec3(1.0, 0.9, 0.66) * uLampOn * (1.1 + 7.0 * hot) * (0.6 + 0.4 * rib);
-    dirtBias = -0.45;
+    dirtBias = -2.0;
   } else if (m < 5.5) { alb = vec3(0.6, 0.58, 0.55); metal = 1.0; rough = 0.28; coat = 0.0; dirtBias = -0.3; }
   else if (m < 6.5) { alb = vec3(0.012); rough = 0.85; coat = 0.0; dirtBias = -0.16; }
   else if (m < 7.5) { alb = uColA; dirtBias = -0.2; }
@@ -541,7 +541,7 @@ void main() {
     float nv = max(dot(N, V), 0.0);
     float fr = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
     vec3 R = reflect(-V, N);
-    vec3 env = mix(vec3(0.6, 0.66, 0.7), envSpec(R, 0.03), FXV(FX_CEU));
+    vec3 env = mix(vec3(0.42, 0.52, 0.57) * uFlat, envSpec(R, 0.03), FXV(FX_CEU));
     vec3 H = normalize(uSunDir + V);
     float nh = max(dot(N, H), 0.0);
     float sp = pow(nh, 900.0) * 34.0 + pow(nh, 120.0) * 1.2;
@@ -549,7 +549,7 @@ void main() {
     col = col * (1.0 - fr * gloss * 0.8) + (env * occ + uSunCol * sp * sh * 0.5) * fr * gloss * mix(1.0, 1.35, glass);
     if (glass > 0.0) gFrac *= 1.0 - glass * 0.5;
   }
-  col += emit;
+  col += emit * mix(uFlat * 0.42, 1.0, FXV(FX_CEU));
 #ifdef HEADS
   col += headlights(vP, N, V, alb, rough) * uHeadOn * step(0.0, 1.0 - m * 0.0) * 0.6;
 #endif
@@ -581,7 +581,8 @@ void main() {
   if (vG > 0.0 && ign(gl_FragCoord.xy) < vG) discard;
   fxBegin(vP);
   vec3 N = normalize(vN), V = normalize(cameraPosition - vP);
-  float spin = clamp(abs(vC.w) / 34.0, 0.0, 1.0);
+  // sem o desfoque de movimento os raios da roda aparecem congelados, um a um
+  float spin = clamp(abs(vC.w) / 34.0, 0.0, 1.0) * 0.68 * FXV(FX_DESFOQUE);
   vec3 alb = vec3(0.016); float rough = 0.82, ao = 1.0, metal = 0.0;
   float ang = vT.x * TAU;
   if (vM.x > 2.5) {

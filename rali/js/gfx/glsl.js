@@ -131,6 +131,7 @@ uniform float uSoft;
 uniform vec3 uLightX;
 uniform vec3 uLightY;
 uniform sampler2D uNoise;
+uniform float uFlat;    // claridade da luz chapada, usada enquanto o céu hdri está desligado
 
 float gW = 1.0;
 #define FXV(i) mix(uFxA[i], uFxB[i], gW)
@@ -231,12 +232,12 @@ vec3 shade(Surf s, vec3 P, vec3 V, float sh) {
   vec3 dif = sat((vec3(ndl) + wrap) / (1.0 + wrap));
   dif *= mix(vec3(1.0), dif * 0.4 + 0.6, sssOn);
   vec3 shc = mix(vec3(sh), pow(vec3(max(sh, 1e-4)), vec3(0.64, 0.88, 1.0)), sssOn);
-  vec3 sun = mix(vec3(1.12), uSunCol, hdr);
+  vec3 sun = mix(vec3(0.46) * uFlat, uSunCol, hdr);
   vec3 lit = sun * dif * shc;
   float back = pow(sat(dot(V, -normalize(L + s.n * 0.45))), 3.0) * s.thin * sssOn;
   lit += sun * s.tint * back * mix(0.35, 1.0, sh);
 
-  vec3 amb = mix(vec3(0.62, 0.7, 0.76), irradiance(s.n), hdr);
+  vec3 amb = mix(vec3(0.52, 0.6, 0.64) * (0.82 + 0.26 * s.n.y) * uFlat, irradiance(s.n), hdr);
   float ao = mix(1.0, s.ao, FXV(FX_OCLUSAO));
   amb *= ao;
   vec3 kd = s.alb * (1.0 - s.metal);
@@ -266,7 +267,7 @@ vec3 shade(Surf s, vec3 P, vec3 V, float sh) {
     vec4 rr = r * c0 + c1;
     float a004 = min(rr.x * rr.x, exp2(-9.28 * nv)) * rr.x + rr.y;
     vec2 ab = vec2(-1.04, 1.04) * a004 + rr.zw;
-    vec3 env = mix(vec3(0.55, 0.62, 0.68), envSpec(reflect(-V, s.n), r), hdr);
+    vec3 env = mix(vec3(0.42, 0.52, 0.57) * uFlat, envSpec(reflect(-V, s.n), r), hdr);
     env = mix(env, gMirror.rgb, gMirror.a);
     float so = sat(pow(nv + ao, exp2(-12.0 * r - 1.0)) - 1.0 + ao);
     ambient += env * (F0 * ab.x + ab.y) * so * gl;
@@ -290,7 +291,7 @@ vec3 fogColor(vec3 rd) {
   vec3 c = skyTex(flatDir, 4.0);
   float mu = max(dot(rd, uSunDir), 0.0);
   c += uSunCol * uFog2.y * (0.03 * mu * mu * mu + 0.1 * pow(mu, 24.0));
-  return mix(vec3(0.72, 0.79, 0.83), c, FXV(FX_CEU));
+  return mix(vec3(0.41, 0.6, 0.65) * uFlat, c, FXV(FX_CEU));
 }
 `;
 

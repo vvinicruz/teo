@@ -661,15 +661,15 @@ void main() {
   vec3 V = normalize(cameraPosition - vP);
   float fA = FXV(FX_RUIDO), fN = FXV(FX_NORMAIS);
 #if MAP == 0
-  vec3 flatC = vExt.x > 0.5 ? mix(vec3(0.16, 0.34, 0.2), vec3(0.9), smoothstep(0.2, 0.6, vN.y) * 0.35) : vec3(0.3, 0.22, 0.17);
+  vec3 flatC = vExt.x > 0.5 ? vec3(0.02, 0.4, 0.13) : vec3(0.3, 0.17, 0.1);
   float sss = snow;
   vec3 tint = mix(vec3(0.16, 0.24, 0.08), vec3(1.0, 0.74, 0.55), snow);
 #elif MAP == 1
-  vec3 flatC = vExt.x > 0.5 ? vec3(0.2, 0.38, 0.12) : vec3(0.3, 0.22, 0.16);
+  vec3 flatC = vExt.x > 0.5 ? vec3(0.05, 0.42, 0.08) : vec3(0.32, 0.19, 0.11);
   float sss = vExt.x > 0.5 ? 0.6 : 0.0;
   vec3 tint = alb * vec3(2.6, 3.1, 0.9);
 #else
-  vec3 flatC = vExt.x > 1.5 ? vec3(0.24, 0.42, 0.2) : vExt.x > 0.5 ? max(alb * 1.4, vec3(0.3, 0.3, 0.12)) : vec3(0.4, 0.3, 0.22);
+  vec3 flatC = vExt.x > 1.5 ? vec3(0.1, 0.5, 0.16) : vExt.x > 0.5 ? vec3(0.42, 0.5, 0.12) : vec3(0.4, 0.25, 0.15);
   float sss = vExt.x > 0.5 && vExt.x < 1.5 ? 0.6 : 0.0;
   vec3 tint = alb * 2.2;
 #endif
@@ -771,17 +771,17 @@ void main() {
   float snow = smoothstep(0.25, 0.6, min(alb.r, alb.g));
   float sss = snow, thin = mix(0.4, 0.75, snow), rough = 0.6;
   vec3 tint = mix(vec3(0.16, 0.24, 0.08), vec3(1.0, 0.74, 0.55), snow);
-  vec3 flatC = mix(vec3(0.16, 0.34, 0.2), vec3(0.9), smoothstep(0.3, 0.7, n.y) * 0.35);
+  vec3 flatC = vec3(0.02, 0.4, 0.13);
 #elif MAP == 1
   alb *= mix(vec3(0.8, 0.92, 0.85), vec3(1.2, 1.1, 0.85), vIn.y);
   float sss = 0.6, thin = 0.9, rough = 0.5;
   vec3 tint = alb * vec3(2.6, 3.1, 0.9);
-  vec3 flatC = vec3(0.2, 0.38, 0.12);
+  vec3 flatC = vec3(0.05, 0.42, 0.08);
 #else
   alb *= mix(0.85, 1.15, vIn.y);
   float sss = 0.5, thin = 0.7, rough = 0.7;
   vec3 tint = alb * 2.2;
-  vec3 flatC = max(alb * 1.2, vec3(0.24, 0.28, 0.12));
+  vec3 flatC = vec3(0.36, 0.48, 0.12);
 #endif
   alb = mix(flatC, alb, FXV(FX_RUIDO));
   // a sombra é lida numa casca em volta do tronco, para o lado do sol ficar claro

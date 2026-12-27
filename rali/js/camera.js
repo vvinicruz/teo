@@ -22,6 +22,7 @@ export class Camera {
     this.cut = true;
     /** parte livre da tela, fora do painel do menu: centro em -1..1 e tamanho em 0..1. */
     this.free = { x: 0, y: 0, w: 1, h: 1 };
+    this.open = { ...this.free };
   }
 
   /** batida, pouso ou árvore caindo perto. */
@@ -53,10 +54,10 @@ export class Camera {
 
   /** empurra o alvo para o meio da parte livre da tela. */
   offset(k = 1) {
-    const { cam, free } = this;
+    const { cam, open } = this;
     const v = Math.tan((cam.fov * Math.PI) / 360);
-    cam.rotateX(-Math.atan(free.y * v) * k);
-    cam.rotateY(Math.atan(free.x * v * this.aspect) * k);
+    cam.rotateX(-Math.atan(open.y * v) * k);
+    cam.rotateY(Math.atan(open.x * v * this.aspect) * k);
   }
 
   chase(dt, c, track, race) {
@@ -133,11 +134,13 @@ export class Camera {
   orbit(dt, c, track, { angle = 2.5, sway = 0.3, height = 1.25, size = 0.86, aim = 0.62, rate = 0.16 } = {}) {
     const a0 = c.yaw + angle + Math.sin(this.t * rate) * sway;
     this.turn = this.cut || this.turn === undefined ? a0 : this.turn + wrapAngle(a0 - this.turn) * (1 - Math.exp(-3.2 * dt));
+    // a folha do menu muda de tamanho de uma vez; o enquadramento acompanha macio
+    for (const n of ['x', 'y', 'w', 'h']) this.open[n] = this.cut ? this.free[n] : damp(this.open[n], this.free[n], 7, dt);
     const fov = lerp(46, 36, this.wide);
     this.lens(fov, dt, 4);
     // distância que faz o carro ocupar `size` da largura livre, sem estourar a altura
     const v = Math.tan((this.cam.fov * Math.PI) / 360);
-    const { w, h } = this.free;
+    const { w, h } = this.open;
     const seen = 2.3 + Math.abs(Math.sin(this.turn - c.yaw)) * 1.9;
     const fit = Math.max(seen / (2 * v * this.aspect * w * size), 2.5 / (2 * v * h * 0.72));
     const d = clamp(fit + 1.3, 4.2, 15);

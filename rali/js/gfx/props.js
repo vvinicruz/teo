@@ -210,7 +210,7 @@ void main() {
   float low = smoothstep(-0.05, 0.4, vP.y - vI.x);
   float ao = nn.a * mix(0.35, 1.0, low);
   float n = texture(uNoise, vP.xz * 0.55).g;
-  vec3 flatC = MAP == 2 ? vec3(0.6, 0.32, 0.18) : vec3(0.45, 0.46, 0.48);
+  vec3 flatC = MAP == 2 ? vec3(0.8, 0.38, 0.18) : vec3(0.4, 0.46, 0.52);
 #if MAP == 0
   float cap = smoothstep(0.42, 0.6, N0.y + (n - 0.5) * 0.7 + bump.x * 0.05);
   alb = mix(alb, vec3(0.85, 0.88, 0.93), cap); rough = mix(rough, 0.6, cap); sss = cap; ao = mix(ao, 1.0, cap * 0.7);

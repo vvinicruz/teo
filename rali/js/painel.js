@@ -51,7 +51,7 @@ function turnPath(left, sev) {
 }
 
 const HAZARD = {
-  free: (left) => (left ? 'M19 19V12H5M10 7L5 12L10 17' : 'M5 19V12H19M14 7L19 12L14 17'),
+  free: (left) => (left ? 'M20.5 12H4M11 5L4 12L11 19' : 'M3.5 12H20M13 5L20 12L13 19'),
   warn: 'M12 4L21 20H3ZM12 10V14.5M12 17.2V17.3',
   jump: 'M3 19L13 11H16M9 7L17 5M17 5L13.4 2.6M17 5L14.6 8.8',
   water: 'M3 9C6 6 9 12 12 9S18 6 21 9M3 15C6 12 9 18 12 15S18 12 21 15',
