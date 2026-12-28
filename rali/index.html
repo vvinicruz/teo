@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>rali bravo</title>
-<meta name="claude:search" content="Jogo de corrida de rali (rally) em 3D que roda no navegador, no celular em pé ou no computador. A pessoa escolhe um dos 3 mapas (serra gelada, mata fechada ou chapada), cada um com 3 percursos, larga em quarto lugar contra 3 rivais e desvia de árvores caídas, toras, pedras, gelo e lama. Visual realista visto de trás de um carro verde dos anos 80, com neve, neblina, poeira e reflexos na água. As 12 técnicas de imagem usadas podem ser ligadas e desligadas uma a uma.">
+<meta name="claude:search" content="Jogo de corrida de rali (rally) em 3D que roda no navegador, no celular em pé ou no computador. A pessoa escolhe o veículo (carro de rali, caminhonete ou moto de trilha) e um dos 3 mapas (serra gelada, mata fechada ou chapada), cada um com 3 percursos, larga em quarto lugar contra 3 rivais e desvia de árvores caídas, toras, pedras, gelo e lama. Visual realista visto de trás do veículo, com neve, neblina, poeira e reflexos na água. As 12 técnicas de imagem usadas podem ser ligadas e desligadas uma a uma.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#1a1f1c">
@@ -60,7 +60,8 @@
       <button type="button" id="t-dir" aria-label="virar à direita"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
     </div>
     <div class="pedais">
-      <button type="button" id="t-mao">freio<br>de mão</button>
+      <button type="button" id="t-mao" data-veiculo="hand" data-quebra>freio
+de mão</button>
       <button type="button" id="t-freio">freio</button>
       <button type="button" id="t-gas">acelerar</button>
     </div>
@@ -69,7 +70,8 @@
   <aside id="folha" aria-label="menu">
     <section data-pagina="inicio">
       <div class="rolagem">
-        <h1 class="so-leitor" tabindex="-1" data-foco>rali bravo: escolha o percurso</h1>
+        <h1 class="so-leitor" tabindex="-1" data-foco>rali bravo: escolha o veículo e o percurso</h1>
+        <fieldset class="veiculos" data-frota="inicio"><legend class="so-leitor">veículo</legend></fieldset>
         <fieldset class="abas" id="mapas"><legend class="so-leitor">mapa</legend></fieldset>
         <p id="mapa-frase" class="apoio"></p>
         <fieldset id="percursos"><legend class="so-leitor">percurso</legend></fieldset>
@@ -78,7 +80,7 @@
       <div class="rodape" id="pe">
         <button type="button" class="principal" id="largar" data-faz="start"><span id="largar-texto">largar</span></button>
         <nav class="atalhos" aria-label="mais opções">
-          <button type="button" data-faz="carro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 16.5v-4l2-1 2.4-4.2h7.6l3.4 4.2 1.6.8v4.2zM8 8v3.5h9"></path><circle cx="7.6" cy="16.8" r="2"></circle><circle cx="16.6" cy="16.8" r="2"></circle></svg>carro</button>
+          <button type="button" data-faz="garagem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20V9.2L12 4.5l8.5 4.7V20M7.5 20v-7h9v7M7.5 16.5h9"></path></svg>garagem</button>
           <button type="button" data-faz="tecnicas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8.5 4.5L12 13 3.5 8.5zM4 12.6l8 4.2 8-4.2M4 16.4l8 4.1 8-4.1"></path></svg>12 técnicas</button>
           <button type="button" data-faz="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"></path><circle cx="15.5" cy="7" r="2.4"></circle><circle cx="8.5" cy="17" r="2.4"></circle></svg>ajustes</button>
         </nav>
@@ -86,13 +88,15 @@
       </div>
     </section>
 
-    <section data-pagina="carro" hidden>
-      <form id="form-carro">
+    <section data-pagina="garagem" hidden>
+      <form id="form-garagem">
         <div class="rolagem">
-          <h2 tabindex="-1" data-foco>seu carro</h2>
+          <h2 tabindex="-1" data-foco data-veiculo="your">seu carro</h2>
+          <fieldset class="veiculos" data-frota="garagem"><legend class="so-leitor">veículo</legend></fieldset>
+          <p class="apoio" data-veiculo="line" aria-live="polite"></p>
           <fieldset id="pinturas"><legend>pintura</legend></fieldset>
           <div class="campos">
-            <label>nome no aerofólio<input id="nome" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label>
+            <label><span data-veiculo="tag">nome no aerofólio</span><input id="nome" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label>
             <label>número<input id="numero" type="text" inputmode="numeric" maxlength="2" autocomplete="off" enterkeyhint="done"></label>
           </div>
         </div>
@@ -103,7 +107,7 @@
     <section data-pagina="tecnicas" hidden>
       <div class="rolagem">
         <h2 tabindex="-1" data-foco>as 12 técnicas</h2>
-        <p class="apoio">cada uma deixa o jogo um pouco mais real. ligue e desligue para ver a diferença: a mudança sai do carro como uma onda verde.</p>
+        <p class="apoio">cada uma deixa o jogo um pouco mais real. ligue e desligue para ver a diferença: a mudança sai <span data-veiculo="from">do carro</span> como uma onda verde.</p>
         <div class="tecnicas-acoes">
           <button type="button" class="secundario" data-faz="film">mostrar uma por uma</button>
           <button type="button" class="simples" id="todas" data-faz="all">desligar todas</button>
@@ -121,7 +125,7 @@
           <label><input type="radio" name="steer" value="arrastar" data-ajuste="steer"><span>arrastar o dedo</span></label>
           <label><input type="radio" name="steer" value="setas" data-ajuste="steer"><span>setas</span></label>
         </div></fieldset>
-        <fieldset class="linha-escolha"><legend>resposta do volante</legend><div class="segmento">
+        <fieldset class="linha-escolha"><legend>resposta da direção</legend><div class="segmento">
           <label><input type="radio" name="sense" value="leve" data-ajuste="sense"><span>suave</span></label>
           <label><input type="radio" name="sense" value="normal" data-ajuste="sense"><span>normal</span></label>
           <label><input type="radio" name="sense" value="rapida" data-ajuste="sense"><span>rápida</span></label>
@@ -130,12 +134,12 @@
           <label><input type="radio" name="side" value="esquerda" data-ajuste="side"><span>esquerda</span></label>
           <label><input type="radio" name="side" value="direita" data-ajuste="side"><span>direita</span></label>
         </div></fieldset>
-        <label class="chave"><span class="chave-texto"><strong>acelerar sozinho</strong><span class="frase">no toque, o carro acelera e você cuida do volante e do freio</span></span><input type="checkbox" role="switch" data-ajuste="auto"><span class="pino"></span></label>
-        <label class="chave"><span class="chave-texto"><strong>ajuda na direção</strong><span class="frase">segura o carro nas curvas e alivia o pé antes das fechadas</span></span><input type="checkbox" role="switch" data-ajuste="help"><span class="pino"></span></label>
+        <label class="chave"><span class="chave-texto"><strong>acelerar sozinho</strong><span class="frase">no toque, o motor acelera e você cuida da direção e do freio</span></span><input type="checkbox" role="switch" data-ajuste="auto"><span class="pino"></span></label>
+        <label class="chave"><span class="chave-texto"><strong>ajuda na direção</strong><span class="frase">segura nas curvas e alivia o acelerador antes das fechadas</span></span><input type="checkbox" role="switch" data-ajuste="help"><span class="pino"></span></label>
         <fieldset class="linha-escolha"><legend>câmera</legend><div class="segmento">
           <label><input type="radio" name="camera" value="perto" data-ajuste="camera"><span>perto</span></label>
           <label><input type="radio" name="camera" value="longe" data-ajuste="camera"><span>longe</span></label>
-          <label><input type="radio" name="camera" value="capo" data-ajuste="camera"><span>capô</span></label>
+          <label><input type="radio" name="camera" value="capo" data-ajuste="camera"><span data-veiculo="hood">capô</span></label>
         </div></fieldset>
         <label class="volume"><span>som</span><input type="range" min="0" max="100" step="1" data-ajuste="volume"></label>
         <label class="chave"><span class="chave-texto"><strong>voz do navegador</strong><span class="frase">lê em voz alta as curvas e os obstáculos</span></span><input type="checkbox" role="switch" data-ajuste="voice"><span class="pino"></span></label>
@@ -149,7 +153,7 @@
           <h3>no teclado</h3>
           <dl>
             <div><dt>setas ou w a s d</dt><dd>dirigir, acelerar e frear</dd></div>
-            <div><dt>espaço</dt><dd>freio de mão</dd></div>
+            <div><dt>espaço</dt><dd data-veiculo="hand">freio de mão</dd></div>
             <div><dt>c</dt><dd>trocar de câmera</dd></div>
             <div><dt>r</dt><dd>voltar para a pista</dd></div>
             <div><dt>esc ou p</dt><dd>pausar</dd></div>

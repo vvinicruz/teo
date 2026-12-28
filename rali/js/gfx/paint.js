@@ -18,9 +18,17 @@ ${VS_COMMON}${RIG}
 in vec2 aMat;
 uniform mat4 uModel, uPrevModel;
 out vec3 vP; out vec3 vN; out vec3 vO; out vec3 vON; out vec2 vT; out vec2 vM;
+#ifdef RIG
+uniform float uBlind; // 1 quando a câmera está no lugar da cabeça
+uniform vec4 uHide[4]; // osso que some (em w) e a junta para onde ele encolhe
+#endif
 void main() {
   vO = position; vON = normal; vT = uv; vM = aMat;
-  vec4 q = vec4(rigged(vec4(position, 1.0)), 1.0);
+  vec3 at = position;
+#ifdef RIG
+  if (uBlind > 0.5) for (int i = 0; i < 4; i++) at = mix(at, uHide[i].xyz, (abs(aRig.x - uHide[i].w) < 0.5 ? 1.0 - aRig.z : 0.0) + (abs(aRig.y - uHide[i].w) < 0.5 ? aRig.z : 0.0));
+#endif
+  vec4 q = vec4(rigged(vec4(at, 1.0)), 1.0);
   vec3 p = (uModel * q).xyz;
   vN = mat3(uModel) * rigged(vec4(normal, 0.0));
   vP = p;

@@ -4,7 +4,7 @@ import { HAZARDS } from './routes.js';
 const SEV = { 1: 'grampo', 2: 'muito fechada', 3: 'fechada', 4: 'média', 5: 'aberta' };
 const SAY = { 1: 'grampo', 2: 'dois', 3: 'três', 4: 'quatro', 5: 'cinco' };
 const TIP = {
-  gelo: 'segure o volante reto', poca: 'água na pista', areia: 'não alivie', salto: 'o carro vai voar',
+  gelo: 'segure a direção reta', poca: 'água na pista', areia: 'não alivie', salto: 'segura que vai voar',
   lago: 'freie bem antes de virar', vau: 'entre devagar', monte: '', rola: '',
 };
 

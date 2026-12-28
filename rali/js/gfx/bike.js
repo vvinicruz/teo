@@ -1,7 +1,7 @@
 /** a moto de trilha: quadro, motor, plásticos, garfo e balança que trabalham, rodas raiadas e o piloto em cima. */
 import { TAU, lerp, smooth } from '../util.js';
 import { Parts, curve, join } from './parts.js';
-import { CASCO, Corpo, MOTO, OSSO, OSSOS, ROUPA, TORSO, sculptRider } from './rider.js';
+import { CASCO, Corpo, MOTO, OCULTO, OSSO, OSSOS, ROUPA, TORSO, sculptRider } from './rider.js';
 import { turned } from './wheel.js';
 
 /** materiais só da moto, além dos nove comuns. */
@@ -267,6 +267,15 @@ const MORE = /* glsl */ `
     alb = vec3(0.27, 0.27, 0.28); metal = 0.75; rough = 0.46; coat = 0.0; dirtBias = -0.12;
     if (ax > 0.07 && ax < 0.115 && o.y > 0.73 && o.y < 0.93 && o.z > 0.24 && o.z < 0.4) { float f = smoothstep(0.2, 0.42, abs(fract(o.y * 90.0) - 0.5)); alb = mix(vec3(0.02), vec3(0.16), f); }
     if (o.y > 0.55 && o.y < 0.74 && ax < 0.075 && o.z < 0.26) ao *= 0.55 + 0.45 * smoothstep(0.15, 0.4, abs(fract(o.y * 46.0) - 0.5));
+    vec3 g = o - ${v3(MOTO.front)};
+    float t = dot(g, ${v3(MOTO.up)});
+    if (o.z > 0.2 && ax < 0.13 && t > 0.65) {
+      // mesas e torres do guidão anodizadas de preto; as tampas do garfo levam a cor da moto
+      float cap = length(vec2(ax - 0.098, dot(g.zy, vec2(${v3(MOTO.up)}.y, -${v3(MOTO.up)}.z))));
+      bool lid = t > 0.923 && ax > 0.066;
+      if (lid) { alb = cap < 0.017 ? uColA : vec3(0.42); metal = 0.55; rough = 0.3; }
+      else if (t > 0.88 || t < 0.715) { alb = vec3(0.03); metal = 0.25; rough = 0.42; }
+    }
     N = relief(N, texture(uNoise, o.zy * 9.0 + o.x).g * 0.0004);
   } else if (m < 11.5) {
     // quadro pintado
@@ -439,6 +448,7 @@ const RODA = {
 };
 
 export const MOTINHA = {
+  hide: OCULTO,
   build: buildBike,
   cells: [0.0175, 0.021, 0.034],
   bones: OSSOS,

@@ -328,7 +328,7 @@ export class Particles {
     const cos = Math.cos(car.yaw);
     const sp = Math.hypot(car.vx, car.vz);
     if (sp < 0.6 && car.axles[1][0].slide < 0.5) return;
-    const { spray, pipe } = car.kind;
+    const { spray, pipe, flame } = car.kind;
     for (let w = 0; w < car.wheels.length; w++) {
       const h = car.wheels[w];
       const { front } = h;
@@ -421,7 +421,7 @@ export class Particles {
     const ez = car.z + cos * pz - sin * px;
     const ey = car.y + py;
     if (b && share > 0.4) {
-      for (let k = 0; k < 4; k++) this.puff(ex, ey, ez, car.vx - sin * rnd(1, 4), rnd(0, 0.5), car.vz - cos * rnd(1, 4), 0.06, rnd(0.2, 0.34), rnd(0.06, 0.13), 0.9, P.FOGO, 1, 0);
+      for (let k = 0; k < 4; k++) this.puff(ex, ey, ez, car.vx - sin * rnd(1, 4), rnd(0, 0.5), car.vz - cos * rnd(1, 4), 0.06 * flame, rnd(0.2, 0.34) * flame, rnd(0.06, 0.13), 0.9, P.FOGO, 1, 0);
       for (let k = 0; k < 5; k++) this.chip(ex, ey, ez, car.vx * 0.8 - sin * rnd(0, 6) + rnd(-1, 1), rnd(0, 2), car.vz * 0.8 - cos * rnd(0, 6) + rnd(-1, 1), 0.008, 0, rnd(0.15, 0.4), 1, P.FAISCA, 0.4, 6);
     }
   }
@@ -441,7 +441,7 @@ export class Particles {
     for (let k = 0; k < n; k++) {
       const a = Math.random() * 6.283;
       const v = rnd(0.5, 1.2 + power * 0.32);
-      this.puff(x + rnd(-0.4, 0.4), y + rnd(0.1, 0.9), z + rnd(-0.4, 0.4), vx * 0.3 + Math.cos(a) * v, rnd(0.5, 2.2), vz * 0.3 + Math.sin(a) * v, 0.25, rnd(0.8, 1.9), rnd(0.5, 1.2), 0.5, fam === P.LASCA ? P.CHAO : fam, 2, 1.5);
+      this.puff(x + rnd(-0.4, 0.4), y + rnd(0.1, 0.9), z + rnd(-0.4, 0.4), vx * 0.3 + Math.cos(a) * v, rnd(0.5, 2.2), vz * 0.3 + Math.sin(a) * v, 0.25, rnd(0.8, 1.9), rnd(0.5, 1.2), 0.5, fam === P.LASCA || fam === P.FAISCA ? P.CHAO : fam, 2, 1.5);
     }
     for (let k = 0; k < n * 1.5; k++) {
       const a = Math.random() * 6.283;

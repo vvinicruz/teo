@@ -1,13 +1,20 @@
-/** as páginas do caderno: escolher percurso, carro, ajustes, técnicas, pausa e resultado. */
+/** as páginas do caderno: escolher veículo e percurso, garagem, ajustes, técnicas, pausa e resultado. */
 import { PAINTS } from './gfx/garage.js';
 import { cleanName, cleanNumber, clock } from './guarda.js';
 import { fitRoute, svg } from './painel.js';
 import { LEVELS } from './race.js';
 import { HAZARDS, MAPS, findRoute } from './routes.js';
 import { TECNICAS, lineOf } from './tecnicas.js';
+import { FROTA, VEICULOS } from './veiculos.js';
 
 const km = (m) => `${(m / 1000).toFixed(1).replace('.', ',')} km`;
 const ORDINAL = ['1º', '2º', '3º', '4º'];
+/** desenho de cada veículo de lado: traços e rodas [x, y, raio]. */
+const PERFIL = {
+  carro: ['M3 17.6v-5l3.4-1.3 4.8-5.1h11.2l6 5.1 6.6 1.2c1.2.3 2 1.1 2 2.2v2.9M13.8 18h11.8M12.6 11.3h12.6M3.2 6.4h5.2M5.4 6.6v4.6', [10, 18, 3.4], [29.4, 18, 3.4]],
+  caminhonete: ['M2.6 17.4v-6.2h15.2V4.6h8.4l4.8 6.5 5.4 1.1c.9.2 1.4.8 1.4 1.7v3.5M14 18h12M17.8 11.2h12.6M14.4 11V5.4', [9.8, 18, 3.9], [30.2, 18, 3.9]],
+  moto: ['M8.6 16.6l8.2-1.4h6.4l4-8.4M26.4 4.4l5 12.2M23.8 4.6l3.4-.6M6 8.4l10.4 1.5 8.8-1.3M29.2 9.8l6.4.7M16.8 15.2l1.2-5.1', [8.6, 16.6, 5], [31.4, 16.6, 5]],
+};
 const make = (tag, cls, text) => {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
@@ -23,7 +30,7 @@ function hazardsOf(route) {
 }
 
 export class Menu {
-  /** `act` = o que cada botão faz: pick, start, view, change, paint, resume, restart, quit, film, toggle, all. */
+  /** `act` = o que cada botão faz: pick, start, view, change, vehicle, paint, resume, restart, quit, film, toggle, all. */
   constructor(root, guarda, act) {
     this.root = root;
     this.guarda = guarda;
@@ -31,6 +38,7 @@ export class Menu {
     this.page = 'inicio';
     this.back = 'inicio';
     this.$ = (sel) => root.querySelector(sel);
+    this.fleet();
     this.home();
     this.garage();
     this.settings();
@@ -46,7 +54,7 @@ export class Menu {
   command(name) {
     const { act } = this;
     if (name === 'voltar') this.go(this.back);
-    else if (name === 'carro' || name === 'ajustes' || name === 'tecnicas') {
+    else if (name === 'garagem' || name === 'ajustes' || name === 'tecnicas') {
       this.back = this.page;
       this.go(name);
     } else act[name]?.();
@@ -66,6 +74,48 @@ export class Menu {
       if (!quiet) body.querySelector('[data-foco]')?.focus({ preventScroll: true });
     }
     this.act.view(page);
+  }
+
+  // ------------------------------------------------------------------ veículo
+
+  /** a escolha aparece no início e na garagem, sempre com a mesma resposta. */
+  fleet() {
+    for (const box of this.root.querySelectorAll('[data-frota]')) {
+      for (const v of FROTA) {
+        const l = make('label');
+        const i = Object.assign(make('input'), { type: 'radio', name: `veiculo-${box.dataset.frota}`, value: v.id });
+        i.addEventListener('change', () => {
+          this.act.tap();
+          this.guarda.set({ vehicle: v.id });
+          this.dress();
+          this.refresh();
+          this.act.vehicle();
+        });
+        const face = make('span');
+        const draw = svg('svg', { viewBox: '0 0 40 23', 'aria-hidden': 'true' }, face);
+        const [d, ...wheels] = PERFIL[v.id];
+        svg('path', { d }, draw);
+        for (const [cx, cy, r] of wheels) svg('circle', { cx, cy, r }, draw);
+        face.append(v.name);
+        l.append(i, face);
+        box.append(l);
+      }
+    }
+    this.dress();
+  }
+
+  get kind() {
+    return VEICULOS[this.guarda.data.vehicle];
+  }
+
+  /** textos que mudam com o veículo, em qualquer lugar da página: data-veiculo diz qual deles entra ali. */
+  dress() {
+    const { kind } = this;
+    for (const i of this.root.querySelectorAll('[data-frota] input')) i.checked = i.value === kind.id;
+    for (const el of document.querySelectorAll('[data-veiculo]')) {
+      const text = kind[el.dataset.veiculo];
+      el.textContent = 'quebra' in el.dataset ? text.replace(' ', '\n') : text;
+    }
   }
 
   // ------------------------------------------------------------------ início
@@ -153,7 +203,7 @@ export class Menu {
     this.$('#preparo').textContent = f < 1 && !waiting ? `${text}…` : '';
   }
 
-  // ------------------------------------------------------------------ carro
+  // ------------------------------------------------------------------ garagem
 
   garage() {
     const box = this.$('#pinturas');
@@ -194,7 +244,7 @@ export class Menu {
       num.value = cleanNumber(num.value);
       save();
     });
-    this.$('#form-carro').addEventListener('submit', (e) => {
+    this.$('#form-garagem').addEventListener('submit', (e) => {
       e.preventDefault();
       document.activeElement?.blur();
       this.go('inicio');
@@ -253,7 +303,7 @@ export class Menu {
     const map = this.guarda.data.map;
     this.switches.forEach((s, i) => {
       s.input.checked = on[i];
-      s.line.textContent = lineOf(s.t, map);
+      s.line.textContent = lineOf(s.t, map, this.kind);
     });
     const n = on.filter(Boolean).length;
     this.$('#quantas').textContent = n === 12 ? 'todas ligadas' : n === 0 ? 'todas desligadas' : `${n} de 12 ligadas`;
@@ -268,7 +318,7 @@ export class Menu {
     const d = r.previous === null ? 0 : Math.abs(r.time - r.previous);
     const gap = d.toFixed(1).replace('.', ',');
     this.$('#fim-nota').textContent = r.first ? 'primeiro tempo marcado neste percurso' : r.record ? `seu novo recorde, ${gap} s mais rápido` : `a ${gap} s do seu melhor`;
-    this.$('#fim-onde').textContent = `${r.map.name}, ${r.route.name}`;
+    this.$('#fim-onde').textContent = `${r.map.name}, ${r.route.name}, ${r.kind.by}`;
     const i = r.map.routes.indexOf(r.route);
     const next = r.map.routes[i + 1] ? { map: r.map, route: r.map.routes[i + 1] } : (() => {
       const m = MAPS[(MAPS.indexOf(r.map) + 1) % MAPS.length];

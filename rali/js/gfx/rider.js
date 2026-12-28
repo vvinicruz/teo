@@ -83,6 +83,8 @@ export class Corpo {
     };
     this.s = { up: 0, lean: 0, out: [0, 0], down: 0, back: 0, look: 0, tuck: 0, hurt: 0, bar: 0, hop: 0, sway: 0 };
     this.sway = 0;
+    /** de onde a câmera do capacete filma, em relação à moto: um pouco atrás dos olhos, para o guidão entrar no quadro. */
+    this.eye = V(0, 1.76, -0.2);
     this.t = Math.random() * 20;
     this.pose = {
       hip: V(), bend: 0, roll: 0, twist: 0, look: 0, nod: 0, level: 0, elbow: 0.5,
@@ -272,6 +274,7 @@ export class Corpo {
     }
     if (hurt > 0.01) this.fall(c, hurt);
     this.solve(pose);
+    this.eye.set(0, 0.25, -0.17).applyMatrix4(this.j.head);
     this.write(hurt);
   }
 
@@ -352,6 +355,8 @@ const J = {
 /** eixo das costas e a direção para onde o peito aponta. */
 export const TORSO = { at: J.hip, up: [0, Math.cos(MOLDE.pose.bend), Math.sin(MOLDE.pose.bend)], out: [0, -Math.sin(MOLDE.pose.bend), Math.cos(MOLDE.pose.bend)] };
 export const CABECA = J.neck;
+/** o que some quando a câmera está no capacete: cabeça, tronco e braços até o cotovelo, cada um encolhido na sua junta. */
+export const OCULTO = [[...J.neck, OSSO.CABECA], [...J.hip, OSSO.TRONCO], [...J.elbow, OSSO.BRACO[0]], [-J.elbow[0], J.elbow[1], J.elbow[2], OSSO.BRACO[1]]];
 
 // ------------------------------------------------------------------ corpo esculpido
 

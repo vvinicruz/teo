@@ -14,7 +14,7 @@ import { MAPS, findRoute } from './routes.js';
 import { doppler } from './som.js';
 import { Filme, Tecnicas } from './tecnicas.js';
 import { buildTrack } from './track.js';
-import { clamp, damp, lerp, wrapAngle } from './util.js';
+import { clamp, damp, lerp, smooth, wrapAngle } from './util.js';
 import { VEICULOS } from './veiculos.js';
 
 /** deixa a tela respirar entre duas etapas pesadas do carregamento. */
@@ -59,6 +59,8 @@ export class Jogo {
     this.tick = this.tick.bind(this);
     this.hits = new Map();
     this.bolt = 5;
+    /** conta as trocas de veículo: só a última pedida entra na pista. */
+    this.swaps = 0;
     requestAnimationFrame(this.tick);
   }
 
@@ -167,7 +169,6 @@ export class Jogo {
     if (stale()) return false;
     const { view } = this;
     const { map, route } = findRoute(mapId, routeId);
-    const index = MAPS.indexOf(map);
     const track = buildTrack(map, route);
     const stage = new Stage(view, track);
     this.stage = stage;
@@ -181,20 +182,19 @@ export class Jogo {
       }
     }
     this.track = track;
-    this.report(0.76, 'lixando a lataria');
+    this.report(0.76, this.kind.prep);
     await breathe();
     if (stale()) return false;
-    const heads = !!view.light.preset.night;
-    this.garage = new Garage(view, map.id, index, { heads, kind: this.kind }, [this.look(), ...RIVAL_PAINTS.map((r) => ({ ...r, name: r.name.toUpperCase() }))]);
-    this.particles = new Particles(view, map.id, route.sky, { heads });
-    this.helper = new Ajuda(track, this.kind);
+    this.particles = new Particles(view, map.id, route.sky, { heads: !!view.light.preset.night });
     this.copilot = new Copiloto(track);
-    this.grid();
+    this.enter(this.fleet());
     this.report(0.84, 'acertando a luz');
     await breathe();
     if (stale()) return false;
     await this.warm(stale);
     if (stale()) return false;
+    // a pessoa pode ter trocado de veículo enquanto o cenário era montado
+    while (this.garage.kind !== this.kind) if (!(await this.trade(stale)) && stale()) return false;
     this.som.setScene({ map: map.id, sky: route.sky });
     this.report(1, 'pronto');
     this.live = true;
@@ -203,6 +203,56 @@ export class Jogo {
     this.quiet = 1.2;
     this.ui.live();
     return true;
+  }
+
+  /** monta os quatro do veículo escolhido, já pintados. */
+  fleet() {
+    const { map } = this.track;
+    const { view, kind } = this;
+    const rivals = RIVAL_PAINTS.map((r) => ({ ...r, name: r.name.toUpperCase() }));
+    return new Garage(view, map.id, MAPS.indexOf(map), { heads: !!view.light.preset.night, kind }, [this.look(), ...rivals]);
+  }
+
+  /** estes quatro passam a ser os da corrida. */
+  enter(garage) {
+    this.garage?.dispose();
+    this.garage = garage;
+    this.garage.show(true);
+    this.helper = new Ajuda(this.track, garage.kind);
+    this.camera.kind = garage.kind;
+    this.som.setMotor(garage.kind);
+    this.grid();
+  }
+
+  /** prepara o veículo escolhido e troca. o antigo fica na tela até o novo poder aparecer sem engasgar. */
+  async trade(stale) {
+    const { view } = this;
+    const next = this.fleet();
+    next.show(false);
+    view.renderer.setRenderTarget(view.post.main);
+    const sets = [[next.group, view.camera, view.main], [next.back, view.camera, view.mirrored], [next.shade, view.c0.cam, view.casters]];
+    for (const set of sets) {
+      await Promise.race([view.renderer.compileAsync(...set).catch(() => {}), wait(5000)]);
+      if (stale()) break;
+    }
+    if (stale() || next.kind !== this.kind) {
+      next.dispose();
+      return false;
+    }
+    this.enter(next);
+    return true;
+  }
+
+  /** a pessoa escolheu outro veículo no menu. o percurso continua o mesmo, só a garagem muda. */
+  async swap() {
+    // ainda montando o percurso: ele mesmo confere o veículo no fim
+    if (!this.live) return;
+    const { job } = this;
+    const turn = ++this.swaps;
+    const stale = () => job !== this.job || turn !== this.swaps || this.state !== 'menu';
+    await breathe();
+    if (stale() || this.garage.kind === this.kind) return;
+    await this.trade(stale);
   }
 
   /** compila os shaders antes de mostrar qualquer coisa, para o jogo não engasgar na primeira curva. */
@@ -260,6 +310,8 @@ export class Jogo {
   // ------------------------------------------------------------------ comandos
 
   start() {
+    // largou antes de o veículo novo ficar pronto: troca na hora
+    if (this.garage.kind !== this.kind) this.enter(this.fleet());
     this.fx.set(this.fx.on);
     this.film = null;
     this.grid();
@@ -302,13 +354,14 @@ export class Jogo {
 
   /** filme das 12 técnicas: o piloto automático dirige e a câmera faz os planos do vídeo. */
   show() {
-    this.grid();
+    if (this.garage.kind !== this.kind) this.enter(this.fleet());
+    else this.grid();
     const { race, track } = this;
     this.pace = dirigir(race);
     this.scenes = roteiro(track, this.view.light.sun, this.stage.world, this.pace);
     this.filmKey = null;
     this.lugar = 0;
-    this.film = new Filme(this.fx, track.map.id);
+    this.film = new Filme(this.fx, track.map.id, this.kind);
     this.state = 'filme';
     this.controles.enable(false);
     this.som.play(true);
@@ -353,7 +406,7 @@ export class Jogo {
       const next = modes[(modes.indexOf(this.guarda.data.camera) + 1) % 3];
       this.guarda.set({ camera: next });
       this.camera.snap();
-      this.ui.message({ perto: 'câmera de perto', longe: 'câmera de longe', capo: 'câmera no capô' }[next]);
+      this.ui.message({ perto: 'câmera de perto', longe: 'câmera de longe', capo: `câmera no ${this.kind.hood}` }[next]);
     } else if (name === 'volta') {
       if (this.race.state === 'corrida' && this.race.safe <= 0) this.race.reset(true);
     }
@@ -420,6 +473,8 @@ export class Jogo {
       p.gLat = c.gLat;
       p.contact = c.contact;
       p.airTime = c.airTime;
+      p.yawRate = c.yawRate;
+      p.fallen = c.fallen;
       const rear = c.axles[1];
       p.off = (rear[0].surf.off + rear[rear.length - 1].surf.off) * 0.5;
       c.wheels.forEach((w, n) => {
@@ -462,6 +517,7 @@ export class Jogo {
       this.dirt[i] = wet ? damp(this.dirt[i], 0.2, 0.5, dt) : Math.min(top, this.dirt[i] + dt * Math.abs(c.speed) * (0.00022 + this.poses[i].off * 0.0011));
     });
     for (const e of race.drain()) this.happen(e);
+    for (const c of race.cars) this.scrape(c, dt);
     if (me.landing > 0) {
       const v = me.landing;
       me.landing = 0;
@@ -471,6 +527,16 @@ export class Jogo {
         for (const w of me.wheels) this.particles.burst(w.x, w.y, w.z, 2 + v * 5, me.vx, me.vz, w.surf.kind === 'agua' ? P.AGUA : P.CHAO);
       }
     }
+  }
+
+  /** moto escorregando deitada: vai raspando o chão até parar. */
+  scrape(c, dt) {
+    const v = Math.hypot(c.vx, c.vz);
+    if (c.fallen <= 0 || v < 2.5) return;
+    c.dust = (c.dust ?? 0) - dt;
+    if (c.dust > 0) return;
+    c.dust = 0.07;
+    this.particles.burst(c.x, c.y + 0.12, c.z, 0.8 + v * 0.09, c.vx * 0.7, c.vz * 0.7, P.CHAO);
   }
 
   /** transforma o que aconteceu na corrida em som, partícula, tremor e aviso. */
@@ -500,10 +566,20 @@ export class Jogo {
       const last = this.hits.get(id) ?? -9;
       if (this.time - last < 0.16) return;
       this.hits.set(id, this.time);
-      particles.burst(e.x, y + 0.15, e.z, power, car.vx, car.vz, what === 'carro' ? P.FAISCA : P.CHAO);
+      particles.burst(e.x, y + 0.15, e.z, power, car.vx, car.vz, what === 'carro' && !car.spec.half ? P.FAISCA : P.CHAO);
       if (what === 'arvore' && this.track.map.id === 'serra') particles.burst(e.x, y + 3.2, e.z, 7, 0, 0, P.CHAO);
       som.hit(power, what, far);
       if (mine) camera.bump(clamp(power / 15, 0.06, 0.85));
+    } else if (e.type === 'tombo') {
+      const { car, power } = e;
+      const far = dist(e);
+      if (far > 90) return;
+      particles.burst(e.x, this.track.heightAt(e.x, e.z, car.s) + 0.3, e.z, 4 + power * 0.5, car.vx, car.vz, P.CHAO);
+      som.tumble(clamp(power / 18, 0.4, 1), far);
+      if (car === me) {
+        camera.bump(0.7);
+        this.ui.message('opa, foi ao chão. já levanta');
+      }
     } else if (e.type === 'estala') {
       som.creak(dist(h.root));
     } else if (e.type === 'tombou') {
@@ -523,12 +599,13 @@ export class Jogo {
 
   finish({ position, time }) {
     const { map, route } = this.track;
+    const { kind } = this;
     this.controles.enable(false);
     this.som.finish(position === 1);
     this.ending = 0;
     this.camera.turn = undefined;
     const mark = this.guarda.record(map.id, route.id, time, position);
-    this.result = { position, time, ...mark, map, route };
+    this.result = { position, time, ...mark, map, route, kind };
     this.ui.finish(this.result);
   }
 
@@ -623,9 +700,11 @@ export class Jogo {
   place(dt, film) {
     const { camera, race, track, state, guarda } = this;
     const me = this.poses[0];
+    const before = this.inside;
+    this.inside = false;
     camera.mode = guarda.data.camera;
     if (state === 'menu') {
-      if (this.scene === 'carro') camera.orbit(dt, me, track, { angle: 0.44, sway: 0.24, height: 1.35, size: 0.84, aim: 0.85, rate: 0.35 });
+      if (this.scene === 'garagem') camera.orbit(dt, me, track, { angle: 0.44, sway: 0.24, height: 1.35, size: 0.84, aim: 0.85, rate: 0.35 });
       else camera.orbit(dt, me, track, { angle: 2.62, sway: 0.34, height: 0.95, size: 0.84, aim: 0.7 });
     } else if (state === 'pausa') {
       camera.orbit(dt, me, track, { angle: 2.72, sway: 0.3, height: 1.2, size: 0.72, aim: 0.6, rate: 0.2 });
@@ -634,21 +713,27 @@ export class Jogo {
     } else if (film?.shot) {
       camera.shot(dt, me, track, film.shot, film.k);
     } else {
-      if (camera.mode === 'capo' && !film && race.state !== 'largada') camera.hood(dt, me);
+      // quem cai da moto é visto de fora até levantar
+      this.inside = camera.mode === 'capo' && !film && race.state !== 'largada' && !(me.fallen > 0);
+      if (this.inside !== before) camera.snap();
+      if (this.inside) camera.hood(dt, me, this.garage.cars[0].rig?.eye);
       else camera.chase(dt, me, track, film ? null : race);
     }
     this.filmKey = film ? film.key : null;
   }
 
   /** ponto do mundo (relativo ao carro) em pixels da tela, para a linha das técnicas. */
-  spot([r, h, f]) {
+  spot(pin) {
+    const [r, h, f] = pin;
     const c = this.poses[0];
     const s = Math.sin(c.yaw);
     const k = Math.cos(c.yaw);
-    const x = c.x - k * r + s * f;
-    const z = c.z + s * r + k * f;
-    const ground = this.track.heightAt(x, z, c.s + f);
-    const p = new THREE.Vector3(x, h === 0 ? ground : Math.max(c.y + h, ground), z).project(this.view.camera);
+    // no veículo, o ponto deita e empina com ele; fora dele, fica rente ao chão
+    const own = h > 0 && Math.abs(r) < 1.3 && Math.abs(f) < 3;
+    const p = own ? this.garage.point(c, pin) : new THREE.Vector3(c.x - k * r + s * f, 0, c.z + s * r + k * f);
+    const ground = this.track.heightAt(p.x, p.z, c.s + f);
+    p.y = own ? Math.max(p.y, ground) : h === 0 ? ground : Math.max(c.y + h, ground);
+    p.project(this.view.camera);
     if (p.z > 1) return null;
     const [w, t] = this.view.css;
     return { x: (p.x * 0.5 + 0.5) * w, y: (0.5 - p.y * 0.5) * t };
@@ -659,9 +744,10 @@ export class Jogo {
     const me = poses[0];
     const { safe } = race;
     const ghost = safe > 0 && this.state === 'corrida' ? 0.25 + 0.3 * (0.5 + 0.5 * Math.sin(this.time * 24)) : 0;
-    // parado de frente para a câmera, o farol cheio esconderia o carro
-    const lamps = this.state === 'corrida' || this.state === 'filme' ? 1 : 0.1;
-    garage.update(poses, Math.max(dt, 0.001), { lamps, ghost });
+    // parado de frente para a câmera, o farol cheio esconderia o carro: na largada ele acende quando ela passa para trás
+    const ready = race.state === 'largada' ? lerp(0.1, 1, smooth(-2.5, -1.3, race.clock)) : 1;
+    const lamps = this.state === 'filme' ? 1 : this.state === 'corrida' ? ready : 0.1;
+    garage.update(poses, Math.max(dt, 0.001), { lamps, ghost, inside: this.inside });
     const down = stage.update(view.camera, race.cars, live);
     for (const k of down) {
       particles.burst(k.x, k.y + 0.5, k.z, 4, race.player.vx * 0.6, race.player.vz * 0.6, P.LASCA);

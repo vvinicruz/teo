@@ -1,6 +1,6 @@
 /**
  * os três veículos: carro de rali, caminhonete e moto de trilha.
- * tudo que muda de um para o outro na física, na largada, na câmera e nos textos mora aqui.
+ * tudo que muda de um para o outro na física, na largada, na câmera, no som e nos textos mora aqui.
  * tudo em metros, quilos, segundos e newtons.
  */
 
@@ -11,10 +11,13 @@ const CARRO = {
   line: 'equilibrado: gruda no chão e perdoa erro',
   your: 'seu carro',
   same: 'o mesmo carro',
-  leaves: 'sai do carro',
+  from: 'do carro',
+  by: 'de carro',
   tag: 'nome no aerofólio',
   hand: 'freio de mão',
   hood: 'capô',
+  shine: 'a lataria',
+  prep: 'lixando a lataria',
   spec: {
     mass: 1120, inertiaYaw: 1650, inertiaPitch: 1750, inertiaRoll: 620,
     /** distância do centro até cada eixo, meia bitola, altura do peso e raio da roda. */
@@ -43,10 +46,17 @@ const CARRO = {
   grid: 8,
   /** marca do pneu: metade da largura e o peso mínimo para marcar. */
   tread: 0.225, press: 200,
-  /** ponta do escapamento: [esquerda, altura, frente]. */
-  pipe: [0.5, 0.32, -1.95],
+  /** ponta do escapamento: [esquerda, altura, frente], e o tamanho da chama na troca de marcha. */
+  pipe: [0.5, 0.32, -1.95], flame: 1,
   /** o que cada roda levanta do chão, em relação ao carro: nuvem, pedaços, altura e tamanho. */
   spray: { puff: 1, chip: 1, up: 1, size: 1 },
+  /** o desenho visto de fora: meia largura, altura, ponta da frente e de trás. */
+  size: { side: 0.95, top: 1.39, nose: 2.06, tail: -2.0 },
+  /**
+   * câmera: quanto recua e sobe em relação à do carro, altura para onde olha, quanto sobe nas voltas do menu,
+   * olho da câmera de dentro [altura, frente], tamanho visto [de trás, a mais de lado, altura] e a menor distância.
+   */
+  cam: { back: 1, up: 1, aim: 0.35, lift: 0, eye: [1.24, 0.6], seen: [2.3, 1.9, 2.05], min: 4.2 },
 };
 
 const CAMINHONETE = {
@@ -56,10 +66,13 @@ const CAMINHONETE = {
   line: 'pesada e alta: passa fácil por barro, água e buraco',
   your: 'sua caminhonete',
   same: 'a mesma caminhonete',
-  leaves: 'sai da caminhonete',
+  from: 'da caminhonete',
+  by: 'de caminhonete',
   tag: 'nome na tampa traseira',
   hand: 'freio de mão',
   hood: 'capô',
+  shine: 'a lataria',
+  prep: 'calibrando os pneus',
   spec: {
     mass: 1780, inertiaYaw: 3240, inertiaPitch: 3500, inertiaRoll: 1300,
     front: 1.52, rear: 1.53, half: 0.83, cg: 0.74, wheel: 0.41,
@@ -77,8 +90,10 @@ const CAMINHONETE = {
   room: [2.65, 2.95, 2.5], extra: 0.8,
   grid: 9,
   tread: 0.27, press: 300,
-  pipe: [-0.66, 0.5, -2.28],
+  pipe: [-0.66, 0.5, -2.28], flame: 0.75,
   spray: { puff: 1.12, chip: 1.2, up: 1.12, size: 1.2 },
+  size: { side: 1.02, top: 1.92, nose: 2.5, tail: -2.46 },
+  cam: { back: 1.21, up: 1.24, aim: 0.6, lift: 0.28, eye: [1.74, 0.72], seen: [2.55, 2.6, 2.65], min: 5.4 },
 };
 
 const MOTO = {
@@ -88,10 +103,13 @@ const MOTO = {
   line: 'leve e ágil: deita na curva, mas cai se bater forte',
   your: 'sua moto',
   same: 'a mesma moto',
-  leaves: 'sai da moto',
+  from: 'da moto',
+  by: 'de moto',
   tag: 'nome na camisa',
   hand: 'freio de trás',
   hood: 'capacete',
+  shine: 'o plástico',
+  prep: 'esticando a corrente',
   spec: {
     mass: 205, inertiaYaw: 46, inertiaPitch: 62, inertiaRoll: 30,
     front: 0.77, rear: 0.7, half: 0, cg: 0.72, wheel: 0.345,
@@ -111,8 +129,11 @@ const MOTO = {
   room: [1.25, 1.55, 1.2], extra: -1.9,
   grid: 5,
   tread: 0.085, press: 60,
-  pipe: [-0.16, 0.86, -0.92],
+  pipe: [-0.16, 0.86, -0.92], flame: 0.5,
   spray: { puff: 0.95, chip: 1.7, up: 1.35, size: 0.72 },
+  size: { side: 0.42, top: 1.76, nose: 1.05, tail: -1.1 },
+  /** `eye` vem do rosto do piloto, que se mexe com ele. */
+  cam: { back: 0.86, up: 0.94, aim: 0.5, lift: 0.12, eye: null, seen: [1.25, 1.35, 2.15], min: 3.4 },
 };
 
 export const VEICULOS = { carro: CARRO, caminhonete: CAMINHONETE, moto: MOTO };

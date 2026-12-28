@@ -1,6 +1,6 @@
 # rali bravo
 
-jogo de rali em 3d para o navegador do celular (em pé) e do computador. você larga em P4 contra três rivais e passa por árvores caídas, pedras, toras, gelo, lama, rio e saltos.
+jogo de rali em 3d para o navegador do celular (em pé) e do computador. você escolhe carro, caminhonete ou moto de trilha, larga em P4 contra três rivais e passa por árvores caídas, pedras, toras, gelo, lama, rio e saltos.
 
 é um projeto à parte: mora só nesta pasta e não mexe no aplicativo teo. não tem instalação, montagem nem servidor próprio: são arquivos prontos para abrir no navegador.
 
@@ -17,8 +17,18 @@ precisa ser por um servidor (o navegador não carrega os módulos abrindo o arqu
 | virar | arrastar o dedo para os lados, ou setas na tela | ← → ou a d |
 | acelerar | sozinho, ou pedal (nos ajustes) | ↑ ou w |
 | frear e dar ré | freio | ↓ ou s |
-| freio de mão | freio de mão | espaço |
+| freio de mão (na moto, freio de trás) | botão menor | espaço |
 | câmera, voltar à pista, som, pausa | botões no alto | c, r, m, esc |
+
+## veículos
+
+| | como anda | câmera de dentro | motor |
+| --- | --- | --- | --- |
+| carro | equilibrado, gruda no chão e perdoa erro | capô | cinco cilindros com turbo |
+| caminhonete | pesada e alta, passa fácil por barro, água e buraco, segura menos na curva | capô | v8 |
+| moto de trilha | leve e ágil, deita na curva, cai se bater forte e levanta sozinha | capacete do piloto | um cilindro |
+
+os rivais correm com o mesmo tipo de veículo que você, e cada um tem os seus melhores tempos. o que muda de um para o outro (física, folga nos obstáculos, câmera e textos) está em `js/veiculos.js`; o desenho está em `js/gfx/`; o som, em `js/som.js`.
 
 ## mapas e percursos
 
@@ -47,7 +57,7 @@ dá para ligar e desligar cada uma dentro do jogo, em "12 técnicas", ou ver o f
 | --- | --- | --- |
 | 1 | ruído procedural | `js/gfx/textures.js`: neve, lama, terra, casca, folha e pedra nascem de ruído, sem nenhuma imagem pronta |
 | 2 | mapa de normais | `js/gfx/textures.js`, `ground.js` e `trails.js`: relevo fino do chão e marca de pneu fresca |
-| 3 | mapa de rugosidade | `js/gfx/ground.js` e `car.js`: gelo e poça lisos ao lado de neve e barro foscos |
+| 3 | mapa de rugosidade | `js/gfx/ground.js` e `paint.js`: gelo e poça lisos ao lado de neve e barro foscos |
 | 4 | oclusão de ambiente | `js/gfx/post.js`: sombra de contato embaixo do carro e entre as árvores |
 | 5 | céu hdri | `js/gfx/sky.js`: o céu ilumina a cena e aparece no reflexo da lataria |
 | 6 | sombras suaves | `js/gfx/view.js` e `glsl.js`: nítidas perto do objeto, macias longe dele |
@@ -61,31 +71,36 @@ dá para ligar e desligar cada uma dentro do jogo, em "12 técnicas", ou ver o f
 ## como está organizado
 
 - `js/routes.js`, `track.js`, `world.js`: percursos, relevo, obstáculos e vegetação
-- `js/physics.js`, `driver.js`, `race.js`: carro, rivais e regras da corrida
+- `js/veiculos.js`: os números e os textos de cada veículo
+- `js/physics.js`, `driver.js`, `race.js`: a física dos três, os rivais e as regras da corrida
 - `js/jogo.js`, `camera.js`, `controles.js`: o jogo rodando
 - `js/som.js`, `vigia.js`: o som, e o vigia que religa ele quando o aparelho corta
 - `js/menu.js`, `painel.js`, `main.js`: menus e painel da corrida
 - `js/tecnicas.js`, `cenas.js`: o filme das 12 técnicas
+- `js/gfx/garage.js`: monta os quatro da corrida; `car.js`, `truck.js`, `bike.js` e `rider.js` são os modelos, feitos de `parts.js`, `wheel.js` e `paint.js`
 - `js/gfx/`: tudo que é desenho. `view.js` tem as três qualidades (leve, média e alta) e ajusta a resolução sozinho para a corrida ficar lisa
 
-os tempos, o carro e os ajustes ficam guardados só no aparelho de quem joga.
+os tempos, o veículo e os ajustes ficam guardados só no aparelho de quem joga (`js/guarda.js`).
 
 ## testes
 
 não precisam de navegador nem de instalação:
 
 ```bash
-node rali/testes/percursos.mjs           # todo percurso tem passagem livre e não se cruza
-node rali/testes/corridas.mjs [mapa]     # corridas inteiras, nos três ritmos, sem carro preso
-node rali/testes/jogador.mjs             # um jogador comum consegue terminar e disputar
-node rali/testes/filme.mjs [mapa]        # o filme das técnicas passa sem batida nem câmera tampada
-node rali/testes/som.mjs                 # o som volta sozinho quando o aparelho corta, congela ou trava
+node rali/testes/percursos.mjs                    # todo percurso tem passagem livre para os três e não se cruza
+node rali/testes/corridas.mjs [mapa] [veículo]    # corridas inteiras, nos três ritmos, sem ninguém preso
+node rali/testes/jogador.mjs [mapa] [veículo]     # um jogador comum consegue terminar e disputar
+node rali/testes/filme.mjs [mapa] [veículo]       # o filme das técnicas passa sem batida nem câmera tampada
+node rali/testes/guarda.mjs                       # tempos e ajustes guardados, inclusive os de versões antigas
+node rali/testes/som.mjs                          # o som volta sozinho quando o aparelho corta, congela ou trava
 ```
 
-os retratos da pasta `img/`, que aparecem enquanto o cenário carrega, são tirados do próprio jogo. mudou o visual de um percurso? gere de novo (precisa do playwright):
+sem dizer mapa nem veículo, `corridas`, `jogador` e `filme` passam por todos, o que leva alguns minutos.
+
+os retratos da pasta `img/`, que aparecem enquanto o cenário carrega, são tirados do próprio jogo. mudou o visual de um percurso ou de um veículo? gere de novo (precisa do playwright):
 
 ```bash
-node rali/ferramentas/retratos.mjs [mapa] [percurso]
+node rali/ferramentas/retratos.mjs [mapa] [percurso] [veículo]
 ```
 
 ## de terceiros

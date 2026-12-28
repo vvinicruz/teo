@@ -100,7 +100,7 @@ export class Garage {
         uGhost: { value: 0 }, uKind: { value: i }, uDirt: { value: 0.1 }, uDirtCol: this.dirt,
       };
       const rig = model.rig ? new model.rig(kind) : null;
-      if (rig) u.uBone = { value: rig.bones };
+      if (rig) Object.assign(u, { uBone: { value: rig.bones }, uBlind: { value: 0 }, uHide: { value: model.hide.map((h) => new THREE.Vector4(...h)) } });
       const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: BODY_VS, fragmentShader, defines: { ...defines, ...bones }, uniforms: { ...G, ...own, ...u } });
       const geo = i === 0 ? shape.fine : shape.coarse;
       const mesh = new THREE.Mesh(geo, mat);
@@ -157,8 +157,14 @@ export class Garage {
     this.wheelCast = new THREE.Mesh(sg, wdm);
     this.wheelCast.frustumCulled = false;
     this.shade.add(this.wheelCast);
-    own.uFoot.value.set(...model.foot);
+    this.show(true);
     this.tmp = { e: new THREE.Euler(0, 0, 0, 'YXZ'), q: new THREE.Quaternion(), p: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), m: new THREE.Matrix4(), m2: new THREE.Matrix4() };
+  }
+
+  /** esconde os quatro enquanto os shaders deles ainda estão sendo preparados. */
+  show(on) {
+    for (const g of [this.group, this.shade, this.back]) g.visible = on;
+    if (on) this.view.own.uFoot.value.set(...this.model.foot);
   }
 
   setText(car, name, num) {
@@ -178,14 +184,26 @@ export class Garage {
     this.setText(c, look.name, look.num);
   }
 
-  /** copia a física para o desenho. `ghost` = transparência do jogador logo depois de voltar para a pista. */
-  update(poses, dt, { lamps = 1, ghost = 0 } = {}) {
+  /** ponto do mundo preso ao veículo `i`, na pose `c`: [direita, altura, frente] em metros. */
+  point(c, [r, h, f], i = 0) {
+    const { e, q } = this.tmp;
+    e.set(c.pitch, c.yaw, c.roll + (this.cars[i].rig?.sway ?? 0));
+    const p = new THREE.Vector3(-r, h, f).applyQuaternion(q.setFromEuler(e));
+    return p.set(p.x + c.x, p.y + c.y, p.z + c.z);
+  }
+
+  /**
+   * copia a física para o desenho. `ghost` = transparência do jogador logo depois de voltar para a pista,
+   * `inside` = a câmera está no capacete dele.
+   */
+  update(poses, dt, { lamps = 1, ghost = 0, inside = false } = {}) {
     const eye = this.view.camera.position;
     const { e, q, p, one, m, m2 } = this.tmp;
     const { G, light } = this.view;
     const { model, kind } = this;
     const [close, clear] = model.near ?? [2.6, 4.6];
     const tyre = kind.spec.wheel;
+    if (model.hide) this.cars[0].u.uBlind.value = inside ? 1 : 0;
     poses.forEach((c, i) => {
       const k = this.cars[i];
       const u = k.u;

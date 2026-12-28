@@ -355,7 +355,7 @@ in vec4 iA; // x, y, z, rumo
 in vec4 iB; // lado, tombo, semente
 #elif INST == 2
 in vec4 iA;
-in vec4 iB; // altura, animação, semente
+in vec4 iB; // altura, animação, semente, quanto some
 uniform vec4 uCarA[4];
 #endif
 out vec3 vP; out vec3 vN; out vec2 vT; out vec3 vC; flat out vec4 vF; flat out vec4 vI;
@@ -422,6 +422,10 @@ void main() {
   fxBegin(vP);
   vec3 N = normalize(vN), V = normalize(cameraPosition - vP);
   vec3 N0 = N;
+#if INST == 2
+  // quem fica entre a câmera e o jogador some aos poucos
+  if (vI.w > 0.0 && ign(gl_FragCoord.xy) < vI.w) discard;
+#endif
   float k = floor(vF.x + 0.5), rough = 0.6, ao = vF.y, thin = 0.0, f0 = 0.04;
   vec3 alb = vC, emit = vec3(0.0);
   float n1 = texture(uNoise, vP.xz * 0.31 + vP.y * 0.21).g;
@@ -918,14 +922,24 @@ export class Props {
       this.put(set, k.x, k.y, k.z, k.th, k.side, k.fall, k.s % 1, 0);
     }
     this.flush(set);
-    if (this.frame % 5 === 1) {
-      const c = this.crowd;
-      c.n = 0;
-      for (const k of this.people) {
-        if ((k.x - e.x) ** 2 + (k.z - e.z) ** 2 < 130 * 130) this.put(c, k.x, k.y, k.z, k.look, k.h, 0, k.seed, 0);
-      }
-      this.flush(c);
+    const c = this.crowd;
+    const [me] = cars;
+    const vx = me.x - e.x;
+    const vz = me.z - e.z;
+    const l2 = vx * vx + vz * vz || 1;
+    c.n = 0;
+    for (const k of this.people) {
+      const px = k.x - e.x;
+      const pz = k.z - e.z;
+      const far = px * px + pz * pz;
+      if (far > 130 * 130) continue;
+      // distância até a linha que vai da câmera ao jogador
+      const t = clamp((px * vx + pz * vz) / l2, 0, 0.8);
+      const block = Math.hypot(px - vx * t, pz - vz * t) < 1.5 + t * 0.9 || far < 5.3;
+      k.fade = clamp((k.fade ?? 0) + (block ? 0.12 : -0.12), 0, 1);
+      if (k.fade < 1) this.put(c, k.x, k.y, k.z, k.look, k.h, 0, k.seed, k.fade);
     }
+    this.flush(c);
     return hit;
   }
 

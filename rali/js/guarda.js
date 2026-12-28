@@ -1,4 +1,4 @@
-/** guarda no aparelho os ajustes, o carro e os melhores tempos. sem permissão do navegador, vale só enquanto a página estiver aberta. */
+/** guarda no aparelho os ajustes, o veículo e os melhores tempos. sem permissão do navegador, vale só enquanto a página estiver aberta. */
 import { MAPS } from './routes.js';
 import { VEICULOS } from './veiculos.js';
 
@@ -25,6 +25,9 @@ export const DEFAULTS = {
   best: {}, taught: false,
 };
 
+/** cada veículo tem os seus tempos. os do carro ficam no endereço antigo, para quem já jogava não perder nada. */
+const spot = (map, route, vehicle) => (vehicle === 'carro' ? `${map}/${route}` : `${map}/${route}/${vehicle}`);
+
 /** deixa só o que cabe no aerofólio: letras, números e espaço. */
 export const cleanName = (text) => String(text ?? '').normalize('NFC').toUpperCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trimStart().slice(0, 10);
 export const cleanNumber = (text) => String(text ?? '').replace(/\D/g, '').slice(0, 2);
@@ -45,8 +48,11 @@ function valid(raw) {
   if (typeof raw.num === 'string') out.num = cleanNumber(raw.num) || DEFAULTS.num;
   for (const m of MAPS) {
     for (const r of m.routes) {
-      const b = raw.best?.[`${m.id}/${r.id}`];
-      if (b && Number.isFinite(b.time) && b.time > 5) out.best[`${m.id}/${r.id}`] = { time: b.time, position: Math.min(4, Math.max(1, b.position | 0)) };
+      for (const v of CHOICES.vehicle) {
+        const key = spot(m.id, r.id, v);
+        const b = raw.best?.[key];
+        if (b && Number.isFinite(b.time) && b.time > 5) out.best[key] = { time: b.time, position: Math.min(4, Math.max(1, b.position | 0)) };
+      }
     }
   }
   return out;
@@ -72,16 +78,17 @@ export class Guarda {
     }
   }
 
-  best(map, route) {
-    return this.data.best[`${map}/${route}`] ?? null;
+  /** melhor tempo no percurso com o veículo escolhido agora, ou com outro. */
+  best(map, route, vehicle = this.data.vehicle) {
+    return this.data.best[spot(map, route, vehicle)] ?? null;
   }
 
-  /** anota o resultado. devolve se foi recorde e qual era o tempo anterior. */
+  /** anota o resultado do veículo escolhido. devolve se foi recorde e qual era o tempo anterior. */
   record(map, route, time, position) {
     const old = this.best(map, route);
     const faster = !old || time < old.time;
     const best = { time: faster ? time : old.time, position: old ? Math.min(old.position, position) : position };
-    this.set({ best: { ...this.data.best, [`${map}/${route}`]: best } });
+    this.set({ best: { ...this.data.best, [spot(map, route, this.data.vehicle)]: best } });
     return { first: !old, record: faster, previous: old?.time ?? null };
   }
 }

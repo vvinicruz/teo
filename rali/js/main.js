@@ -6,6 +6,7 @@ import { Menu } from './menu.js';
 import { Painel } from './painel.js';
 import { findRoute } from './routes.js';
 import { Som } from './som.js';
+import { VEICULOS } from './veiculos.js';
 
 const $ = (id) => document.getElementById(id);
 const { body } = document;
@@ -116,7 +117,7 @@ function start(saved) {
     },
     view(name) {
       body.dataset.tela = name ?? 'corrida';
-      jogo.scene = name === 'carro' ? 'carro' : 'inicio';
+      jogo.scene = name === 'garagem' ? 'garagem' : 'inicio';
       frame();
     },
     change(key) {
@@ -133,6 +134,10 @@ function start(saved) {
       }
       else if (key === 'voice' && data.voice) som.say('voz ligada');
       apply();
+    },
+    vehicle() {
+      photo(data.map, data.route);
+      jogo.swap();
     },
     paint: () => jogo.repaint(),
     resume() {
@@ -208,7 +213,7 @@ function start(saved) {
     const hint = $('dica');
     hint.hidden = data.taught;
     hint.toggleAttribute('data-teclado', controles.kind !== 'toque');
-    $('dica-texto').textContent = controles.kind !== 'toque' ? 'setas ou w a s d para dirigir, espaço para o freio de mão'
+    $('dica-texto').textContent = controles.kind !== 'toque' ? `setas ou w a s d para dirigir, espaço para o ${VEICULOS[data.vehicle].hand}`
       : data.steer === 'setas' ? 'use as setas para virar' : 'arraste o dedo para os lados para virar';
     jogo.start();
   }
@@ -238,7 +243,7 @@ function start(saved) {
     if (e.defaultPrevented || e.repeat || (e.code !== 'Escape' && !(e.code === 'KeyP' && menu.page === 'pausa'))) return;
     if (jogo.state === 'filme') pause();
     else if (menu.page === 'pausa') act.resume();
-    else if (['carro', 'tecnicas', 'ajustes'].includes(menu.page)) menu.go(menu.back);
+    else if (['garagem', 'tecnicas', 'ajustes'].includes(menu.page)) menu.go(menu.back);
     else return;
     e.preventDefault();
   });
@@ -256,10 +261,11 @@ function start(saved) {
     menu.go('erro');
   }
 
-  /** retrato do percurso, que aparece na hora enquanto o cenário de verdade é montado. */
+  /** retrato do percurso com o veículo escolhido, que aparece na hora enquanto o cenário de verdade é montado. */
   function photo(map, route) {
-    $('foto-deitada').srcset = `img/${map}-${route}-d.jpg`;
-    $('foto-em-pe').src = `img/${map}-${route}-p.jpg`;
+    const name = `img/${map}-${route}${data.vehicle === 'carro' ? '' : `-${data.vehicle}`}`;
+    $('foto-deitada').srcset = `${name}-d.jpg`;
+    $('foto-em-pe').src = `${name}-p.jpg`;
   }
 
   function apply() {

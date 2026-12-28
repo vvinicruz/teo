@@ -1,7 +1,8 @@
-/** confere se os 9 percursos são válidos: sem cruzar, sem subida impossível, sempre com passagem livre. */
+/** confere se os 9 percursos são válidos: sem cruzar, sem subida impossível, sempre com passagem livre para os três veículos. */
 import { performance } from 'node:perf_hooks';
 import { MAPS } from '../js/routes.js';
 import { buildTrack } from '../js/track.js';
+import { FROTA } from '../js/veiculos.js';
 
 let bad = 0;
 const fail = (msg) => {
@@ -47,8 +48,18 @@ for (const map of MAPS) {
     if (closest < 40) fail(`trechos perto demais: ${closest.toFixed(1)} m em ${where}`);
     if (grade > 0.17) fail(`inclinação ${(grade * 100).toFixed(0)}%`);
     if (gap < 3.6) fail(`vão livre de só ${gap.toFixed(1)} m`);
-    for (const a of [t.x, t.y, t.z, t.line.d, t.line.k]) {
+    const lines = FROTA.map((kind) => [kind, t.lineFor(kind)]);
+    for (const a of [t.x, t.y, t.z, ...lines.flatMap(([, line]) => [line.d, line.k])]) {
       if (a.some((v) => !Number.isFinite(v))) fail('número inválido no traçado');
+    }
+    // a linha ideal nunca pode passar por dentro de um obstáculo nem sair da estrada
+    for (const [kind, line] of lines) {
+      for (const h of t.hazards) {
+        if (h.lo === undefined) continue;
+        const d = line.d[Math.round(h.s)];
+        if (d > h.lo - kind.body.r && d < h.hi + kind.body.r) fail(`${kind.id}: a linha ideal bate em ${h.type} no metro ${h.s.toFixed(0)}`);
+      }
+      for (let i = 0; i < t.n; i++) if (Math.abs(line.d[i]) > t.hw[i]) { fail(`${kind.id}: a linha ideal sai da estrada no metro ${i}`); break; }
     }
   }
 }

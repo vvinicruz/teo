@@ -7,27 +7,56 @@ import { Vigia } from './vigia.js';
 
 const TWO = Math.PI * 2;
 
-/** ciclos de motor de 5 cilindros gravados numa rotação fixa; depois é só acelerar a fita. */
-function engineLoop(ctx, rpm, seed) {
+/**
+ * o motor de cada veículo.
+ * `beat` = força de cada estouro no ciclo; `spread` = quanto uma volta difere da outra; `ring` = segundos que o escapamento ressoa;
+ * `click` = estalo de cada estouro; `modes` = notas do escapamento [frequência, quanto some, volume]; `drive` = rouquidão.
+ * `rpm` = rotação das três gravações e `mix` = onde uma passa para a outra. `tone` = brilho [parado, por giro, acelerando],
+ * `body` = nota do peito do motor, `level` = volume [parado, acelerando, no giro alto], `rival` = volume dos outros.
+ * `turbo`, `tin` e `wind` = quanto se ouve de turbina, de cascalho na lata e de vento.
+ */
+const MOTORES = {
+  // cinco cilindros com turbo, o ronco descompassado dos ralis dos anos 80
+  carro: {
+    beat: [1, 1, 1, 1, 1], spread: 0.55, ring: 0.075, click: [0.5, 460], drive: 2.4,
+    modes: [[84, 19, 1], [171, 30, 0.95], [292, 46, 0.72], [515, 74, 0.46], [905, 128, 0.27], [1640, 220, 0.15], [2900, 350, 0.08]],
+    rpm: [2100, 4100, 6500], mix: [2300, 3700, 4700, 6200], tone: [420, 0.16, 4600], body: [190, 5], level: [0.2, 0.24, 0.1], rival: 0.34, turbo: 1, tin: 1, wind: 1,
+  },
+  // oito cilindros em v: grave, com o gorgolejo de quando os dois lados não estouram um de cada vez
+  caminhonete: {
+    beat: [1, 0.5, 0.56, 1, 0.5, 0.96, 1, 0.54], spread: 0.3, ring: 0.11, click: [0.34, 380], drive: 2.7,
+    modes: [[52, 13, 1], [104, 21, 1], [188, 34, 0.8], [330, 56, 0.5], [590, 96, 0.28], [1080, 170, 0.14], [2000, 290, 0.06]],
+    rpm: [1300, 2600, 4500], mix: [1500, 2400, 3100, 4200], tone: [330, 0.15, 3300], body: [105, 6], level: [0.3, 0.33, 0.1], rival: 0.42, turbo: 0, tin: 0.9, wind: 0.95,
+  },
+  // um cilindro só: cada estouro aparece, e entre um e outro batem as válvulas
+  moto: {
+    beat: [1, 0.05, 0.15, 0.07], spread: 0.24, ring: 0.05, click: [0.95, 620], drive: 3.4,
+    modes: [[112, 34, 0.8], [228, 44, 1], [455, 66, 0.92], [890, 112, 0.62], [1560, 180, 0.42], [2700, 290, 0.26], [4400, 470, 0.13]],
+    rpm: [2600, 5200, 8600], mix: [3000, 4500, 6100, 7900], tone: [900, 0.14, 6000], body: [320, 4], level: [0.2, 0.22, 0.08], rival: 0.36, turbo: 0, tin: 0.4, wind: 1.6,
+  },
+};
+
+/** ciclos de motor gravados numa rotação fixa; depois é só acelerar a fita. */
+function engineLoop(ctx, motor, rpm, seed) {
   const sr = ctx.sampleRate;
   const r = rng(seed);
-  const cyl = 5;
+  const { beat, modes, click } = motor;
+  const cyl = beat.length;
   const cycle = 120 / rpm;
   const cycles = Math.max(8, Math.round(1.2 / cycle));
   const n = Math.round(cycles * cycle * sr);
   const out = new Float32Array(n);
-  const len = Math.floor(0.075 * sr);
+  const len = Math.floor(motor.ring * sr);
   const ir = new Float32Array(len);
-  const modes = [[84, 19, 1], [171, 30, 0.95], [292, 46, 0.72], [515, 74, 0.46], [905, 128, 0.27], [1640, 220, 0.15], [2900, 350, 0.08]];
   for (let i = 0; i < len; i++) {
     const t = i / sr;
-    let v = (r() * 2 - 1) * 0.5 * Math.exp(-t * 460);
+    let v = (r() * 2 - 1) * click[0] * Math.exp(-t * click[1]);
     modes.forEach(([f, d, g], k) => {
       v += g * Math.sin(TWO * f * t + k * 1.3) * Math.exp(-d * t);
     });
     ir[i] = v;
   }
-  const amp = Array.from({ length: cyl }, () => 1 + (r() - 0.5) * 0.55);
+  const amp = beat.map((b) => b * (1 + (r() - 0.5) * motor.spread));
   const late = Array.from({ length: cyl }, () => (r() - 0.5) * 0.02 * cycle);
   for (let c = 0; c < cycles; c++) {
     for (let k = 0; k < cyl; k++) {
@@ -46,7 +75,7 @@ function engineLoop(ctx, rpm, seed) {
   }
   const buf = ctx.createBuffer(1, n, sr);
   const d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = Math.tanh((out[i] / peak) * 2.4) * 0.8;
+  for (let i = 0; i < n; i++) d[i] = Math.tanh((out[i] / peak) * motor.drive) * 0.8;
   return buf;
 }
 
@@ -92,6 +121,8 @@ export class Som {
     this.rivals = [];
     this.next = 0;
     this.scene = null;
+    this.motor = MOTORES.carro;
+    this.layers = [];
     this.guard = new Vigia(() => this.renew());
   }
 
@@ -126,6 +157,7 @@ export class Som {
     const old = this.ctx;
     this.ctx = null;
     this.rivals = [];
+    this.layers = [];
     this.air = null;
     this.grainSrc = null;
     old?.close().catch(() => {});
@@ -179,16 +211,10 @@ export class Som {
     };
     this.make = { gain, filter, loop };
 
-    // motor do jogador: três gravações que se misturam conforme a rotação
+    // motor do jogador
     this.engineOut = gain(0, this.world);
     this.engineTone = filter('lowpass', 900, 0.7, this.engineOut);
-    const body = filter('peaking', 190, 0.9, this.engineTone);
-    body.gain.value = 5;
-    this.layers = [2100, 4100, 6500].map((rpm, i) => {
-      const buffer = engineLoop(ctx, rpm, 11 + i);
-      const g = gain(0, body);
-      return { rpm, buffer, g, src: loop(buffer, g) };
-    });
+    this.engineBody = filter('peaking', 190, 0.9, this.engineTone);
     this.whistle = gain(0, this.world);
     this.whistleOsc = ctx.createOscillator();
     this.whistleOsc.type = 'sine';
@@ -217,9 +243,38 @@ export class Som {
       pan.connect(this.world);
       const g = gain(0, pan);
       const tone = filter('lowpass', 1400, 0.6, g);
-      this.rivals.push({ g, tone, pan: pan.pan ?? null, src: loop(this.layers[1].buffer, tone, 0.8 + i * 0.03) });
+      this.rivals.push({ g, tone, pan: pan.pan ?? null, src: null });
     }
     this.ambient = gain(0, master);
+    this.mount();
+  }
+
+  /** o motor do veículo da corrida. */
+  setMotor({ id }) {
+    const motor = MOTORES[id] ?? MOTORES.carro;
+    if (motor === this.motor) return;
+    this.motor = motor;
+    if (this.ctx) this.mount();
+  }
+
+  /** grava o motor escolhido: três rotações que se misturam no do jogador, e a do meio serve aos rivais. */
+  mount() {
+    const { ctx, motor } = this;
+    const { gain, loop } = this.make;
+    for (const l of this.layers) {
+      l.src.stop();
+      l.g.disconnect();
+    }
+    [this.engineBody.frequency.value, this.engineBody.gain.value] = motor.body;
+    this.layers = motor.rpm.map((rpm, i) => {
+      const buffer = engineLoop(ctx, motor, rpm, 11 + i);
+      const g = gain(0, this.engineBody);
+      return { rpm, buffer, g, src: loop(buffer, g) };
+    });
+    this.rivals.forEach((r, i) => {
+      r.src?.stop();
+      r.src = loop(this.layers[1].buffer, r.tone, 0.8 + i * 0.03);
+    });
   }
 
   setVolume(v) {
@@ -292,17 +347,20 @@ export class Som {
     const set = (param, v, tau = 0.04) => param.setTargetAtTime(v, t, tau);
     if (this.on) {
       const { rpm } = s;
-      const w = [1 - smooth(2300, 3700, rpm), smooth(2300, 3700, rpm) * (1 - smooth(4700, 6200, rpm)), smooth(4700, 6200, rpm)];
+      const { mix, tone, level, turbo, tin, wind, rival } = this.motor;
+      const mid = smooth(mix[0], mix[1], rpm);
+      const top = smooth(mix[2], mix[3], rpm);
+      const w = [1 - mid, mid * (1 - top), top];
       this.layers.forEach((l, i) => {
         set(l.src.playbackRate, clamp(rpm / l.rpm, 0.3, 2.6), 0.025);
         set(l.g.gain, Math.sqrt(w[i]), 0.03);
       });
-      set(this.engineTone.frequency, 420 + rpm * 0.16 + 4600 * s.throttle ** 1.4);
-      set(this.engineOut.gain, 0.2 + 0.24 * s.throttle + 0.1 * smooth(2500, 7000, rpm));
+      set(this.engineTone.frequency, tone[0] + rpm * tone[1] + tone[2] * s.throttle ** 1.4);
+      set(this.engineOut.gain, level[0] + level[1] * s.throttle + level[2] * smooth(mix[0] * 1.09, mix[3] * 1.13, rpm));
       set(this.whistleOsc.frequency, 1900 + s.boost * 4700 + rpm * 0.1, 0.06);
-      set(this.whistle.gain, 0.011 * s.boost ** 2, 0.08);
+      set(this.whistle.gain, 0.011 * turbo * s.boost ** 2, 0.08);
       set(this.hissTone.frequency, 3000 + s.boost * 4200, 0.08);
-      set(this.hiss.gain, 0.03 * s.boost ** 2, 0.08);
+      set(this.hiss.gain, 0.03 * turbo * s.boost ** 2, 0.08);
       const g = GROUND[this.scene?.map ?? 'serra'];
       const v = clamp(s.speed / 45, 0, 1.2);
       const touch = s.air ? 0 : 1;
@@ -310,17 +368,17 @@ export class Som {
       const ice = s.kind === 'gelo' ? 0.35 : 1;
       set(this.roll.gain, touch * g.roll[1] * ice * v * (0.55 + 0.8 * s.off), 0.05);
       set(this.skid.gain, touch * g.skid[2] * smooth(1.6, 9, s.slide) * (0.6 + 0.4 * ice), 0.05);
-      set(this.grain.gain, touch * g.grain[2] * ice * smooth(0.04, 0.8, v) * (0.6 + 0.7 * s.off) * (1 - wet), 0.05);
+      set(this.grain.gain, touch * g.grain[2] * tin * ice * smooth(0.04, 0.8, v) * (0.6 + 0.7 * s.off) * (1 - wet), 0.05);
       if (this.grainSrc) set(this.grainSrc.playbackRate, 0.55 + 0.75 * v, 0.1);
       set(this.wash.gain, touch * wet * 0.42 * smooth(0.05, 0.6, v), 0.05);
-      set(this.wind.gain, 0.2 * v * v * (s.air ? 1.5 : 1), 0.1);
+      set(this.wind.gain, 0.2 * wind * v * v * (s.air ? 1.5 : 1), 0.1);
       set(this.windTone.frequency, 420 + 760 * v, 0.1);
       this.rivals.forEach((r, i) => {
         const o = s.rivals[i];
         if (!o) return;
         const near = 1 / (1 + (o.dist / 9) ** 1.7);
-        set(r.src.playbackRate, clamp(o.rpm / 4100, 0.35, 1.9) * o.doppler, 0.05);
-        set(r.g.gain, 0.34 * near * (0.6 + 0.4 * o.throttle), 0.06);
+        set(r.src.playbackRate, clamp(o.rpm / this.layers[1].rpm, 0.35, 1.9) * o.doppler, 0.05);
+        set(r.g.gain, rival * near * (0.6 + 0.4 * o.throttle), 0.06);
         set(r.tone.frequency, 500 + 3600 * near, 0.06);
         if (r.pan) set(r.pan, clamp(o.side, -0.9, 0.9), 0.06);
       });
@@ -388,8 +446,13 @@ export class Som {
     }
   }
 
+  /** troca de marcha. o turbo espirra e estoura; motor sem turbo só dá o tranco. */
   shift(up) {
-    if (up) {
+    if (!this.motor.turbo) {
+      const light = this.motor === MOTORES.moto;
+      this.burst('lowpass', light ? 2600 : 900, light ? 600 : 180, 0.7, light ? 0.05 : 0.1, up ? 0.26 : 0.18, 0.01, this.world);
+      if (up && Math.random() < 0.4) this.burst('lowpass', light ? 2200 : 1000, 260, 0.7, 0.06, 0.26, 0.09, this.world);
+    } else if (up) {
       this.burst('bandpass', 5200, 1500, 1.2, 0.2, 0.1, 0.02, this.world);
       if (Math.random() < 0.6) for (let i = 0; i < 2; i++) this.burst('lowpass', 1500, 300, 0.6, 0.07, 0.34, 0.05 + i * 0.07 * (1 + Math.random()), this.world);
     } else {
@@ -407,6 +470,18 @@ export class Som {
     } else {
       this.burst('bandpass', 900, 380, 1.4, 0.16, 0.5 * v, 0.015);
       this.crackle(0.25, 0.2 * v, 5);
+    }
+  }
+
+  /** moto no chão: a pancada, o plástico raspando e o guidão quicando. */
+  tumble(p, far = 0) {
+    const v = p / (1 + far * 0.1);
+    this.hit(15 * p, 'carro', far);
+    this.burst('bandpass', 2500, 900, 0.8, 0.8, 0.34 * v, 0.06);
+    this.burst('highpass', 3800, 1900, 0.5, 0.55, 0.12 * v, 0.1);
+    for (const at of [0.21, 0.44]) {
+      this.tone(150, 58, 0.13, 0.26 * v, 'sine', this.master, at);
+      this.burst('lowpass', 1500, 300, 0.7, 0.1, 0.3 * v, at);
     }
   }
 
