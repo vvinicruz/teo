@@ -157,7 +157,10 @@ export function populate(track, amount = 1) {
         track.toWorld(s + r(), d, q);
         if (wet(q.x, q.z)) continue;
         const y = Math.abs(d) < 14 ? track.roadAt(s, d, q.x, q.z) : track.terrainAt(q.x, q.z);
-        tufts.push({ x: q.x, y: y - 0.03, z: q.z, h: 0.35 + r() * (kind === 'mata' ? 0.75 : 0.5), rot: r() * 6.283, v: Math.floor(r() * 4), s });
+        const one = { x: q.x, y: y - 0.03, z: q.z, h: 0.35 + r() * (kind === 'mata' ? 0.75 : 0.5), rot: r() * 6.283, v: Math.floor(r() * 4), s };
+        // no menu, a câmera passeia por aqui: capim colado na lente taparia o veículo
+        if (s > track.startS - 37 && s < track.startS - 20 && d > 0 && d < 10.5) continue;
+        tufts.push(one);
       }
     }
   }

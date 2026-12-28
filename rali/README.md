@@ -61,7 +61,10 @@ a meta é 60 quadros por segundo:
 
 - `js/ritmo.js` marca o compasso (em tela de 120 hz desenha uma chamada sim, outra não) e sobe ou desce a resolução conforme o tempo de cada quadro, dentro dos limites da qualidade escolhida;
 - o que a neblina, a neve ou a areia esconde nem é desenhado, e o que está longe usa desenho simples (`js/gfx/view.js`, `flora.js` e `ground.js`);
-- ao trocar de percurso, o que já foi montado para o anterior e serve para o novo é reaproveitado.
+- ao trocar de percurso, o que já foi montado para o anterior e serve para o novo é reaproveitado;
+- o `index.html` pede todos os módulos de uma vez (`modulepreload`), em vez de descobrir um por um. criou um módulo novo? acrescente a linha dele lá.
+
+para conferir no aparelho, ligue "mostrar quadros por segundo" nos ajustes: o número aparece embaixo do tempo da corrida, junto da nitidez em uso.
 
 ## as 12 técnicas do vídeo
 
@@ -109,6 +112,7 @@ node rali/testes/jogador.mjs [mapa] [veículo]     # um jogador comum consegue t
 node rali/testes/filme.mjs [mapa] [veículo]       # o filme das técnicas passa sem batida nem câmera tampada
 node rali/testes/conquistas.mjs                   # cada conquista sai quando deve, e só quando deve
 node rali/testes/guarda.mjs                       # tempos e ajustes guardados, inclusive os de versões antigas
+node rali/testes/arquivos.mjs                     # a lista de módulos da página está em dia e nenhum percurso ficou sem retrato
 node rali/testes/ritmo.mjs                        # no mínimo 60 quadros em telas de 60 hz ou mais, e a nitidez certa para cada aparelho
 node rali/testes/som.mjs                          # o som volta sozinho quando o aparelho corta, congela ou trava
 ```

@@ -28,12 +28,15 @@ const casa = `http://localhost:${server.address().port}/`;
 
 const FORMATOS = [['p', 390, 844, 1.75, true], ['d', 1440, 900, 1, false]];
 const pedido = process.argv.slice(2);
+/** o que foi pedido pelo nome nesta lista; sem pedido nenhum, a lista toda. */
 const escolhe = (lista) => {
   const dito = lista.filter((x) => pedido.includes(x.id));
   return dito.length ? dito : lista;
 };
+// quem pede só o percurso não precisa dizer o mapa dele
+const onde = MAPS.filter((m) => m.routes.some((r) => pedido.includes(r.id)));
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-for (const map of escolhe(MAPS)) {
+for (const map of onde.length ? onde : escolhe(MAPS)) {
   for (const route of escolhe(map.routes)) for (const veiculo of escolhe(FROTA)) {
     for (const [nome, width, height, deviceScaleFactor, celular] of FORMATOS) {
       const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor, hasTouch: celular, isMobile: celular });

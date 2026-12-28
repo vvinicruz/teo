@@ -58,7 +58,7 @@ export class Painel {
     /** conquistas esperando a vez de aparecer. */
     this.queue = [];
     this.showing = false;
-    this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica') };
+    this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), pace: $('quadros'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica') };
     this.segs = Array.from({ length: 12 }, () => {
       const i = document.createElement('i');
       this.el.bar.append(i);
@@ -146,9 +146,28 @@ export class Painel {
     const { idle, redline } = me.spec;
     this.bar(Math.round(clamp((me.rpm - idle - 200) / (redline * 0.965 - idle - 200), 0, 1) * 12));
     this.text('clock', clock(Math.max(0, race.done[0] ?? race.clock)));
+    this.pace(jogo, dt);
     const call = race.state === 'corrida' ? jogo.copilot.update(me.s, me.speed) : null;
     this.note(call);
     return call;
+  }
+
+  /** para quem ligou nos ajustes: quadros por segundo e quanto da nitidez a placa está aguentando. */
+  pace(jogo, dt) {
+    const on = jogo.guarda.data.fps;
+    if (this.was.on !== on) {
+      this.was.on = on;
+      this.el.pace.hidden = !on;
+      this.drawn = 0;
+      this.spent = 0;
+    }
+    if (!on) return;
+    this.drawn++;
+    this.spent += dt;
+    if (this.spent < 0.5) return;
+    this.text('pace', `${Math.round(this.drawn / this.spent)} fps\nnitidez ${Math.round(jogo.view.scale * 100)}%`);
+    this.drawn = 0;
+    this.spent = 0;
   }
 
   note(call) {

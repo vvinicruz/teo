@@ -22,7 +22,7 @@ export const DEFAULTS = {
   map: 'serra', route: 'bosque', level: 1,
   vehicle: 'carro', paint: 'limao', name: 'BRAVO', num: '88',
   steer: 'arrastar', sense: 'normal', side: 'direita', auto: true, help: true,
-  camera: 'perto', quality: small ? 'leve' : 'media', volume: 0.8, voice: false,
+  camera: 'perto', quality: small ? 'leve' : 'media', volume: 0.8, voice: false, fps: false,
   best: {}, taught: false,
   /** nitidez que o aparelho aguentou em cada qualidade, de 0 a 1. */
   sharp: { leve: 1, media: 1, alta: 1 },
@@ -47,7 +47,7 @@ function valid(raw) {
   }
   if ([0, 1, 2].includes(raw.level)) out.level = raw.level;
   for (const [k, list] of Object.entries(CHOICES)) if (list.includes(raw[k])) out[k] = raw[k];
-  for (const k of ['auto', 'help', 'voice', 'taught']) if (typeof raw[k] === 'boolean') out[k] = raw[k];
+  for (const k of ['auto', 'help', 'voice', 'fps', 'taught']) if (typeof raw[k] === 'boolean') out[k] = raw[k];
   for (const k of CHOICES.quality) if (raw.sharp?.[k] >= 0.2 && raw.sharp[k] <= 1) out.sharp[k] = raw.sharp[k];
   if (Array.isArray(raw.feitos)) out.feitos = CONQUISTAS.filter((c) => raw.feitos.includes(c.id)).map((c) => c.id);
   for (const k of Object.keys(out.soma)) if (Number.isFinite(raw.soma?.[k]) && raw.soma[k] > 0) out.soma[k] = raw.soma[k];

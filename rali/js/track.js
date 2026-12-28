@@ -371,7 +371,7 @@ export function buildTrack(map, route) {
   const foot = y[track.startS];
   const ridge = (h) => (route.crest ? smooth(route.crest * 0.4, route.crest * 2.2, h - foot) : 0);
   /** 0 = estrada no vale, 1 = estrada na crista da serra. */
-  track.peakAt = (px, pz) => ridge(sampleGrid(base, px, pz));
+  track.peakAt = route.crest ? (px, pz) => ridge(sampleGrid(base, px, pz)) : () => 0;
   /** terreno natural fora da pista. `dist` = distância até a pista. */
   const terrain = (px, pz, dist) => {
     let h = sampleGrid(base, px, pz);
