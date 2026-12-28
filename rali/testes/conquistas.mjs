@@ -143,9 +143,9 @@ const casos = {
     };
     const tem = (list, ...ids) => ids.map((id) => list.includes(id));
     const ids = ['noite', 'campeao', 'dentro', 'braco'];
-    assert.deepEqual(tem(corre('aurora', 2, 'capo', false), ...ids), [true, true, true, true]);
-    assert.deepEqual(tem(corre('bosque', 1, 'perto', true), ...ids), [false, false, false, false]);
-    assert.deepEqual(tem(corre('aurora', 2, 'capo', false, 2), ...ids), [false, false, false, true]);
+    assert.deepEqual(tem(corre('aurora', 2, 'capo', 'desligada'), ...ids), [true, true, true, true]);
+    assert.deepEqual(tem(corre('bosque', 1, 'perto', 'leve'), ...ids), [false, false, false, false]);
+    assert.deepEqual(tem(corre('aurora', 2, 'capo', 'desligada', 2), ...ids), [false, false, false, true]);
   },
   'trocar de câmera no meio da corrida perde o olho na estrada': () => {
     const [g, t] = zero();

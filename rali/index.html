@@ -139,6 +139,7 @@ de mão</button>
         <p id="mapa-frase" class="apoio"></p>
         <fieldset id="percursos"><legend class="so-leitor">percurso</legend></fieldset>
         <fieldset class="linha-escolha"><legend>ritmo dos rivais</legend><div class="segmento" id="ritmos"></div></fieldset>
+        <fieldset class="linha-escolha" data-assistencia="percursos"></fieldset>
       </div>
       <div class="rodape" id="pe">
         <button type="button" class="principal" id="largar" data-faz="start"><span id="largar-texto">largar</span></button>
@@ -188,6 +189,7 @@ de mão</button>
     <section data-pagina="ajustes" hidden>
       <header class="cabeca"><button type="button" class="volta" data-faz="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar</button><h2 tabindex="-1" data-foco>ajustes</h2></header>
       <div class="rolagem">
+        <fieldset class="linha-escolha" data-assistencia="ajustes"></fieldset>
         <fieldset class="linha-escolha"><legend>direção no toque</legend><div class="segmento">
           <label><input type="radio" name="steer" value="arrastar" data-ajuste="steer"><span>arrastar o dedo</span></label>
           <label><input type="radio" name="steer" value="setas" data-ajuste="steer"><span>setas</span></label>
@@ -202,7 +204,6 @@ de mão</button>
           <label><input type="radio" name="side" value="direita" data-ajuste="side"><span>direita</span></label>
         </div></fieldset>
         <label class="chave"><span class="chave-texto"><strong>acelerar sozinho</strong><span class="frase">no toque, o motor acelera e você cuida da direção e do freio</span></span><input type="checkbox" role="switch" data-ajuste="auto"><span class="pino"></span></label>
-        <label class="chave"><span class="chave-texto"><strong>ajuda na direção</strong><span class="frase">segura nas curvas e alivia o acelerador antes das fechadas</span></span><input type="checkbox" role="switch" data-ajuste="help"><span class="pino"></span></label>
         <fieldset class="linha-escolha"><legend>câmera</legend><div class="segmento">
           <label><input type="radio" name="camera" value="perto" data-ajuste="camera"><span>perto</span></label>
           <label><input type="radio" name="camera" value="longe" data-ajuste="camera"><span>longe</span></label>
@@ -240,6 +241,7 @@ de mão</button>
           <button type="button" class="secundario" data-faz="restart">recomeçar</button>
           <button type="button" class="secundario" data-faz="quit">trocar de percurso</button>
         </div>
+        <fieldset class="linha-escolha" data-assistencia="pausa"></fieldset>
         <nav class="atalhos" aria-label="mais opções">
           <button type="button" data-faz="tecnicas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8.5 4.5L12 13 3.5 8.5zM4 12.6l8 4.2 8-4.2M4 16.4l8 4.1 8-4.1"></path></svg>12 técnicas</button>
           <button type="button" data-faz="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"></path><circle cx="15.5" cy="7" r="2.4"></circle><circle cx="8.5" cy="17" r="2.4"></circle></svg>ajustes</button>

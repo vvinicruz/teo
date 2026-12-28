@@ -1,6 +1,6 @@
 /** o jogo em si: carrega o percurso, roda a física no passo certo e junta câmera, som, partículas e desenho. */
 import * as THREE from '../vendor/three-0.187.0.min.js';
-import { Ajuda } from './ajuda.js';
+import { Ajuda, NIVEIS } from './ajuda.js';
 import { Camera } from './camera.js';
 import { EMBALO, dirigir, formar, roteiro, segurar } from './cenas.js';
 import { Trofeus } from './conquistas.js';
@@ -11,6 +11,7 @@ import { P, Particles } from './gfx/particles.js';
 import { GUST } from './gfx/sky.js';
 import { Stage } from './gfx/stage.js';
 import { View } from './gfx/view.js';
+import { AJUDAS } from './physics.js';
 import { Race, STEP } from './race.js';
 import { Compasso } from './ritmo.js';
 import { MAPS, findRoute } from './routes.js';
@@ -514,15 +515,17 @@ export class Jogo {
     const { race, guarda, controles, helper } = this;
     const me = race.player;
     const user = controles.update(dt);
-    const help = guarda.data.help;
+    const { wheel, slide, feet } = NIVEIS[guarda.data.help];
+    // o piloto automático, no filme e depois da chegada, conta sempre com a ajuda inteira
+    me.help = race.auto ? AJUDAS.completa : AJUDAS[guarda.data.help];
     this.acc += dt;
     while (this.acc >= STEP) {
       this.remember();
       if (!race.auto) {
-        const feet = help ? helper.pedals(me, user.throttle, user.brake, 1) : { gas: user.throttle, brake: user.brake };
-        me.input.steer = help ? helper.steer(me, user.steer, user.hand ? 0.2 : 0.6) : user.steer;
-        me.input.throttle = feet.gas;
-        me.input.brake = feet.brake;
+        const { gas, brake } = helper.pedals(me, user.throttle, user.brake, feet);
+        me.input.steer = helper.steer(me, user.steer, user.hand ? slide : wheel);
+        me.input.throttle = gas;
+        me.input.brake = brake;
         me.input.hand = user.hand;
       }
       race.step(STEP);

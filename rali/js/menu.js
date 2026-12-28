@@ -1,4 +1,5 @@
 /** as páginas do caderno: capa, escolha do percurso, troféus, garagem, ajustes, técnicas, pausa e resultado. */
+import { NIVEIS } from './ajuda.js';
 import { CONQUISTAS, PERCURSOS, cups } from './conquistas.js';
 import { PAINTS } from './gfx/garage.js';
 import { cleanName, cleanNumber, clock } from './guarda.js';
@@ -48,6 +49,7 @@ export class Menu {
     this.fleet();
     this.home();
     this.garage();
+    this.helps();
     this.settings();
     this.techs();
     root.addEventListener('click', (e) => {
@@ -334,6 +336,21 @@ export class Menu {
 
   // ------------------------------------------------------------------ ajustes
 
+  /** a assistência de direção se escolhe antes de largar, na pausa e nos ajustes: é a mesma nos três lugares. */
+  helps() {
+    for (const box of this.root.querySelectorAll('[data-assistencia]')) {
+      const row = make('div', 'segmento');
+      for (const [id, h] of Object.entries(NIVEIS)) {
+        const l = make('label');
+        const i = Object.assign(make('input'), { type: 'radio', name: `ajuda-${box.dataset.assistencia}`, value: id });
+        i.dataset.ajuste = 'help';
+        l.append(i, make('span', '', h.name));
+        row.append(l);
+      }
+      box.append(make('legend', '', 'assistência de direção'), row, make('p', 'apoio'));
+    }
+  }
+
   settings() {
     const { data } = this.guarda;
     for (const el of this.root.querySelectorAll('[data-ajuste]')) {
@@ -343,10 +360,12 @@ export class Menu {
       else el.value = Math.round(data[key] * 100);
       const set = () => {
         this.guarda.set({ [key]: el.type === 'radio' ? el.value : el.type === 'checkbox' ? el.checked : Number(el.value) / 100 });
+        this.sync(key);
         this.act.change(key);
       };
       el.addEventListener(el.type === 'range' ? 'input' : 'change', set);
     }
+    this.sync('help');
   }
 
   sync(key) {
@@ -354,6 +373,7 @@ export class Menu {
       if (el.type === 'radio') el.checked = this.guarda.data[key] === el.value;
       else if (el.type === 'range') el.value = Math.round(this.guarda.data[key] * 100);
     }
+    if (key === 'help') for (const p of this.root.querySelectorAll('[data-assistencia] .apoio')) p.textContent = NIVEIS[this.guarda.data.help].text;
   }
 
   // ------------------------------------------------------------------ técnicas

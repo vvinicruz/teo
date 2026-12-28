@@ -48,6 +48,12 @@ const casos = {
     assert.deepEqual([g.data.vehicle, g.data.map, g.data.route], ['carro', DEFAULTS.map, DEFAULTS.route]);
     assert.deepEqual(g.data.best, { 'mata/rio/moto': { time: 99, position: 4 } });
   },
+  'a ajuda que só ligava e desligava vira nível de assistência': () => {
+    assert.equal(abre({ help: true }).data.help, 'completa');
+    assert.equal(abre({ help: false }).data.help, 'desligada');
+    assert.equal(abre({ help: 'leve' }).data.help, 'leve');
+    assert.equal(abre({ help: 'turbo' }).data.help, 'completa');
+  },
   'a nitidez que o aparelho aguentou volta na próxima vez, e valor estranho é ignorado': () => {
     const g = abre({ sharp: { media: 0.71 } });
     assert.deepEqual(g.data.sharp, { leve: 1, media: 0.71, alta: 1 });

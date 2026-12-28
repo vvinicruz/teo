@@ -36,7 +36,7 @@ export const CONQUISTAS = [
   { id: 'triz', name: 'por um triz', text: 'vença por menos de meio segundo' },
   { id: 'noite', name: 'coruja', text: 'vença uma corrida à noite' },
   { id: 'dentro', name: 'olho na estrada', text: 'vença com a câmera de dentro do começo ao fim' },
-  { id: 'braco', name: 'no braço', text: 'termine uma corrida com a ajuda na direção desligada' },
+  { id: 'braco', name: 'no braço', text: 'termine uma corrida com a assistência de direção desligada' },
   { id: 'campeao', name: 'ritmo campeão', text: 'vença com os rivais no ritmo campeão' },
   { id: 'queda', name: 'levanta e vai', text: 'caia da moto e ainda chegue ao pódio' },
   { id: 'filme', name: 'atrás das câmeras', text: 'veja o filme das 12 técnicas até o fim' },
@@ -108,7 +108,7 @@ export class Trofeus {
     };
   }
 
-  /** uma vez por quadro. `mode` = câmera escolhida, `help` = ajuda na direção ligada. */
+  /** uma vez por quadro. `mode` = câmera escolhida, `help` = nível da assistência de direção. */
   step(mode, help) {
     const { race, run } = this;
     if (!run || race.state !== 'corrida') return;
@@ -131,7 +131,7 @@ export class Trofeus {
       run.up = null;
     }
     if (mode !== 'capo') run.inside = false;
-    if (help) run.alone = false;
+    if (help !== 'desligada') run.alone = false;
     const done = race.progress();
     const place = race.position();
     if (!run.half && done >= 0.5) {

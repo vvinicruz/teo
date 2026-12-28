@@ -1,11 +1,22 @@
 /**
- * ajuda na direção: dá uma mão para manter o carro na curva sem dirigir por ninguém.
+ * assistência de direção: dá uma mão para manter o carro na curva sem dirigir por ninguém.
  * o volante de quem joga sempre manda; a ajuda só completa e nunca desvia de obstáculo.
  */
 import { speedProfile } from './driver.js';
 import { lockAt } from './physics.js';
 import { clamp, lerp, smooth, wrapAngle } from './util.js';
 import { VEICULOS } from './veiculos.js';
+
+/**
+ * o que cada nível de assistência faz: `wheel` = força no volante, `slide` = a mesma com o freio de mão puxado e
+ * `feet` = o quanto cuida do acelerador e do freio. o que a física faz em cada nível está em AJUDAS, de physics.js.
+ * `bonus` = quanto valem a mais os pontos de quem dirige com menos ajuda.
+ */
+export const NIVEIS = {
+  desligada: { name: 'desligada', text: 'volante e freio só seus, e as manobras valem mais', wheel: 0, slide: 0, feet: 0, bonus: 1.25 },
+  leve: { name: 'leve', text: 'um toque no volante, e quem freia é você', wheel: 0.25, slide: 0.08, feet: 0, bonus: 1.1 },
+  completa: { name: 'completa', text: 'segura as curvas e freia antes das fechadas', wheel: 0.6, slide: 0.2, feet: 1, bonus: 1 },
+};
 
 export class Ajuda {
   constructor(track, kind = VEICULOS.carro) {

@@ -12,6 +12,18 @@ export const G = 9.81;
 /** quanto as rodas viram com o volante no fim do curso, nesta velocidade. */
 export const lockAt = (S, speed) => lerp(S.lock[0], S.lock[1], smooth(4, 46, speed));
 
+/**
+ * o quanto a física ajuda quem pilota, conforme a assistência escolhida. os rivais usam sempre a completa.
+ * `counter` = volante que vira sozinho contra a derrapagem; `hold` = força que segura o giro pedido pelo volante, e `loose` a mesma
+ * com o freio de mão puxado; `align` = moto apontada para onde está indo; `catch` = endireita quem já ia rodar;
+ * `nose` = barranco que vira a frente de volta para a pista.
+ */
+export const AJUDAS = {
+  completa: { counter: 0.62, hold: 2.7, loose: 0.5, align: 1, catch: 9, nose: 5.5 },
+  leve: { counter: 0.46, hold: 2.1, loose: 0.4, align: 0.75, catch: 6, nose: 4 },
+  desligada: { counter: 0.3, hold: 2, loose: 0.35, align: 0.8, catch: 4, nose: 2.5 },
+};
+
 /** força lateral do pneu em terra solta: pico perto de 18 graus e queda suave depois. */
 const grip = (a) => Math.sin(1.36 * Math.atan(7.6 * a));
 
@@ -32,6 +44,7 @@ export class Car {
     this.kind = kind;
     this.spec = kind.spec;
     this.body = kind.body;
+    this.help = AJUDAS.completa;
     this.input = { steer: 0, throttle: 0, brake: 0, hand: false };
     const S = this.spec;
     /** esquerda e direita da frente, esquerda e direita de trás; na moto, só frente e trás. */
@@ -118,6 +131,7 @@ export class Car {
     }
     const { track, input, wheels, axles, rest } = this;
     const S = this.spec;
+    const H = this.help;
     const [front, rear] = axles;
     const pair = front.length;
     const sin = Math.sin(this.yaw);
@@ -157,7 +171,7 @@ export class Car {
     const want = clamp(input.steer, -1, 1) * lockAt(S, speed);
     this.steer = damp(this.steer, want, Math.abs(want) > Math.abs(this.steer) ? 11 : 15, dt);
     const drift = u > 3 ? Math.atan2(-v, u) : 0;
-    const assist = clamp(drift * 0.62, -0.42, 0.42) * smooth(4, 12, u);
+    const assist = clamp(drift * H.counter, -0.42, 0.42) * smooth(4, 12, u);
     const delta = clamp(this.steer + assist, -0.68, 0.68);
     this.wheelSteer = delta;
 
@@ -262,13 +276,13 @@ export class Car {
         const room = Math.min(G * Math.tan(Math.min(Math.abs(this.roll) + 0.3, 1.2)), mf * G) / Math.max(u, 5);
         target = clamp(target, -room, room);
         // e o piloto mantém a moto apontada para onde ela está indo, a não ser que trave a roda de trás
-        torque += drift * S.align * (input.hand ? 0.12 : 1) * this.contact * smooth(3, 11, u) * S.inertiaYaw;
+        torque += drift * S.align * H.align * (input.hand ? 0.12 : 1) * this.contact * smooth(3, 11, u) * S.inertiaYaw;
       }
-      const help = (input.hand ? 0.5 : 2.7) * this.contact * smooth(3, 11, u);
+      const help = (input.hand ? H.loose : H.hold) * this.contact * smooth(3, 11, u);
       torque += (target - this.yawRate) * help * S.inertiaYaw;
       const over = Math.abs(drift) - 0.6;
       if (over > 0 && !input.hand) {
-        const back = Math.sign(drift) * over * 9 * this.contact;
+        const back = Math.sign(drift) * over * H.catch * this.contact;
         torque += (back - this.yawRate * 1.4) * S.inertiaYaw;
       }
     }
@@ -290,7 +304,7 @@ export class Car {
       if (u > 5) {
         // a frente é empurrada para dentro, como quando o bico encosta no monte de neve
         const turn = clamp(-this.headingError() * o, -0.6, 0.6) * o;
-        torque += (turn * 5.5 - this.yawRate * 0.5) * Math.min(edge, 1) * firm * 0.2 * S.inertiaYaw;
+        torque += (turn * H.nose - this.yawRate * 0.5) * Math.min(edge, 1) * firm * 0.2 * S.inertiaYaw;
       }
     } else {
       this.bank = 0;
