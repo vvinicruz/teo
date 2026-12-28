@@ -55,12 +55,24 @@ function start(saved) {
         teachT = setTimeout(() => {
           $('dica').hidden = true;
         }, 2600);
+      } else if (n === 0 && !data.soma.pontos) {
+        // até os primeiros pontos, lembra na largada que manobra rende dinheiro
+        teachT = setTimeout(() => {
+          if (jogo.state === 'corrida') painel.message(data.vehicle === 'moto' ? 'na reta, segure manobra para empinar: vale ponto' : 'derrapar, saltar e passar raspando valem pontos', true);
+        }, 3200);
       }
     },
     message: (text, long) => painel.message(text, long),
     award(c) {
       som.award();
       painel.award(c);
+    },
+    trick(e) {
+      if (e.type === 'fez') som.trick(e.count);
+      else {
+        som.chain(e.type === 'guarda');
+        painel.chain(e);
+      }
     },
     frame(game, dt) {
       const call = painel.update(game, dt);
@@ -89,7 +101,7 @@ function start(saved) {
   };
 
   const controles = new Controles({
-    surface: $('pista'), left: $('t-esq'), right: $('t-dir'), gas: $('t-gas'), brake: $('t-freio'), hand: $('t-mao'), guide: $('guia'),
+    surface: $('pista'), left: $('t-esq'), right: $('t-dir'), gas: $('t-gas'), brake: $('t-freio'), hand: $('t-mao'), trick: $('t-manobra'), guide: $('guia'),
   }, {
     onKind: (kind) => body.toggleAttribute('data-toque', kind === 'toque'),
     onAction(name) {

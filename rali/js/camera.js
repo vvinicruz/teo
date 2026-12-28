@@ -154,8 +154,11 @@ export class Camera {
     this.aim(c.x - Math.sin(a) * d, c.y + h, c.z - Math.cos(a) * d, lx, ly, lz);
   }
 
-  /** de dentro: em cima do capô ou, na moto, no capacete do piloto. `eye` = olhos dele em relação à moto. */
-  hood(dt, c, eye) {
+  /**
+   * de dentro: em cima do capô ou, na moto, no capacete do piloto. `eye` = olhos dele em relação à moto, e `at` = onde
+   * estão no mundo, quando ela está empinada ou atravessada no ar.
+   */
+  hood(dt, c, eye, at = null) {
     const s = Math.sin(c.yaw);
     const k = Math.cos(c.yaw);
     const speed = Math.hypot(c.vx, c.vz);
@@ -171,13 +174,13 @@ export class Camera {
       const up = eye.x * sr + eye.y * cr;
       const sp = Math.sin(c.pitch);
       const ahead = eye.z + up * sp;
-      const x = c.x + k * left + s * ahead + noise2(t, 5.1) * amp;
-      const y = c.y + up - eye.z * sp + noise2(t, 2.2) * amp;
-      const z = c.z - s * left + k * ahead;
+      const x = (at ? at.x : c.x + k * left + s * ahead) + noise2(t, 5.1) * amp;
+      const y = (at ? at.y : c.y + up - eye.z * sp) + noise2(t, 2.2) * amp;
+      const z = at ? at.z : c.z - s * left + k * ahead;
       // quem pilota olha para dentro da curva e mantém a cabeça quase em pé
       this.gaze = this.cut ? 0 : damp(this.gaze ?? 0, clamp((c.yawRate ?? 0) * 0.16, -0.2, 0.2), 5, dt);
       const a = c.yaw + this.gaze;
-      this.aim(x, y, z, x + Math.sin(a) * 10, y - lerp(2.4, 2.2, this.wide) - sp * 7, z + Math.cos(a) * 10);
+      this.aim(x, y, z, x + Math.sin(a) * 10, y - lerp(2.4, 2.2, this.wide) - sp * 7 + (c.lift ?? 0) * 2.2, z + Math.cos(a) * 10);
       this.cam.rotateZ(-c.roll * 0.42);
       return;
     }

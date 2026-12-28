@@ -215,6 +215,13 @@ export class Corpo {
     pose.nod = -0.02 + tuck * 0.1 - up * 0.06 - c.pitch * 0.5;
     pose.level = -lean * 0.62 + 0.02 * stop;
     pose.elbow = lerp(0.35, 0.7, max(up, tight));
+    // empinando, o corpo vai para trás e os braços esticam; sem as mãos, o peito abre
+    const wheelie = smooth(0.1, 0.7, c.lift ?? 0);
+    const free = c.free ?? 0;
+    pose.hip.z -= 0.1 * wheelie;
+    pose.hip.y -= 0.05 * wheelie;
+    pose.bend -= 0.06 * wheelie + 0.5 * free;
+    pose.nod += 0.12 * wheelie - 0.1 * free;
     for (let i = 0; i < 2; i++) {
       const q = i ? -1 : 1;
       const inner = lean * -q > 0 ? 1 : 0;
@@ -271,11 +278,12 @@ export class Corpo {
       const q = i ? -1 : 1;
       pose.hands[i].set(q * (MOTO.grip[0] + PULSO[0]), MOTO.grip[1] + PULSO[1], MOTO.grip[2] + PULSO[2]).applyMatrix4(now[OSSO.GUIDAO]);
       now[OSSO.MAO[i]].copy(now[OSSO.GUIDAO]);
+      if (free > 0) pose.hands[i].lerp(tA.set(q * 0.74, 1.98, -0.12), free);
     }
     if (hurt > 0.01) this.fall(c, hurt);
     this.solve(pose);
     this.eye.set(0, 0.25, -0.17).applyMatrix4(this.j.head);
-    this.write(hurt);
+    this.write(max(hurt, free));
   }
 
   /** caído: o piloto solta a moto e escorrega ao lado dela, de costas para o chão. */
@@ -307,12 +315,12 @@ export class Corpo {
     spot(1.35, 0.42 + 0.1 * sin(roll), 0.05, pose.hands[q > 0 ? 1 : 0]);
   }
 
-  /** ossos -> três linhas por matriz, já descontada a postura em que o corpo foi esculpido. */
-  write(hurt = 0) {
+  /** ossos -> três linhas por matriz, já descontada a postura em que o corpo foi esculpido. `loose` = o quanto as mãos largaram o guidão. */
+  write(loose = 0) {
     const { now, bones, j } = this;
     this.frames(now);
     for (let i = 0; i < 2; i++) {
-      if (hurt > 0.01) {
+      if (loose > 0.01) {
         // mão solta: acompanha o antebraço
         this.m[4].copy(now[OSSO.ANTEBRACO[i]]).setPosition(j.wrists[i]).multiply(HAND[i]);
         now[OSSO.MAO[i]].copy(this.m[4]);

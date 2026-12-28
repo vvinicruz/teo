@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 
 const caixa = new Map();
 globalThis.localStorage = { getItem: (k) => caixa.get(k) ?? null, setItem: (k, v) => caixa.set(k, String(v)) };
-const { CONQUISTAS, PERCURSOS, SALTO, Trofeus, VELOZ, cups } = await import('../js/conquistas.js');
+const { CONQUISTAS, EMPINADA, PERCURSOS, SALTO, SHOW, Trofeus, VELOZ, cups } = await import('../js/conquistas.js');
 const { Guarda } = await import('../js/guarda.js');
+const { TODOS } = await import('../js/modelos.js');
 const { Ajuda } = await import('../js/ajuda.js');
 const { Race, STEP } = await import('../js/race.js');
 const { MAPS, findRoute } = await import('../js/routes.js');
@@ -215,10 +216,48 @@ const casos = {
     t.check();
     assert.ok(t.has('mata') && t.has('chapada') && t.has('ouro'));
   },
+  'manobras: emendar quatro diferentes, girar inteiro e empinar por muito tempo': () => {
+    const [, t] = zero();
+    t.begin(pista());
+    t.trick({ type: 'fez', id: 'salto', mult: 3, t: 0 });
+    t.trick({ type: 'fez', id: 'cavalo', mult: 1, t: 0 });
+    t.trick({ type: 'fez', id: 'empinada', mult: 1, t: EMPINADA - 0.1 });
+    t.trick({ type: 'guarda', points: 900, total: 900 });
+    assert.deepEqual(t.take(), []);
+    t.trick({ type: 'fez', id: 'raspao', mult: 4, t: 0 });
+    t.trick({ type: 'fez', id: 'giro', mult: 1, t: 0 });
+    t.trick({ type: 'fez', id: 'empinada', mult: 1, t: EMPINADA });
+    assert.deepEqual(t.take().map((c) => c.id), ['sequencia', 'piao', 'empina']);
+  },
+  'pontos: os de uma corrida e os de todas juntas': () => {
+    const [g, t] = zero();
+    t.points(SHOW - 10);
+    assert.ok(!t.has('show'));
+    t.points(SHOW);
+    assert.ok(t.has('show') && !t.has('pontos'));
+    assert.deepEqual([g.data.soma.pontos, g.data.soma.melhor], [SHOW * 2 - 10, SHOW]);
+    t.points(50000);
+    assert.ok(t.has('pontos'));
+  },
+  'garagem: comprar, encher de peça e ter todos': () => {
+    const [g, t] = zero();
+    t.check();
+    assert.ok(!t.has('compra') && !t.has('oficina') && !t.has('colecao'));
+    const loja = TODOS.filter((m) => m.price).map((m) => m.id);
+    g.set({ owned: loja.slice(0, 1), parts: { [loja[0]]: [3, 3, 3, 3, 2] } });
+    t.check();
+    assert.ok(t.has('compra') && !t.has('oficina'));
+    g.set({ parts: { [loja[0]]: [3, 3, 3, 3, 3] } });
+    t.check();
+    assert.ok(t.has('oficina') && !t.has('colecao'));
+    g.set({ owned: loja });
+    t.check();
+    assert.ok(t.has('colecao'));
+  },
   'dado estragado não vira conquista': () => {
     const [g] = abre({ feitos: ['voo', 'inventada', 7], soma: { metros: -5, desvios: 'x', placas: 3, outra: 9 } });
     assert.deepEqual(g.data.feitos, ['voo']);
-    assert.deepEqual(g.data.soma, { metros: 0, desvios: 0, travessias: 0, placas: 3, recordes: 0 });
+    assert.deepEqual(g.data.soma, { metros: 0, desvios: 0, travessias: 0, placas: 3, recordes: 0, pontos: 0, melhor: 0 });
     assert.deepEqual(abre({ feitos: 'voo', soma: null })[0].data.feitos, []);
   },
   'corridas inteiras: velocidade, salto, água e desvios saem do que aconteceu na pista': () => {

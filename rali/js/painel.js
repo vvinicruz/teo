@@ -1,4 +1,5 @@
 /** o painel por cima da corrida: posição, barra de 12 traços e velocidade como no vídeo, mais mini-mapa e avisos do navegador. */
+import { mil } from './caixa.js';
 import { clock } from './guarda.js';
 import { RIVAL_PAINTS } from './gfx/garage.js';
 import { selo } from './selos.js';
@@ -58,7 +59,7 @@ export class Painel {
     /** conquistas esperando a vez de aparecer. */
     this.queue = [];
     this.showing = false;
-    this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), pace: $('quadros'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica') };
+    this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), pace: $('quadros'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica'), trick: $('manobra'), trickName: $('manobra-nome'), trickPoints: $('manobra-pontos'), trickTimes: $('manobra-vezes'), total: $('pontos') };
     this.segs = Array.from({ length: 12 }, () => {
       const i = document.createElement('i');
       this.el.bar.append(i);
@@ -101,6 +102,9 @@ export class Painel {
     this.el.big.dataset.n = '';
     this.el.big.textContent = '';
     this.el.toast.removeAttribute('data-on');
+    this.el.trick.dataset.estado = '';
+    this.el.total.textContent = '';
+    this.after = 0;
     this.note(null);
     if (mode !== 'filme') this.el.guide.removeAttribute('data-on');
   }
@@ -147,6 +151,7 @@ export class Painel {
     this.bar(Math.round(clamp((me.rpm - idle - 200) / (redline * 0.965 - idle - 200), 0, 1) * 12));
     this.text('clock', clock(Math.max(0, race.done[0] ?? race.clock)));
     this.pace(jogo, dt);
+    this.trick(jogo.manobras, dt);
     const call = race.state === 'corrida' ? jogo.copilot.update(me.s, me.speed) : null;
     this.note(call);
     return call;
@@ -168,6 +173,44 @@ export class Painel {
     this.text('pace', `${Math.round(this.drawn / this.spent)} fps\nnitidez ${Math.round(jogo.view.scale * 100)}%`);
     this.drawn = 0;
     this.spent = 0;
+  }
+
+  /** a manobra em andamento, quanto a sequência já vale e o tempo que resta para emendar outra. */
+  trick(show, dt) {
+    const v = show.view();
+    const box = this.el.trick;
+    if (v) {
+      this.after = 0;
+      this.mood(v.now ? 'solte' : 'vivo');
+      this.text('trickName', v.now ? 'solte!' : v.name);
+      this.text('trickPoints', mil(v.points));
+      this.text('trickTimes', v.mult > 1 ? `×${v.mult}` : '');
+      const left = Math.round(v.left * 30) / 30;
+      if (this.was.left !== left) {
+        this.was.left = left;
+        box.style.setProperty('--f', left);
+      }
+    } else if (this.after > 0) {
+      this.after -= dt;
+      if (this.after <= 0) this.mood('');
+    }
+  }
+
+  mood(name) {
+    if (this.was.mood === name) return;
+    this.was.mood = name;
+    this.el.trick.dataset.estado = name;
+  }
+
+  /** a sequência foi guardada ou se perdeu: aparece por um instante no mesmo lugar. */
+  chain({ type, points, total }) {
+    const kept = type === 'guarda';
+    this.after = 1.5;
+    this.mood(kept ? 'guardado' : 'perdido');
+    this.text('trickName', kept ? 'guardado' : 'perdeu a sequência');
+    this.text('trickPoints', `${kept ? '+' : ''}${mil(points)}`);
+    this.text('trickTimes', '');
+    if (kept) this.text('total', `${mil(total)} pts`);
   }
 
   note(call) {

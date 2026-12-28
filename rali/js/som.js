@@ -592,6 +592,18 @@ export class Som {
     });
   }
 
+  /** manobra feita: uma nota que sobe a cada emenda. */
+  trick(count) {
+    const f = 587 * 2 ** ((Math.min(count, 8) * 2) / 12);
+    this.tone(f, f * 1.02, 0.12, 0.05, 'triangle');
+  }
+
+  /** sequência guardada ou perdida. */
+  chain(kept) {
+    if (kept) [988, 1319].forEach((f, i) => this.tone(f, f, 0.22, 0.045, 'triangle', this.master, i * 0.07));
+    else this.tone(247, 147, 0.26, 0.07, 'triangle');
+  }
+
   /** gaveta do caixa: dois tinidos e o baque. */
   cash() {
     [2093, 2794].forEach((f, i) => {

@@ -37,8 +37,8 @@ export const DEFAULTS = {
   sharp: { leve: 1, media: 1, alta: 1 },
   /** modelo em uso de cada tipo, os que foram comprados, o nível das peças de cada um e o dinheiro (nulo até abrir a conta). */
   models: FABRICA, owned: [], parts: {}, cash: null,
-  /** conquistas já alcançadas, e o que vai sendo somado para as outras. */
-  feitos: [], soma: { metros: 0, desvios: 0, travessias: 0, placas: 0, recordes: 0 },
+  /** conquistas já alcançadas, e o que vai sendo somado para as outras. `pontos` = de manobra, `melhor` = os de uma corrida só. */
+  feitos: [], soma: { metros: 0, desvios: 0, travessias: 0, placas: 0, recordes: 0, pontos: 0, melhor: 0 },
 };
 
 /** cada veículo tem os seus tempos. os do carro ficam no endereço antigo, para quem já jogava não perder nada. */

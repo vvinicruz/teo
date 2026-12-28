@@ -16,13 +16,16 @@ export const lockAt = (S, speed) => lerp(S.lock[0], S.lock[1], smooth(4, 46, spe
  * o quanto a física ajuda quem pilota, conforme a assistência escolhida. os rivais usam sempre a completa.
  * `counter` = volante que vira sozinho contra a derrapagem; `hold` = força que segura o giro pedido pelo volante, e `loose` a mesma
  * com o freio de mão puxado; `align` = moto apontada para onde está indo; `catch` = endireita quem já ia rodar;
- * `nose` = barranco que vira a frente de volta para a pista.
+ * `nose` = barranco que vira a frente de volta para a pista; `care` = cuida para a moto não cair nas manobras.
  */
 export const AJUDAS = {
-  completa: { counter: 0.62, hold: 2.7, loose: 0.5, align: 1, catch: 9, nose: 5.5 },
-  leve: { counter: 0.46, hold: 2.1, loose: 0.4, align: 0.75, catch: 6, nose: 4 },
-  desligada: { counter: 0.3, hold: 2, loose: 0.35, align: 0.8, catch: 4, nose: 2.5 },
+  completa: { counter: 0.62, hold: 2.7, loose: 0.5, align: 1, catch: 9, nose: 5.5, care: 1 },
+  leve: { counter: 0.46, hold: 2.1, loose: 0.4, align: 0.75, catch: 6, nose: 4, care: 0.5 },
+  desligada: { counter: 0.3, hold: 2, loose: 0.35, align: 0.8, catch: 4, nose: 2.5, care: 0 },
 };
+
+/** empinada da moto, em radianos: até onde sobe fácil, onde fica equilibrada e de onde já não volta. */
+export const EMPINA = { easy: 0.6, even: 0.92, over: 1.16 };
 
 /** força lateral do pneu em terra solta: pico perto de 18 graus e queda suave depois. */
 const grip = (a) => Math.sin(1.36 * Math.atan(7.6 * a));
@@ -45,7 +48,7 @@ export class Car {
     this.spec = kind.spec;
     this.body = kind.body;
     this.help = AJUDAS.completa;
-    this.input = { steer: 0, throttle: 0, brake: 0, hand: false };
+    this.input = { steer: 0, throttle: 0, brake: 0, hand: false, trick: false };
     const S = this.spec;
     /** esquerda e direita da frente, esquerda e direita de trás; na moto, só frente e trás. */
     const spots = S.half ? [[1, 1], [-1, 1], [1, 0], [-1, 0]] : [[0, 1], [0, 0]];
@@ -100,6 +103,15 @@ export class Car {
     this.bank = 0;
     /** segundos que a moto ainda fica no chão depois de um tombo. */
     this.fallen = 0;
+    /** manobras da moto: quanto a frente está levantada, o quanto a do ar está aberta (0 a 1) e para que lado. */
+    this.lift = 0;
+    this.trick = 0;
+    this.twist = 0;
+    /** segundos que faltam para pousar, e em quantos passos refaz essa conta. só vale durante uma manobra. */
+    this.eta = 0;
+    this.look = 0;
+    /** caiu sozinha, por exagerar na manobra. */
+    this.oops = false;
     for (const w of this.wheels) {
       w.comp = this.rest;
       w.slide = 0;
@@ -168,7 +180,7 @@ export class Car {
     this.contact = contacts / wheels.length;
 
     // direção: o volante fecha com a velocidade e ajuda a contraesterçar quando a traseira sai.
-    const want = clamp(input.steer, -1, 1) * lockAt(S, speed);
+    const want = clamp(input.steer, -1, 1) * lockAt(S, speed) * (this.lift > 0 ? 1 - 0.5 * smooth(0.1, 0.5, this.lift) : 1);
     this.steer = damp(this.steer, want, Math.abs(want) > Math.abs(this.steer) ? 11 : 15, dt);
     const drift = u > 3 ? Math.atan2(-v, u) : 0;
     const assist = clamp(drift * H.counter, -0.42, 0.42) * smooth(4, 12, u);
@@ -359,6 +371,8 @@ export class Car {
       this.airTime = 0;
     }
 
+    if (S.lean && (input.trick || this.lift > 0 || this.trick > 0)) this.stunt(dt, u, H.care);
+
     // dados para som, partículas e câmera
     this.speed = u;
     this.side = v;
@@ -399,6 +413,57 @@ export class Car {
     }
   }
 
+  /** segundos até as rodas encostarem de novo. segue o voo olhando o chão que vem pela frente, porque os saltos caem em descida. */
+  airLeft() {
+    const { track, rest } = this;
+    const pace = Math.hypot(this.vx, this.vz);
+    let was = 1;
+    for (let t = 0.05; t < 1.8; t += 0.05) {
+      const ground = track.heightAt(this.x + this.vx * t, this.z + this.vz * t, this.hint + pace * t);
+      const h = this.y + this.vy * t - 0.5 * G * t * t - rest - ground;
+      if (h <= 0) return t - (0.05 * -h) / Math.max(was - h, 1e-3);
+      was = h;
+    }
+    return 1.8;
+  }
+
+  /**
+   * botão de manobra da moto. no chão empina: sobe rápido, depois devagar até o ponto de equilíbrio, e passando dele vira.
+   * no ar joga a moto de lado, se a pessoa estiver virando, ou solta as mãos. tem de voltar antes de pousar.
+   * `care` = 1 não deixa cair, 0 é por conta de quem pilota.
+   */
+  stunt(dt, u, care) {
+    const { input } = this;
+    const flying = this.contact === 0 && this.airTime > 0.1;
+    const { easy, even, over } = EMPINA;
+    // refaz a conta do pouso a cada poucos passos e, entre uma e outra, só desconta o tempo
+    this.eta = flying ? this.eta - dt : 0;
+    if (!flying) this.look = 0;
+    else if (--this.look <= 0) {
+      this.look = 8;
+      this.eta = this.airLeft();
+    }
+    if (input.trick && !flying && this.contact > 0 && u > 4 && input.brake < 0.05) {
+      let rate = lerp(2.7, 0.17, smooth(0.22, easy, this.lift));
+      if (this.lift > even) rate += (this.lift - even) * (care > 0 ? 2.2 : 3.4);
+      this.lift += rate * dt;
+      if (care >= 1) this.lift = Math.min(this.lift, even - 0.06);
+    } else if (this.lift > 0) {
+      const drop = input.brake > 0.05 || u < 3 ? 4.5 : flying ? 1.6 : 0.9 + Math.max(0, even - this.lift) * 2.6;
+      this.lift = Math.max(0, this.lift - drop * dt);
+    }
+
+    const open = input.trick && flying && (care < 1 || this.eta > 0.2);
+    if (open && this.trick < 0.05) this.twist = Math.abs(input.steer) > 0.22 ? Math.sign(input.steer) : 0;
+    this.trick = damp(this.trick, open ? 1 : 0, open ? 10 : 13, dt);
+    if (!open && this.trick < 0.03) this.trick = this.look = 0;
+
+    // passou do ponto empinando, ou pousou com a moto atravessada ou sem as mãos no guidão
+    if (care < 1 && (this.lift > over || (this.contact > 0 && this.trick > (care > 0 ? 0.65 : 0.5)))) {
+      this.oops = this.drop(Math.cos(this.yaw), -Math.sin(this.yaw));
+    }
+  }
+
   /** a moto cai para o lado de onde veio a pancada e desliza deitada. */
   drop(nx, nz, time = 1.35) {
     if (this.fallen > 0) return false;
@@ -408,6 +473,8 @@ export class Car {
     this.vy = Math.max(this.vy, 1.4);
     this.shift = 0;
     this.gear = 1;
+    this.lift = 0;
+    this.trick = 0;
     return true;
   }
 
@@ -530,6 +597,7 @@ function impulse(car, nx, nz, cx, cz, bounce, rough) {
 
 /** bate em algo parado (tronco, pedra, árvore). devolve a força do impacto em m/s. */
 export function hitShape(car, sh) {
+  car.gap = 9;
   if (sh.off || car.y > sh.y) return 0;
   const { body } = car;
   const reach = body.half + body.r + sh.r;
@@ -544,6 +612,8 @@ export function hitShape(car, sh) {
   let nz = cp.az - cp.bz;
   let dist = Math.hypot(nx, nz);
   const min = body.r + sh.r;
+  /** folga entre o veículo e a coisa: passar raspando vale ponto. */
+  car.gap = dist - min;
   if (dist >= min) return 0;
   if (dist < 1e-4) {
     nx = car.x - mx || 1e-3;

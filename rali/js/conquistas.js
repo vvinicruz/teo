@@ -4,6 +4,7 @@
  * taça = a melhor colocação em cada percurso, com qualquer veículo. sai dos tempos que já estavam guardados.
  * conquista = um feito. `of` diz quanto já foi feito e `goal` quanto falta juntar; sem `of`, é a corrida que entrega.
  */
+import { NIVEL_MAX, TODOS, niveis } from './modelos.js';
 import { HAZARDS, MAPS, isNight } from './routes.js';
 import { FROTA } from './veiculos.js';
 
@@ -11,6 +12,9 @@ export const PERCURSOS = MAPS.flatMap((map) => map.routes.map((route) => ({ map,
 /** km/h, metros no ar, fração da pista e segundos: as medidas dos feitos de uma corrida só. */
 export const VELOZ = 150;
 export const SALTO = 30;
+/** pontos de manobra em uma corrida, e segundos com a moto empinada. */
+export const SHOW = 3000;
+export const EMPINADA = 5;
 const CEDO = 0.2;
 const TRIZ = 0.5;
 /** encostar de leve em outro carro, abaixo disto (m/s), não conta como batida. */
@@ -39,6 +43,14 @@ export const CONQUISTAS = [
   { id: 'braco', name: 'no braço', text: 'termine uma corrida com a assistência de direção desligada' },
   { id: 'campeao', name: 'ritmo campeão', text: 'vença com os rivais no ritmo campeão' },
   { id: 'queda', name: 'levanta e vai', text: 'caia da moto e ainda chegue ao pódio' },
+  { id: 'sequencia', name: 'uma atrás da outra', text: 'emende 4 manobras diferentes' },
+  { id: 'piao', name: 'pião', text: 'dê um giro completo na pista' },
+  { id: 'empina', name: 'uma roda só', text: `empine a moto por ${EMPINADA} segundos` },
+  { id: 'show', name: 'artista da pista', text: 'faça 3.000 pontos de manobra em uma corrida' },
+  { id: 'pontos', name: 'quem viu, viu', text: 'junte 50.000 pontos de manobra', goal: 50000, of: (g) => g.data.soma.pontos },
+  { id: 'compra', name: 'cheiro de novo', text: 'compre um veículo', goal: 1, of: (g) => g.data.owned.length },
+  { id: 'oficina', name: 'no talo', text: 'deixe um veículo com todas as peças no máximo', goal: 1, of: (g) => Object.values(g.data.parts).filter((p) => niveis(p).every((n) => n === NIVEL_MAX)).length },
+  { id: 'colecao', name: 'garagem cheia', text: `tenha os ${TODOS.length} veículos`, goal: TODOS.length, of: (g) => TODOS.filter((m) => g.owns(m.id)).length },
   { id: 'filme', name: 'atrás das câmeras', text: 'veja o filme das 12 técnicas até o fim' },
   { id: 'desvios', name: 'olho vivo', text: 'passe por 60 obstáculos sem encostar', goal: 60, of: (g) => g.data.soma.desvios },
   { id: 'travessias', name: 'pé molhado', text: 'atravesse um rio ou lago 10 vezes', goal: 10, of: (g) => g.data.soma.travessias },
@@ -85,6 +97,23 @@ export class Trofeus {
   /** entrega as que saem das taças e das somas. */
   check() {
     for (const c of CONQUISTAS) if (c.of && c.of(this.guarda) >= c.goal) this.give(c.id);
+  }
+
+  /** uma manobra feita, com a sequência em que ela entrou. */
+  trick({ type, id, mult, t }) {
+    if (type !== 'fez') return;
+    if (mult >= 4) this.give('sequencia');
+    if (id === 'giro') this.give('piao');
+    if (id === 'empinada' && t >= EMPINADA) this.give('empina');
+  }
+
+  /** os pontos de manobra de uma corrida que chegou ao fim. */
+  points(n) {
+    const { soma } = this.guarda.data;
+    soma.pontos += n;
+    soma.melhor = Math.max(soma.melhor, n);
+    if (n >= SHOW) this.give('show');
+    this.check();
   }
 
   add(key, n = 1) {

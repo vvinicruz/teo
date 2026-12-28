@@ -59,6 +59,8 @@ export class Race {
     this.safe = 0;
     this.best = 0;
     this.down = false;
+    /** a coisa que está passando rente ao jogador: some um instante depois de ficar para trás. */
+    this.brush = null;
     this.moving = track.hazards.filter((h) => h.type === 'cai' || h.type === 'rola');
     for (const h of this.moving) this.arm(h);
     // mudas quebradas na corrida anterior voltam a ficar de pé
@@ -171,8 +173,18 @@ export class Race {
       }
     }
 
+    if (player.oops) {
+      player.oops = false;
+      this.emit('tombo', { car: player, power: 9, x: player.x, z: player.z, alone: true });
+    }
+
     this.moveHazards(dt);
     this.collide();
+    if (this.brush && (this.brush.t += dt) > 0.15) {
+      const { hit, gap, what } = this.brush;
+      if (!hit && this.safe <= 0) this.emit('raspa', { gap, what });
+      this.brush = null;
+    }
 
     for (let i = 0; i < 4; i++) {
       if (this.done[i] === null && cars[i].s >= track.finishS && this.state !== 'largada') {
@@ -184,6 +196,7 @@ export class Race {
         if (i) this.drivers[i].bias = bias;
         if (i === 0) {
           this.state = 'chegada';
+          player.input.trick = false;
           this.auto = new Driver(track, player, { skill: 0.3, bias });
           this.auto.awake = true;
           this.emit('chegada', { position: this.position(), time: this.clock });
@@ -280,6 +293,21 @@ export class Race {
     if (car.drop(nx / l, nz / l)) this.emit('tombo', { car, power: hit, x: car.x, z: car.z });
   }
 
+  /** passou perto de alguma coisa parada, em velocidade: guarda a menor folga e se encostou. */
+  graze(sh, what) {
+    const { player: me, brush } = this;
+    if (me.gap > 0.7 || (me.speed < 13 && brush?.sh !== sh)) return;
+    if (brush?.sh !== sh) {
+      // um monte de toras é uma coisa só
+      if (brush?.what === what) this.brush = { sh, what, gap: Math.min(brush.gap, me.gap), hit: brush.hit || me.gap < 0, t: 0 };
+      else this.brush = { sh, what, gap: me.gap, hit: me.gap < 0, t: 0 };
+      return;
+    }
+    brush.gap = Math.min(brush.gap, me.gap);
+    brush.hit ||= me.gap < 0;
+    brush.t = 0;
+  }
+
   collide() {
     const { cars, track, colliders } = this;
     for (const car of cars) {
@@ -289,6 +317,7 @@ export class Race {
         if (!h.shapes?.length || Math.abs(h.s - car.s) > 16) continue;
         for (const sh of h.shapes) {
           const hit = hitShape(car, sh);
+          if (car === this.player) this.graze(sh, h.type);
           if (hit > 1.2) this.emit('bate', { car, power: hit, what: h.type, x: car.hitX, z: car.hitZ });
           this.topple(car, hit, ghost);
         }
@@ -300,6 +329,7 @@ export class Race {
           if (!list) continue;
           for (const sh of list) {
             const hit = hitShape(car, sh);
+            if (car === this.player && !sh.soft) this.graze(sh, 'arvore');
             if (hit > (sh.soft ? 0 : 1.2)) this.emit('bate', { car, power: hit, what: sh.soft ? 'muda' : 'arvore', x: car.hitX, z: car.hitZ, tree: sh });
             if (!sh.soft) this.topple(car, hit, ghost);
           }

@@ -1,17 +1,19 @@
 /** o jogo em si: carrega o percurso, roda a física no passo certo e junta câmera, som, partículas e desenho. */
 import * as THREE from '../vendor/three-0.187.0.min.js';
 import { Ajuda, NIVEIS } from './ajuda.js';
-import { POR_CONQUISTA, premio } from './caixa.js';
+import { POR_CONQUISTA, premio, troco } from './caixa.js';
 import { Camera } from './camera.js';
 import { EMBALO, dirigir, formar, roteiro, segurar } from './cenas.js';
 import { Trofeus } from './conquistas.js';
 import { Copiloto } from './copiloto.js';
 import { Driver } from './driver.js';
+import { acrobacia } from './gfx/acrobacia.js';
 import { Garage, PAINTS, RIVAL_PAINTS } from './gfx/garage.js';
 import { P, Particles } from './gfx/particles.js';
 import { GUST } from './gfx/sky.js';
 import { Stage } from './gfx/stage.js';
 import { View } from './gfx/view.js';
+import { Manobras } from './manobras.js';
 import { AJUDAS } from './physics.js';
 import { LEVELS, Race, STEP } from './race.js';
 import { Compasso } from './ritmo.js';
@@ -38,7 +40,7 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const DIRT = { serra: [0.16, 0.62], mata: [0.12, 0.85], chapada: [0.1, 0.7] };
 
 export class Jogo {
-  /** `ui` recebe os avisos: progress, live, failed, lost, count, message, award, frame, finish, results, table, film, filmEnd. */
+  /** `ui` recebe os avisos: progress, live, failed, lost, count, message, award, trick, frame, finish, results, table, film, filmEnd. */
   constructor({ canvas, guarda, caixa, som, controles, ui }) {
     this.canvas = canvas;
     this.guarda = guarda;
@@ -64,6 +66,9 @@ export class Jogo {
     this.touched = 0;
     this.poses = Array.from({ length: 4 }, () => ({ wheels: [{}, {}, {}, {}] }));
     this.old = Array.from({ length: 4 }, () => ({ wheels: [{}, {}, {}, {}] }));
+    /** o jogador como aparece na tela: igual à física, menos durante uma manobra. */
+    this.stunt = { wheels: [{}, {}] };
+    this.shape = [...this.poses];
     this.dirt = [0, 0, 0, 0];
     this.focus = new THREE.Vector3();
     this.ahead = new THREE.Vector3();
@@ -358,6 +363,7 @@ export class Jogo {
     this.film = null;
     this.grid();
     this.trofeus.begin(this.race);
+    this.manobras = new Manobras(this.race);
     this.camera.snap();
     this.state = 'corrida';
     this.shown = false;
@@ -496,6 +502,8 @@ export class Jogo {
       o.yaw = c.yaw;
       o.pitch = c.pitch;
       o.roll = c.roll;
+      o.lift = c.lift;
+      o.trick = c.trick;
       c.wheels.forEach((w, k) => {
         const q = o.wheels[k];
         q.x = w.x;
@@ -531,6 +539,9 @@ export class Jogo {
       p.airTime = c.airTime;
       p.yawRate = c.yawRate;
       p.fallen = c.fallen;
+      p.lift = lerp(o.lift, c.lift, k);
+      p.trick = lerp(o.trick, c.trick, k);
+      p.twist = c.twist;
       const rear = c.axles[1];
       p.off = (rear[0].surf.off + rear[rear.length - 1].surf.off) * 0.5;
       c.wheels.forEach((w, n) => {
@@ -543,6 +554,7 @@ export class Jogo {
         r.spin = w.spin;
       });
     });
+    this.shape[0] = acrobacia(this.poses[0], this.race.player.spec, this.stunt);
   }
 
   advance(dt) {
@@ -561,6 +573,7 @@ export class Jogo {
         me.input.throttle = gas;
         me.input.brake = brake;
         me.input.hand = user.hand;
+        me.input.trick = user.trick;
       }
       race.step(STEP);
       this.acc -= STEP;
@@ -575,7 +588,10 @@ export class Jogo {
       this.dirt[i] = wet ? damp(this.dirt[i], 0.2, 0.5, dt) : Math.min(top, this.dirt[i] + dt * Math.abs(c.speed) * (0.00022 + this.poses[i].off * 0.0011));
     });
     for (const e of race.drain()) {
-      if (this.state === 'corrida') this.trofeus.happen(e);
+      if (this.state === 'corrida') {
+        this.trofeus.happen(e);
+        this.manobras.happen(e);
+      }
       this.happen(e);
     }
     for (const c of race.cars) this.scrape(c, dt);
@@ -660,19 +676,30 @@ export class Jogo {
 
   finish({ position, time }) {
     const { map, route } = this.track;
-    const { kind } = this;
+    const { kind, manobras } = this;
+    const points = manobras.finish();
+    this.tricks();
     this.controles.enable(false);
     this.keep();
     this.som.finish(position === 1);
     this.ending = 0;
     this.camera.turn = undefined;
     const mark = this.guarda.record(map.id, route.id, time, position);
+    this.trofeus.points(points);
     const news = this.trofeus.finish({ position, ...mark });
     // o das conquistas já caiu na conta na hora de cada uma
-    const pay = { prize: premio(position, LEVELS.indexOf(this.race.level)), medals: news.length * POR_CONQUISTA };
-    this.caixa.ganhar(pay.prize);
+    const pay = { prize: premio(position, LEVELS.indexOf(this.race.level)), tricks: troco(points), points, medals: news.length * POR_CONQUISTA };
+    this.caixa.ganhar(pay.prize + pay.tricks);
     this.result = { position, time, ...mark, map, route, kind, news, pay };
     this.ui.finish(this.result);
+  }
+
+  /** conta para a página e para as conquistas o que saiu de manobra. */
+  tricks() {
+    for (const e of this.manobras.take()) {
+      this.trofeus.trick(e);
+      this.ui.trick(e);
+    }
   }
 
   /** classificação com o tempo de quem já chegou e a previsão de quem ainda está na pista. */
@@ -731,6 +758,9 @@ export class Jogo {
     this.listen(dt);
     if (state === 'corrida') {
       this.trofeus.step(this.guarda.data.camera, this.guarda.data.help);
+      this.manobras.bonus = NIVEIS[this.guarda.data.help].bonus;
+      this.manobras.step(dt);
+      this.tricks();
       this.ui.frame(this, dt);
     }
     if (film) {
@@ -793,7 +823,9 @@ export class Jogo {
       // quem cai da moto é visto de fora até levantar
       this.inside = camera.mode === 'capo' && !film && race.state !== 'largada' && !(me.fallen > 0);
       if (this.inside !== before) camera.snap();
-      if (this.inside) camera.hood(dt, me, this.garage.cars[0].rig?.eye);
+      const eye = this.garage.cars[0].rig?.eye;
+      const [shown] = this.shape;
+      if (this.inside) camera.hood(dt, me, eye, shown === me ? null : this.garage.point(shown, [-eye.x, eye.y, eye.z]));
       else camera.chase(dt, me, track, film ? null : race);
     }
     this.filmKey = film ? film.key : null;
@@ -824,7 +856,7 @@ export class Jogo {
     // parado de frente para a câmera, o farol cheio esconderia o carro: na largada ele acende quando ela passa para trás
     const ready = race.state === 'largada' ? lerp(0.1, 1, smooth(-2.5, -1.3, race.clock)) : 1;
     const lamps = this.state === 'filme' ? 1 : this.state === 'corrida' ? ready : 0.1;
-    garage.update(poses, Math.max(dt, 0.001), { lamps, ghost, inside: this.inside, close: this.state !== 'corrida' });
+    garage.update(this.shape, Math.max(dt, 0.001), { lamps, ghost, inside: this.inside, close: this.state !== 'corrida' });
     // quem escolhe o que aparece precisa da câmera deste quadro, não da do anterior
     view.camera.updateMatrixWorld();
     const down = stage.update(view.camera, race.cars, live);

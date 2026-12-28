@@ -1,9 +1,10 @@
 /** as páginas do caderno: capa, escolha do percurso, troféus, garagem, ajustes, técnicas, pausa e resultado. */
 import { NIVEIS } from './ajuda.js';
-import { dinheiro } from './caixa.js';
+import { dinheiro, mil } from './caixa.js';
 import { CONQUISTAS, PERCURSOS, cups } from './conquistas.js';
 import { Garagem } from './garagem.js';
 import { clock } from './guarda.js';
+import { MANOBRAS } from './manobras.js';
 import { modelo } from './modelos.js';
 import { fitRoute } from './painel.js';
 import { LEVELS } from './race.js';
@@ -30,7 +31,7 @@ function hazardsOf(route) {
 }
 
 /** páginas que abrem por cima de outra e voltam para ela. */
-const FOLHAS = ['percursos', 'trofeus', 'garagem', 'ajustes', 'tecnicas'];
+const FOLHAS = ['percursos', 'trofeus', 'garagem', 'manobras', 'ajustes', 'tecnicas'];
 
 export class Menu {
   /** `act` = o que cada botão faz: pick, start, view, change, vehicle, look, buy, tune, paint, resume, restart, quit, home, film, toggle, all. */
@@ -100,6 +101,7 @@ export class Menu {
     if (page === 'percursos') this.refresh();
     if (page === 'inicio') this.cover();
     if (page === 'trofeus') this.trophies();
+    if (page === 'manobras') this.tricks();
     if (page === 'garagem') this.garagem.show('veiculos');
     if (page) {
       const body = this.root.querySelector(`[data-pagina="${page}"]`);
@@ -146,6 +148,7 @@ export class Menu {
   /** textos que mudam com o veículo, em qualquer lugar da página: data-veiculo diz qual deles entra ali. */
   dress() {
     const { kind } = this;
+    document.body.dataset.tipo = kind.id;
     for (const i of this.root.querySelectorAll('[data-frota] input')) i.checked = i.value === kind.id;
     for (const el of document.querySelectorAll('[data-veiculo]')) {
       const text = kind[el.dataset.veiculo];
@@ -196,11 +199,28 @@ export class Menu {
       const bar = make('span', 'andamento');
       const track = make('i');
       track.style.setProperty('--f', (n / c.goal).toFixed(3));
-      bar.append(track, `${n} de ${c.goal}${c.unit ? ` ${c.unit}` : ''}`);
+      bar.append(track, `${mil(n)} de ${mil(c.goal)}${c.unit ? ` ${c.unit}` : ''}`);
       text.append(bar);
     }
     li.append(selo(c.id), text);
     return li;
+  }
+
+  // ------------------------------------------------------------------ manobras
+
+  /** o que dá ponto e como se faz. as de moto ficam no fim, a não ser que a pessoa esteja de moto. */
+  tricks() {
+    const { melhor } = this.guarda.data.soma;
+    this.$('#manobras-melhor').textContent = melhor ? `seu melhor em uma corrida: ${mil(melhor)} pontos` : '';
+    const bike = !!this.kind.spec.lean;
+    const list = [...MANOBRAS].sort((a, b) => (bike ? !!b.bike - !!a.bike : 0));
+    this.$('#lista-manobras').replaceChildren(...list.map((m) => {
+      const li = make('li');
+      const name = make('strong', '', m.name);
+      if (m.bike) name.append(make('small', '', 'só de moto'));
+      li.append(name, make('span', 'frase', m.how.replace('{mao}', this.kind.hand)), make('span', 'ganho', m.gain));
+      return li;
+    }));
   }
 
   // ------------------------------------------------------------------ percursos
@@ -405,7 +425,7 @@ export class Menu {
 
   /** quanto a corrida rendeu, e de onde veio cada parte. */
   earned(pay) {
-    const from = [['chegada', pay.prize], ['conquistas', pay.medals]].filter(([, n]) => n > 0);
+    const from = [['chegada', pay.prize], [`${mil(pay.points)} pontos de manobra`, pay.tricks], ['conquistas', pay.medals]].filter(([, n]) => n > 0);
     const all = from.reduce((sum, [, n]) => sum + n, 0);
     const box = this.$('#fim-ganho');
     box.hidden = !all;
