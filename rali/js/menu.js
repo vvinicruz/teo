@@ -1,5 +1,5 @@
 /** as páginas do caderno: escolher percurso, carro, ajustes, técnicas, pausa e resultado. */
-import { PAINTS } from './gfx/car.js';
+import { PAINTS } from './gfx/garage.js';
 import { cleanName, cleanNumber, clock } from './guarda.js';
 import { fitRoute, svg } from './painel.js';
 import { LEVELS } from './race.js';

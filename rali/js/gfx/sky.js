@@ -133,15 +133,16 @@ void main() {
   }
   if (uAurora > 0.0) {
     // cortinas de aurora: faixas que serpenteiam e desbotam para cima
+    // tudo dá um número inteiro de voltas em torno do horizonte: a cortina fecha sem emenda
     vec3 au = vec3(0.0);
+    vec2 turn = vec2(cos(az), sin(az));
     for (int k = 0; k < 3; k++) {
       float fk = float(k);
-      float a = az * (1.0 + fk * 0.35) + fk * 2.1;
-      float wave = 0.24 + fk * 0.13 + 0.12 * sin(a * 1.3 + fk) + 0.05 * sin(a * 3.7 + 1.0) + 0.025 * sin(a * 9.0 + fk * 3.0);
+      float wave = 0.24 + fk * 0.13 + 0.12 * sin(az * (1.0 + step(0.5, fk)) + fk * 3.7) + 0.05 * sin(az * (4.0 + fk) + 1.0 + fk * 7.8) + 0.025 * sin(az * (9.0 + fk * 3.0) + fk * 21.9);
       float t = (el - wave) / (0.34 + 0.1 * fk);
       float body = smoothstep(-0.02, 0.05, t) * exp(-max(t, 0.0) * 3.4);
-      float rays = 0.55 + 0.45 * vn(vec2(az * (26.0 + fk * 9.0), fk * 7.0)) * (0.6 + 0.4 * vn(vec2(az * 90.0, el * 2.0)));
-      float gate = smoothstep(0.25, 0.7, vn(vec2(az * 0.9 + fk * 5.0, 2.0 + fk)));
+      float rays = 0.55 + 0.45 * vn(turn * (26.0 + fk * 9.0) + 60.0 + fk * 7.0) * (0.6 + 0.4 * vn(turn * 90.0 + 200.0 + el * 2.0));
+      float gate = smoothstep(0.25, 0.7, vn(turn * 1.1 + vec2(5.0 + fk * 5.0, 3.0 + fk)));
       vec3 tint = mix(vec3(0.10, 1.0, 0.42), vec3(0.55, 0.16, 0.85), sat(t * 1.5));
       au += tint * body * rays * gate * (0.34 - 0.07 * fk);
     }

@@ -5,7 +5,7 @@ import { Camera } from './camera.js';
 import { EMBALO, dirigir, formar, roteiro, segurar } from './cenas.js';
 import { Copiloto } from './copiloto.js';
 import { Driver } from './driver.js';
-import { Garage, PAINTS, RIVAL_PAINTS } from './gfx/car.js';
+import { Garage, PAINTS, RIVAL_PAINTS } from './gfx/garage.js';
 import { P, Particles } from './gfx/particles.js';
 import { Stage } from './gfx/stage.js';
 import { View } from './gfx/view.js';
@@ -15,6 +15,7 @@ import { doppler } from './som.js';
 import { Filme, Tecnicas } from './tecnicas.js';
 import { buildTrack } from './track.js';
 import { clamp, damp, lerp, wrapAngle } from './util.js';
+import { VEICULOS } from './veiculos.js';
 
 /** deixa a tela respirar entre duas etapas pesadas do carregamento. */
 const breathe = () => new Promise((ok) => {
@@ -119,6 +120,11 @@ export class Jogo {
     this.race = null;
   }
 
+  /** o veículo escolhido, de veiculos.js. */
+  get kind() {
+    return VEICULOS[this.guarda.data.vehicle] ?? VEICULOS.carro;
+  }
+
   look() {
     const d = this.guarda.data;
     const paint = PAINTS.find((p) => p.id === d.paint) ?? PAINTS[0];
@@ -179,9 +185,9 @@ export class Jogo {
     await breathe();
     if (stale()) return false;
     const heads = !!view.light.preset.night;
-    this.garage = new Garage(view, map.id, index, { heads }, [this.look(), ...RIVAL_PAINTS.map((r) => ({ ...r, name: r.name.toUpperCase() }))]);
+    this.garage = new Garage(view, map.id, index, { heads, kind: this.kind }, [this.look(), ...RIVAL_PAINTS.map((r) => ({ ...r, name: r.name.toUpperCase() }))]);
     this.particles = new Particles(view, map.id, route.sky, { heads });
-    this.helper = new Ajuda(track);
+    this.helper = new Ajuda(track, this.kind);
     this.copilot = new Copiloto(track);
     this.grid();
     this.report(0.84, 'acertando a luz');
@@ -225,7 +231,7 @@ export class Jogo {
   /** carros parados na largada. */
   grid() {
     const { level } = this.guarda.data;
-    this.race = new Race(this.track, { level, colliders: this.stage.world.colliders });
+    this.race = new Race(this.track, { level, colliders: this.stage.world.colliders, kind: this.kind });
     for (let i = 0; i < 150; i++) this.settle();
     this.stage.flora.restore();
     this.stage.props.reset();
@@ -414,7 +420,8 @@ export class Jogo {
       p.gLat = c.gLat;
       p.contact = c.contact;
       p.airTime = c.airTime;
-      p.off = (c.wheels[2].surf.off + c.wheels[3].surf.off) * 0.5;
+      const rear = c.axles[1];
+      p.off = (rear[0].surf.off + rear[rear.length - 1].surf.off) * 0.5;
       c.wheels.forEach((w, n) => {
         const q = o.wheels[n];
         const r = p.wheels[n];
@@ -451,7 +458,7 @@ export class Jogo {
     this.blend(this.acc / STEP);
     race.cars.forEach((c, i) => {
       const [, top] = DIRT[this.track.map.id];
-      const wet = c.wheels[2].surf.kind === 'agua' && c.speed > 5;
+      const wet = c.axles[1][0].surf.kind === 'agua' && c.speed > 5;
       this.dirt[i] = wet ? damp(this.dirt[i], 0.2, 0.5, dt) : Math.min(top, this.dirt[i] + dt * Math.abs(c.speed) * (0.00022 + this.poses[i].off * 0.0011));
     });
     for (const e of race.drain()) this.happen(e);

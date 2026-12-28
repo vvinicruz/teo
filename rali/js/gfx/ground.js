@@ -39,6 +39,7 @@ uniform mat4 uMirrorM;
 uniform vec4 uMirrorP;   // altura do espelho, ligado, 0, 0
 uniform vec4 uTrailC;    // centro x, z, 1 / tamanho, alcance
 uniform vec4 uCarA[4];   // x, y, z, rumo
+uniform vec4 uFoot;      // sombra de contato: metade da largura e do comprimento, quanto entra e quanto sai da borda
 uniform float uWet;
 
 const mat2 R2 = mat2(0.79, 0.61, -0.61, 0.79);
@@ -312,9 +313,9 @@ void main() {
     if (dot(q, q) < 16.0) {
       float sn = sin(uCarA[i].w), cs = cos(uCarA[i].w);
       vec2 l = vec2(q.x * cs - q.z * sn, q.x * sn + q.z * cs);
-      vec2 b = abs(l) - vec2(0.72, 1.72);
+      vec2 b = abs(l) - uFoot.xy;
       float o = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0);
-      under = min(under, mix(1.0, 0.2 + 0.8 * smoothstep(-0.45, 0.75, o), exp(-max(-q.y, 0.0) * 2.0)));
+      under = min(under, mix(1.0, 0.2 + 0.8 * smoothstep(-uFoot.z, uFoot.w, o), exp(-max(-q.y, 0.0) * 2.0)));
     }
   }
   ao *= under;

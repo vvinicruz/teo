@@ -154,7 +154,8 @@ float shadowMap(sampler2DShadow map, sampler2D dmap, vec3 q, vec4 S, float phi, 
     float z = e.x + e.y / 255.0 - dot(m, tilt) / S.z;
     if (z < q.z - bias * 2.0) { zb += z; nb += 1.0; }
   }
-  if (nb < 0.5) return 1.0;
+  // coisa fina (roda de moto, antena) escapa da busca de vez em quando: confere o próprio ponto antes de dar sol pleno
+  if (nb < 0.5) return textureLod(map, vec3(q.xy, q.z - bias * 2.0), 0.0);
   float dist = (q.z - zb / nb) * S.z;
   float rad = clamp(dist * uSoft, S.w * 1.1, 1.15);
   float s = 0.0;

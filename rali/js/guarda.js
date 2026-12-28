@@ -1,5 +1,6 @@
 /** guarda no aparelho os ajustes, o carro e os melhores tempos. sem permissão do navegador, vale só enquanto a página estiver aberta. */
 import { MAPS } from './routes.js';
+import { VEICULOS } from './veiculos.js';
 
 const KEY = 'rali:v1';
 
@@ -10,6 +11,7 @@ const CHOICES = {
   camera: ['perto', 'longe', 'capo'],
   quality: ['leve', 'media', 'alta'],
   paint: ['limao', 'laranja', 'amarelo', 'turquesa', 'preto'],
+  vehicle: Object.keys(VEICULOS),
 };
 
 /** aparelho com 2 gb de memória ou menos já começa na qualidade leve. */
@@ -17,7 +19,7 @@ const small = (globalThis.navigator?.deviceMemory ?? 8) <= 2;
 
 export const DEFAULTS = {
   map: 'serra', route: 'bosque', level: 1,
-  paint: 'limao', name: 'BRAVO', num: '88',
+  vehicle: 'carro', paint: 'limao', name: 'BRAVO', num: '88',
   steer: 'arrastar', sense: 'normal', side: 'direita', auto: true, help: true,
   camera: 'perto', quality: small ? 'leve' : 'media', volume: 0.8, voice: false,
   best: {}, taught: false,

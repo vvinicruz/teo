@@ -1,7 +1,6 @@
 /** o painel por cima da corrida: posição, barra de 12 traços e velocidade como no vídeo, mais mini-mapa e avisos do navegador. */
 import { clock } from './guarda.js';
-import { REDLINE } from './physics.js';
-import { RIVAL_PAINTS } from './gfx/car.js';
+import { RIVAL_PAINTS } from './gfx/garage.js';
 import { sketch } from './track.js';
 import { clamp } from './util.js';
 
@@ -143,7 +142,8 @@ export class Painel {
     const { race } = jogo;
     const me = race.player;
     // conta-giros: os três últimos traços só acendem na hora de trocar de marcha
-    this.bar(Math.round(clamp((me.rpm - 1300) / (REDLINE * 0.965 - 1300), 0, 1) * 12));
+    const { idle, redline } = me.spec;
+    this.bar(Math.round(clamp((me.rpm - idle - 200) / (redline * 0.965 - idle - 200), 0, 1) * 12));
     this.text('clock', clock(Math.max(0, race.done[0] ?? race.clock)));
     const call = race.state === 'corrida' ? jogo.copilot.update(me.s, me.speed) : null;
     this.note(call);

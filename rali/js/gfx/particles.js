@@ -327,11 +327,11 @@ export class Particles {
     const sin = Math.sin(car.yaw);
     const cos = Math.cos(car.yaw);
     const sp = Math.hypot(car.vx, car.vz);
-    if (sp < 0.6 && car.wheels[2].slide < 0.5) return;
-    for (let w = 0; w < 4; w++) {
+    if (sp < 0.6 && car.axles[1][0].slide < 0.5) return;
+    const { spray, pipe } = car.kind;
+    for (let w = 0; w < car.wheels.length; w++) {
       const h = car.wheels[w];
-      const front = w < 2;
-      const sideSign = w % 2 === 0 ? 1 : -1; // esquerda = +x local
+      const { front } = h;
       if (h.load <= 0) continue;
       const { kind, off } = h.surf;
       const slide = Math.min(h.slide, 11);
@@ -382,13 +382,17 @@ export class Particles {
         alpha = 0.38;
       }
       const base = i * 8 + w * 2;
-      const outX = cos * sideSign;
-      const outZ = -sin * sideSign;
-      for (let k = this.due(base, puffs * part, dt); k > 0; k--) {
+      // esquerda = +x local; na moto a roda fica no meio e joga para os dois lados
+      const out = () => h.side || (Math.random() < 0.5 ? 1 : -1);
+      up *= spray.up;
+      for (let k = this.due(base, puffs * part * spray.puff, dt); k > 0; k--) {
+        const o = out();
+        const outX = cos * o;
+        const outZ = -sin * o;
         const t = Math.random() * dt;
         const push = rnd(0.2, 1.4) + slide * 0.16 + fast * 1.1;
         const back = rnd(0.12, 0.55);
-        const s = rnd(...s1);
+        const s = rnd(...s1) * spray.size;
         this.puff(
           h.x - car.vx * t + rnd(-0.1, 0.1) - sin * 0.2, h.y + 0.1 + Math.random() * 0.12, h.z - car.vz * t + rnd(-0.1, 0.1) - cos * 0.2,
           car.vx * back + outX * push + rnd(-0.5, 0.5), rnd(0.3, 1.5) * up * (0.5 + fast), car.vz * back + outZ * push + rnd(-0.5, 0.5),
@@ -396,7 +400,10 @@ export class Particles {
         );
       }
       const cf = mapId === 'mata' && kind !== 'agua' ? P.CHAO : fam;
-      for (let k = this.due(base + 1, chips * part, dt); k > 0; k--) {
+      for (let k = this.due(base + 1, chips * part * spray.chip, dt); k > 0; k--) {
+        const o = out();
+        const outX = cos * o;
+        const outZ = -sin * o;
         const t = Math.random() * dt;
         const push = rnd(-0.4, 2.0) + slide * 0.2;
         this.chip(
@@ -409,19 +416,22 @@ export class Particles {
     // escape: vapor parado, fogo na troca de marcha
     const b = car.shifted === 1 && car.throttle > 0.7;
     car.shifted = 0;
-    const ex = car.x - sin * 1.95 + cos * 0.5;
-    const ez = car.z - cos * 1.95 - sin * 0.5;
+    const [px, py, pz] = pipe;
+    const ex = car.x + sin * pz + cos * px;
+    const ez = car.z + cos * pz - sin * px;
+    const ey = car.y + py;
     if (b && share > 0.4) {
-      for (let k = 0; k < 4; k++) this.puff(ex, car.y + 0.32, ez, car.vx - sin * rnd(1, 4), rnd(0, 0.5), car.vz - cos * rnd(1, 4), 0.06, rnd(0.2, 0.34), rnd(0.06, 0.13), 0.9, P.FOGO, 1, 0);
-      for (let k = 0; k < 5; k++) this.chip(ex, car.y + 0.32, ez, car.vx * 0.8 - sin * rnd(0, 6) + rnd(-1, 1), rnd(0, 2), car.vz * 0.8 - cos * rnd(0, 6) + rnd(-1, 1), 0.008, 0, rnd(0.15, 0.4), 1, P.FAISCA, 0.4, 6);
+      for (let k = 0; k < 4; k++) this.puff(ex, ey, ez, car.vx - sin * rnd(1, 4), rnd(0, 0.5), car.vz - cos * rnd(1, 4), 0.06, rnd(0.2, 0.34), rnd(0.06, 0.13), 0.9, P.FOGO, 1, 0);
+      for (let k = 0; k < 5; k++) this.chip(ex, ey, ez, car.vx * 0.8 - sin * rnd(0, 6) + rnd(-1, 1), rnd(0, 2), car.vz * 0.8 - cos * rnd(0, 6) + rnd(-1, 1), 0.008, 0, rnd(0.15, 0.4), 1, P.FAISCA, 0.4, 6);
     }
   }
 
   idle(car, i, dt) {
     const sin = Math.sin(car.yaw);
     const cos = Math.cos(car.yaw);
+    const [px, py, pz] = car.kind.pipe;
     for (let k = this.due(40 + i, 7 + car.throttle * 14, dt); k > 0; k--) {
-      this.puff(car.x - sin * 2 + cos * 0.5, car.y + 0.32, car.z - cos * 2 - sin * 0.5, -sin * rnd(0.5, 1.6) + rnd(-0.2, 0.2), rnd(0.1, 0.5), -cos * rnd(0.5, 1.6) + rnd(-0.2, 0.2), 0.08, rnd(0.4, 0.9), rnd(0.6, 1.3), 0.2, P.FUMACA, 1.6, -0.5);
+      this.puff(car.x + sin * (pz - 0.05) + cos * px, car.y + py, car.z + cos * (pz - 0.05) - sin * px, -sin * rnd(0.5, 1.6) + rnd(-0.2, 0.2), rnd(0.1, 0.5), -cos * rnd(0.5, 1.6) + rnd(-0.2, 0.2), 0.08, rnd(0.4, 0.9), rnd(0.6, 1.3), 0.2, P.FUMACA, 1.6, -0.5);
     }
   }
 

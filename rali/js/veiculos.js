@@ -41,6 +41,12 @@ const CARRO = {
   room: [2.4, 2.7, 2.3], extra: 0,
   /** distância entre um e outro na largada. */
   grid: 8,
+  /** marca do pneu: metade da largura e o peso mínimo para marcar. */
+  tread: 0.225, press: 200,
+  /** ponta do escapamento: [esquerda, altura, frente]. */
+  pipe: [0.5, 0.32, -1.95],
+  /** o que cada roda levanta do chão, em relação ao carro: nuvem, pedaços, altura e tamanho. */
+  spray: { puff: 1, chip: 1, up: 1, size: 1 },
 };
 
 const CAMINHONETE = {
@@ -70,6 +76,9 @@ const CAMINHONETE = {
   margin: { edge: 1.35, clear: 1.75, early: 6 },
   room: [2.65, 2.95, 2.5], extra: 0.8,
   grid: 9,
+  tread: 0.27, press: 300,
+  pipe: [-0.66, 0.5, -2.28],
+  spray: { puff: 1.12, chip: 1.2, up: 1.12, size: 1.2 },
 };
 
 const MOTO = {
@@ -101,6 +110,9 @@ const MOTO = {
   margin: { edge: 1, clear: 1.2, early: 8 },
   room: [1.25, 1.55, 1.2], extra: -1.9,
   grid: 5,
+  tread: 0.085, press: 60,
+  pipe: [-0.16, 0.86, -0.92],
+  spray: { puff: 0.95, chip: 1.7, up: 1.35, size: 0.72 },
 };
 
 export const VEICULOS = { carro: CARRO, caminhonete: CAMINHONETE, moto: MOTO };

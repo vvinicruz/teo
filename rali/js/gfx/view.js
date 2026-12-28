@@ -99,7 +99,7 @@ export class View {
     this.mirrorCam.matrixAutoUpdate = false;
     this.own = {
       uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorP: v4(), uTrail: { value: this.trails.rt.texture },
-      uTrailC: { value: this.trails.info }, uCarA: list4(4), uWet: { value: 0 },
+      uTrailC: { value: this.trails.info }, uCarA: list4(4), uFoot: v4(), uWet: { value: 0 },
     };
     this.invVP = new THREE.Matrix4();
     this.vp = new THREE.Matrix4();
@@ -338,7 +338,11 @@ export class View {
       G.uPrevVP.value.copy(this.vp);
       this.first = false;
     }
-    s.cars.forEach((c, i) => this.own.uCarA.value[i]?.set(c.x, c.y, c.z, c.yaw));
+    s.cars.forEach((c, i) => {
+      // moto deitada: o peso dela, e a sombra embaixo, vão para o lado de dentro da curva
+      const over = c.spec?.lean ? Math.sin(c.roll) * 0.42 : 0;
+      this.own.uCarA.value[i]?.set(c.x - Math.cos(c.yaw) * over, c.y, c.z + Math.sin(c.yaw) * over, c.yaw);
+    });
     this.trails.update(s.cars, s.focus.x + s.ahead.x * 11, s.focus.z + s.ahead.z * 11);
     if (G.uFxA.value[5] + G.uFxB.value[5] > 0) this.shadows(s.focus, s.ahead);
     const mirror = s.mirror !== null && s.mirror !== undefined && this.fxOn[6] > 0;

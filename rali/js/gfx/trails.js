@@ -149,11 +149,12 @@ export class Trails {
     this.flush(this.wipe);
 
     for (const car of cars) {
-      for (let i = 0; i < 4; i++) {
+      const { tread, press } = car.kind;
+      for (let i = 0; i < car.wheels.length; i++) {
         const w = car.wheels[i];
         const key = car.id * 4 + i;
         const p = this.last.get(key);
-        const on = w.load > 200;
+        const on = w.load > press;
         const inside = Math.abs(w.x - cx) < H - 1.5 && Math.abs(w.z - cz) < H - 1.5;
         if (!on || !inside) {
           this.last.delete(key);
@@ -172,7 +173,7 @@ export class Trails {
         }
         const f = Math.min(1, 0.72 + w.slide * 0.05);
         // pneu de lado deixa marca mais larga
-        const half = 0.225 + Math.min(0.16, w.slide * 0.018);
+        const half = tread * (1 + Math.min(0.71, w.slide * 0.08));
         const over = 0.05 / l;
         this.quad(this.ink, p.x - (w.x - p.x) * over, p.z - (w.z - p.z) * over, w.x, w.z, half, p.t, p.t + l, p.f || f, f);
         p.x = w.x;
