@@ -2,7 +2,7 @@
  * pista de provas: uma reta plana de terra, sem fim, onde cada veículo mostra o que rende na mesma física da corrida.
  * é daqui que saem os números e as barras da garagem.
  */
-import { MODELOS, NIVEL_MAX, PECAS, montar } from './modelos.js';
+import { PECAS } from './modelos.js';
 import { Car } from './physics.js';
 import { clamp, lerp } from './util.js';
 
@@ -60,30 +60,22 @@ export function medir(kind) {
   return out;
 }
 
-/** quanto menor, melhor. */
-const MENOS = { aceleracao: true, freio: true };
-const limites = new Map();
-/** o pior e o melhor número de cada tipo, contando o melhor modelo com todas as peças. */
-function faixa(type) {
-  if (!limites.has(type)) {
-    const list = MODELOS[type].map((m) => medir(montar(type, m.id)));
-    list.push(medir(montar(type, MODELOS[type].at(-1).id, PECAS.map(() => NIVEL_MAX))));
-    limites.set(type, Object.fromEntries(PECAS.map(({ id }) => {
-      const all = list.map((m) => m[id]);
-      const lo = Math.min(...all);
-      const hi = Math.max(...all);
-      return [id, MENOS[id] ? [hi, lo] : [lo, hi]];
-    })));
-  }
-  return limites.get(type);
-}
+/**
+ * o pior e o melhor número de cada tipo, contando o melhor modelo com todas as peças. ficam anotados para a garagem abrir
+ * na hora; o teste modelos.mjs mede tudo de novo e avisa se algum mudou.
+ */
+export const FAIXA = {
+  carro: { velocidade: [187.698, 257.408], aceleracao: [4.417, 2.625], freio: [40.106, 29.776], tracao: [0.9, 1.047], suspensao: [0.206, 0.759] },
+  caminhonete: { velocidade: [178.594, 238.339], aceleracao: [4.242, 2.842], freio: [44.094, 33.416], tracao: [0.837, 0.976], suspensao: [0.623, 1.003] },
+  moto: { velocidade: [164.459, 240.684], aceleracao: [6.067, 3.792], freio: [40.112, 33.194], tracao: [0.9, 1.023], suspensao: [0.302, 0.872] },
+};
 
 /** as cinco barras da garagem, de 0 a 1, dentro do que existe para aquele tipo de veículo. */
 export function barras(kind) {
   const m = medir(kind);
-  const range = faixa(kind.id);
+  const range = FAIXA[kind.id];
   return Object.fromEntries(PECAS.map(({ id }) => {
     const [bad, good] = range[id];
-    return [id, clamp(lerp(0.22, 1, (m[id] - bad) / (good - bad || 1)), 0.05, 1)];
+    return [id, clamp(lerp(0.22, 1, (m[id] - bad) / (good - bad)), 0.05, 1)];
   }));
 }

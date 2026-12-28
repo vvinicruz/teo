@@ -192,19 +192,18 @@ export class Camera {
   }
 
   /** volta lenta em torno do veículo; o alvo fica no meio da parte livre da tela. */
-  orbit(dt, c, track, { angle = 2.5, sway = 0.3, height = 1.25, size = 0.86, aim = 0.62, rate = 0.16 } = {}) {
+  orbit(dt, c, track, { angle = 2.5, sway = 0.3, height = 1.25, size = 0.86, aim = 0.62, rate = 0.16, lens = 46, room = 0.72 } = {}) {
     const a0 = c.yaw + angle + Math.sin(this.t * rate) * sway;
     this.turn = this.cut || this.turn === undefined ? a0 : this.turn + wrapAngle(a0 - this.turn) * (1 - Math.exp(-3.2 * dt));
     // a folha do menu muda de tamanho de uma vez; o enquadramento acompanha macio
     for (const n of ['x', 'y', 'w', 'h']) this.open[n] = this.cut ? this.free[n] : damp(this.open[n], this.free[n], 7, dt);
-    const fov = lerp(46, 36, this.wide);
-    this.lens(fov, dt, 4);
+    this.lens(lerp(lens, 36, this.wide), dt, 4);
     // distância que faz o carro ocupar `size` da largura livre, sem estourar a altura
     const v = Math.tan((this.cam.fov * Math.PI) / 360);
     const { w, h } = this.open;
     const { seen, min, lift } = this.kind.cam;
     const broad = seen[0] + Math.abs(Math.sin(this.turn - c.yaw)) * seen[1];
-    const fit = Math.max(broad / (2 * v * this.aspect * w * size), seen[2] / (2 * v * h * 0.72));
+    const fit = Math.max(broad / (2 * v * this.aspect * w * size), seen[2] / (2 * v * h * room));
     const d = clamp(fit + 1.3, min, 15);
     this.far = this.cut ? d : damp(this.far, d, 3.5, dt);
     this.high = this.cut || this.high === undefined ? height + lift : damp(this.high, height + lift, 3.5, dt);

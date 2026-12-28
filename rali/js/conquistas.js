@@ -56,8 +56,10 @@ export const CONQUISTAS = [
 export const cups = (g) => PERCURSOS.filter(({ map, route }) => (g.place(map.id, route.id) ?? 9) <= 3).length;
 
 export class Trofeus {
-  constructor(guarda) {
+  /** `pay` = chamado a cada conquista nova, para o prêmio dela cair na conta. */
+  constructor(guarda, pay = () => {}) {
     this.guarda = guarda;
+    this.pay = pay;
     this.race = null;
     this.run = null;
     /** conquistas que ainda não apareceram na tela. */
@@ -75,6 +77,7 @@ export class Trofeus {
     if (this.has(id)) return;
     const c = CONQUISTAS.find((x) => x.id === id);
     this.guarda.set({ feitos: [...this.guarda.data.feitos, id] });
+    this.pay(c);
     this.news.push(c);
     this.run?.won.push(c);
   }

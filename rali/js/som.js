@@ -592,6 +592,15 @@ export class Som {
     });
   }
 
+  /** gaveta do caixa: dois tinidos e o baque. */
+  cash() {
+    [2093, 2794].forEach((f, i) => {
+      this.tone(f, f, 0.32, 0.05, 'sine', this.master, 0.05 + i * 0.07);
+      this.tone(f * 1.5, f * 1.5, 0.2, 0.02, 'triangle', this.master, 0.05 + i * 0.07);
+    });
+    this.burst('lowpass', 520, 160, 0.9, 0.12, 0.16);
+  }
+
   cheer(p) {
     for (let i = 0; i < 9; i++) this.burst('bandpass', 700 + Math.random() * 900, 900 + Math.random() * 700, 3.5, 1.4 + Math.random() * 1.4, 0.1 * p, Math.random() * 0.8);
   }

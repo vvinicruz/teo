@@ -1,13 +1,15 @@
 /** as páginas do caderno: capa, escolha do percurso, troféus, garagem, ajustes, técnicas, pausa e resultado. */
 import { NIVEIS } from './ajuda.js';
+import { dinheiro } from './caixa.js';
 import { CONQUISTAS, PERCURSOS, cups } from './conquistas.js';
-import { PAINTS } from './gfx/garage.js';
-import { cleanName, cleanNumber, clock } from './guarda.js';
+import { Garagem } from './garagem.js';
+import { clock } from './guarda.js';
+import { modelo } from './modelos.js';
 import { fitRoute } from './painel.js';
 import { LEVELS } from './race.js';
 import { HAZARDS, MAPS, findRoute } from './routes.js';
 import { TACA, selo, taca } from './selos.js';
-import { svg } from './svg.js';
+import { make, svg } from './svg.js';
 import { TECNICAS, lineOf } from './tecnicas.js';
 import { FROTA, VEICULOS } from './veiculos.js';
 
@@ -18,12 +20,6 @@ const PERFIL = {
   carro: ['M3 17.6v-5l3.4-1.3 4.8-5.1h11.2l6 5.1 6.6 1.2c1.2.3 2 1.1 2 2.2v2.9M13.8 18h11.8M12.6 11.3h12.6M3.2 6.4h5.2M5.4 6.6v4.6', [10, 18, 3.4], [29.4, 18, 3.4]],
   caminhonete: ['M2.6 17.4v-6.2h15.2V4.6h8.4l4.8 6.5 5.4 1.1c.9.2 1.4.8 1.4 1.7v3.5M14 18h12M17.8 11.2h12.6M14.4 11V5.4', [9.8, 18, 3.9], [30.2, 18, 3.9]],
   moto: ['M8.6 16.6l8.2-1.4h6.4l4-8.4M26.4 4.4l5 12.2M23.8 4.6l3.4-.6M6 8.4l10.4 1.5 8.8-1.3M29.2 9.8l6.4.7M16.8 15.2l1.2-5.1', [8.6, 16.6, 5], [31.4, 16.6, 5]],
-};
-const make = (tag, cls, text) => {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  if (text !== undefined) el.textContent = text;
-  return el;
 };
 
 /** resumo dos obstáculos do percurso, sem repetir. */
@@ -37,18 +33,30 @@ function hazardsOf(route) {
 const FOLHAS = ['percursos', 'trofeus', 'garagem', 'ajustes', 'tecnicas'];
 
 export class Menu {
-  /** `act` = o que cada botão faz: pick, start, view, change, vehicle, paint, resume, restart, quit, home, film, toggle, all. */
-  constructor(root, guarda, act) {
+  /** `act` = o que cada botão faz: pick, start, view, change, vehicle, look, buy, tune, paint, resume, restart, quit, home, film, toggle, all. */
+  constructor(root, guarda, caixa, act) {
     this.root = root;
     this.guarda = guarda;
+    this.caixa = caixa;
     this.act = act;
     this.page = 'inicio';
     /** por onde a pessoa veio, para o voltar. */
     this.trail = [];
     this.$ = (sel) => root.querySelector(sel);
+    this.garagem = new Garagem(this.$, guarda, caixa, {
+      tap: act.tap, paint: act.paint, look: act.look,
+      scene: (name) => this.page === 'garagem' && act.scene(name),
+      buy: (id) => {
+        act.buy(id);
+        this.dress();
+      },
+      tune: (id, full) => {
+        act.tune(id, full);
+        this.dress();
+      },
+    });
     this.fleet();
     this.home();
-    this.garage();
     this.helps();
     this.settings();
     this.techs();
@@ -61,7 +69,8 @@ export class Menu {
   }
 
   command(name) {
-    if (name === 'voltar') this.leave();
+    if (name === 'voltar' || name === 'fechar') this.leave();
+    else if (name === 'comprar') this.garagem.buy();
     else if (FOLHAS.includes(name)) {
       const trail = [...this.trail, this.page];
       this.go(name);
@@ -91,6 +100,7 @@ export class Menu {
     if (page === 'percursos') this.refresh();
     if (page === 'inicio') this.cover();
     if (page === 'trofeus') this.trophies();
+    if (page === 'garagem') this.garagem.show('veiculos');
     if (page) {
       const body = this.root.querySelector(`[data-pagina="${page}"]`);
       body.querySelector('.rolagem')?.scrollTo(0, 0);
@@ -113,6 +123,7 @@ export class Menu {
           this.guarda.set({ vehicle: v.id });
           this.dress();
           this.refresh();
+          this.garagem.show();
           this.act.vehicle();
         });
         const face = make('span');
@@ -140,6 +151,8 @@ export class Menu {
       const text = kind[el.dataset.veiculo];
       el.textContent = 'quebra' in el.dataset ? text.replace(' ', '\n') : text;
     }
+    this.$('#capa-garagem').textContent = modelo(kind.id, this.guarda.data.models[kind.id]).name;
+    for (const el of this.root.querySelectorAll('[data-saldo]')) el.textContent = dinheiro(this.caixa.saldo);
   }
 
   // ------------------------------------------------------------------ capa
@@ -147,6 +160,7 @@ export class Menu {
   cover() {
     const n = cups(this.guarda);
     this.$('#capa-tacas').textContent = `${n} de ${PERCURSOS.length} taças`;
+    this.dress();
   }
 
   // ------------------------------------------------------------------ troféus
@@ -286,54 +300,6 @@ export class Menu {
     this.$('#preparo').textContent = f < 1 && !waiting ? `${text}…` : '';
   }
 
-  // ------------------------------------------------------------------ garagem
-
-  garage() {
-    const box = this.$('#pinturas');
-    const { data } = this.guarda;
-    for (const p of PAINTS) {
-      const l = make('label', 'pintura');
-      const i = Object.assign(make('input'), { type: 'radio', name: 'pintura', value: p.id, checked: p.id === data.paint });
-      i.addEventListener('change', () => {
-        this.act.tap();
-        this.guarda.set({ paint: p.id });
-        this.act.paint();
-      });
-      const s = make('span', 'amostra');
-      s.style.setProperty('--a', p.a);
-      s.style.setProperty('--b', p.b);
-      l.append(i, s, make('span', '', p.name));
-      box.append(l);
-    }
-    const name = this.$('#nome');
-    const num = this.$('#numero');
-    name.value = data.name;
-    num.value = data.num;
-    let t = 0;
-    const save = () => {
-      clearTimeout(t);
-      t = setTimeout(() => {
-        this.guarda.set({ name: name.value.trim() || 'RALI', num: num.value || '0' });
-        this.act.paint();
-      }, 180);
-    };
-    name.addEventListener('input', () => {
-      const at = name.selectionStart;
-      name.value = cleanName(name.value);
-      name.setSelectionRange(at, at);
-      save();
-    });
-    num.addEventListener('input', () => {
-      num.value = cleanNumber(num.value);
-      save();
-    });
-    this.$('#form-garagem').addEventListener('submit', (e) => {
-      e.preventDefault();
-      document.activeElement?.blur();
-      this.leave();
-    });
-  }
-
   // ------------------------------------------------------------------ ajustes
 
   /** a assistência de direção se escolhe antes de largar, na pausa e nos ajustes: é a mesma nos três lugares. */
@@ -425,6 +391,7 @@ export class Menu {
     const d = r.previous === null ? 0 : Math.abs(r.time - r.previous);
     const gap = d.toFixed(1).replace('.', ',');
     this.$('#fim-nota').textContent = r.first ? 'primeiro tempo aqui' : r.record ? `seu novo recorde, ${gap} s mais rápido` : `a ${gap} s do seu melhor`;
+    this.earned(r.pay);
     this.$('#fim-onde').textContent = `${r.map.name}, ${r.route.name}, ${r.kind.by}`;
     const i = r.map.routes.indexOf(r.route);
     const next = r.map.routes[i + 1] ? { map: r.map, route: r.map.routes[i + 1] } : (() => {
@@ -434,6 +401,15 @@ export class Menu {
     this.next = next;
     this.$('#proximo-nome').textContent = next.route.name;
     this.table(rows);
+  }
+
+  /** quanto a corrida rendeu, e de onde veio cada parte. */
+  earned(pay) {
+    const from = [['chegada', pay.prize], ['conquistas', pay.medals]].filter(([, n]) => n > 0);
+    const all = from.reduce((sum, [, n]) => sum + n, 0);
+    const box = this.$('#fim-ganho');
+    box.hidden = !all;
+    box.replaceChildren(make('b', '', `+ ${dinheiro(all)}`), make('span', '', from.map(([name, n]) => (from.length > 1 ? `${name} ${dinheiro(n)}` : name)).join(', ')));
   }
 
   table(rows) {

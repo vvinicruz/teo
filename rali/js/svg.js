@@ -7,3 +7,11 @@ export const svg = (tag, attrs = {}, parent = null) => {
   parent?.append(el);
   return el;
 };
+
+/** cria um elemento da página, com classe e texto quando tiver. */
+export const make = (tag, cls, text) => {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
+};

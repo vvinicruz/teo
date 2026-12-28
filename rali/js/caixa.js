@@ -1,0 +1,67 @@
+/** o dinheiro do jogo: quanto cada coisa rende, quanto custa e o que muda ao comprar. aqui só há conta, quem mostra é o menu. */
+import { PERCURSOS } from './conquistas.js';
+import { NIVEL_MAX, PECAS, TODOS, niveis, precoPeca } from './modelos.js';
+
+/** prêmio de cada chegada, do primeiro ao quarto, e o quanto o ritmo dos rivais muda nele. */
+const CHEGADA = [600, 400, 250, 120];
+const POR_RITMO = [0.7, 1, 1.5];
+export const POR_CONQUISTA = 100;
+/** o que vale cada taça de quem já jogava antes de existir dinheiro. */
+const POR_TACA = [150, 100, 50];
+/** quantos pontos de manobra viram $ 1. no treino, o dobro. */
+export const TROCO = 10;
+
+const dezena = (v) => Math.round(v / 10) * 10;
+/** quanto o ritmo dos rivais multiplica um prêmio. */
+export const premiar = (value, level) => dezena(value * POR_RITMO[level]);
+export const premio = (position, level) => premiar(CHEGADA[position - 1], level);
+export const troco = (points, practice = false) => Math.floor(points / TROCO / (practice ? 2 : 1));
+/** 1250 -> 1.250 */
+export const mil = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.');
+export const dinheiro = (n) => `$ ${mil(n)}`;
+
+export class Caixa {
+  constructor(guarda) {
+    this.guarda = guarda;
+    if (guarda.data.cash !== null) return;
+    // quem já jogava começa com o valor das taças e das conquistas que tem
+    const tacas = PERCURSOS.reduce((sum, { map, route }) => sum + (POR_TACA[(guarda.place(map.id, route.id) ?? 9) - 1] ?? 0), 0);
+    guarda.set({ cash: tacas + guarda.data.feitos.length * POR_CONQUISTA });
+  }
+
+  get saldo() {
+    return this.guarda.data.cash;
+  }
+
+  ganhar(n) {
+    if (n > 0) this.guarda.set({ cash: this.saldo + Math.floor(n) });
+  }
+
+  /** compra um modelo e já deixa ele em uso. devolve se deu certo. */
+  comprar(id) {
+    const { guarda } = this;
+    const m = TODOS.find((x) => x.id === id);
+    if (!m || guarda.owns(id) || m.price > this.saldo) return false;
+    guarda.set({ cash: this.saldo - m.price, owned: [...guarda.data.owned, id], models: { ...guarda.data.models, [m.type]: id } });
+    return true;
+  }
+
+  /** preço do próximo nível da peça `i` naquele modelo, ou nulo se já está no máximo. */
+  preco(id, i) {
+    return precoPeca(TODOS.find((x) => x.id === id), PECAS[i], niveis(this.guarda.data.parts[id])[i]);
+  }
+
+  /** sobe um nível de uma peça. devolve o nível novo, ou zero se não deu. */
+  melhorar(id, i) {
+    const { guarda } = this;
+    const list = niveis(guarda.data.parts[id]);
+    const price = this.preco(id, i);
+    if (!guarda.owns(id) || price === null || price > this.saldo) return 0;
+    list[i]++;
+    guarda.set({ cash: this.saldo - price, parts: { ...guarda.data.parts, [id]: list } });
+    return list[i];
+  }
+}
+
+/** todas as peças daquele modelo no nível mais alto. */
+export const completo = (list) => niveis(list).every((n) => n === NIVEL_MAX);

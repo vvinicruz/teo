@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { Driver } from '../js/driver.js';
 import { MODELOS, NIVEL_MAX, PECAS, TIPOS, TODOS, montar, precoPeca, rival } from '../js/modelos.js';
 import { Car, hitCars } from '../js/physics.js';
-import { barras, medir } from '../js/provas.js';
+import { FAIXA, barras, medir } from '../js/provas.js';
 import { LEVELS, Race, STEP } from '../js/race.js';
 import { MAPS } from '../js/routes.js';
 import { buildTrack } from '../js/track.js';
@@ -67,6 +67,17 @@ const casos = {
             antes = agora;
           }
         });
+      }
+    }
+  },
+  'os números anotados para as barras são os que se mede hoje': () => {
+    for (const t of alvo) {
+      const feitas = [...MODELOS[t].map((m) => medir(montar(t, m.id))), medir(montar(t, MODELOS[t].at(-1).id, PECAS.map(() => NIVEL_MAX)))];
+      for (const { id } of PECAS) {
+        const v = feitas.map((m) => m[id]);
+        const [lo, hi] = [Math.min(...v), Math.max(...v)];
+        const [pior, melhor] = MENOS[id] ? [hi, lo] : [lo, hi];
+        for (const [era, e] of [[FAIXA[t][id][0], pior], [FAIXA[t][id][1], melhor]]) assert.ok(Math.abs(era / e - 1) < 0.003, `${t} ${id}: anotado ${era}, medido ${e.toFixed(3)}`);
       }
     }
   },

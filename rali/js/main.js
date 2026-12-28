@@ -1,4 +1,5 @@
 /** liga tudo: página, menu, painel, controles, som e o jogo. */
+import { Caixa } from './caixa.js';
 import { Controles } from './controles.js';
 import { Guarda } from './guarda.js';
 import { Jogo } from './jogo.js';
@@ -123,7 +124,9 @@ function start(saved) {
       body.dataset.tela = name ?? 'corrida';
       // saiu da página enquanto o percurso era montado: desistiu de largar
       if (waiting && name && name !== 'percursos') forget();
-      jogo.scene = name === 'garagem' ? 'garagem' : 'inicio';
+      if (name !== 'garagem') jogo.scene = 'inicio';
+      // o modelo que só estava sendo olhado fica na loja
+      if (name !== 'garagem') jogo.look3d(null);
       frame();
     },
     change(key) {
@@ -146,6 +149,20 @@ function start(saved) {
       jogo.swap();
     },
     paint: () => jogo.repaint(),
+    look: (id) => jogo.look3d(id),
+    scene(name) {
+      jogo.scene = name;
+    },
+    buy(id) {
+      som.cash();
+      jogo.trofeus.check();
+      jogo.look3d(null);
+    },
+    tune() {
+      som.cash();
+      jogo.trofeus.check();
+      jogo.look3d(null);
+    },
     resume() {
       som.start();
       menu.go(null);
@@ -200,10 +217,11 @@ function start(saved) {
     },
   };
 
-  const menu = new Menu($('folha'), guarda, act);
-  const jogo = new Jogo({ canvas: $('tela'), guarda, som, controles, ui });
+  const caixa = new Caixa(guarda);
+  const menu = new Menu($('folha'), guarda, caixa, act);
+  const jogo = new Jogo({ canvas: $('tela'), guarda, caixa, som, controles, ui });
   // só para testes automáticos no computador de quem desenvolve
-  if (location.hostname === 'localhost') window.rali = { jogo, menu, painel, som, guarda, controles };
+  if (location.hostname === 'localhost') window.rali = { jogo, menu, painel, som, guarda, controles, caixa };
 
   function whenReady(fn) {
     if (jogo.live) return fn();

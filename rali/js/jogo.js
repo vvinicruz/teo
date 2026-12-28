@@ -1,6 +1,7 @@
 /** o jogo em si: carrega o percurso, roda a física no passo certo e junta câmera, som, partículas e desenho. */
 import * as THREE from '../vendor/three-0.187.0.min.js';
 import { Ajuda, NIVEIS } from './ajuda.js';
+import { POR_CONQUISTA, premio } from './caixa.js';
 import { Camera } from './camera.js';
 import { EMBALO, dirigir, formar, roteiro, segurar } from './cenas.js';
 import { Trofeus } from './conquistas.js';
@@ -12,7 +13,7 @@ import { GUST } from './gfx/sky.js';
 import { Stage } from './gfx/stage.js';
 import { View } from './gfx/view.js';
 import { AJUDAS } from './physics.js';
-import { Race, STEP } from './race.js';
+import { LEVELS, Race, STEP } from './race.js';
 import { Compasso } from './ritmo.js';
 import { MAPS, findRoute } from './routes.js';
 import { doppler } from './som.js';
@@ -38,14 +39,15 @@ const DIRT = { serra: [0.16, 0.62], mata: [0.12, 0.85], chapada: [0.1, 0.7] };
 
 export class Jogo {
   /** `ui` recebe os avisos: progress, live, failed, lost, count, message, award, frame, finish, results, table, film, filmEnd. */
-  constructor({ canvas, guarda, som, controles, ui }) {
+  constructor({ canvas, guarda, caixa, som, controles, ui }) {
     this.canvas = canvas;
     this.guarda = guarda;
+    this.caixa = caixa;
     this.som = som;
     this.controles = controles;
     this.ui = ui;
     this.fx = new Tecnicas();
-    this.trofeus = new Trofeus(guarda);
+    this.trofeus = new Trofeus(guarda, () => caixa.ganhar(POR_CONQUISTA));
     /** menu | corrida | pausa | fim | filme */
     this.state = 'menu';
     this.scene = 'inicio';
@@ -148,6 +150,12 @@ export class Jogo {
 
   repaint() {
     this.garage?.repaint(0, this.look());
+  }
+
+  /** na garagem dá para ver um modelo antes de comprar. nulo = volta para o seu. */
+  look3d(id) {
+    this.trial = id;
+    this.refit();
   }
 
   /** a garagem já tem o tipo certo: põe na pista o modelo e as peças de agora. */
@@ -660,7 +668,10 @@ export class Jogo {
     this.camera.turn = undefined;
     const mark = this.guarda.record(map.id, route.id, time, position);
     const news = this.trofeus.finish({ position, ...mark });
-    this.result = { position, time, ...mark, map, route, kind, news };
+    // o das conquistas já caiu na conta na hora de cada uma
+    const pay = { prize: premio(position, LEVELS.indexOf(this.race.level)), medals: news.length * POR_CONQUISTA };
+    this.caixa.ganhar(pay.prize);
+    this.result = { position, time, ...mark, map, route, kind, news, pay };
     this.ui.finish(this.result);
   }
 
@@ -768,7 +779,9 @@ export class Jogo {
     this.inside = false;
     camera.mode = guarda.data.camera;
     if (state === 'menu') {
-      if (this.scene === 'garagem') camera.orbit(dt, me, track, { angle: 0.44, sway: 0.24, height: 1.35, size: 0.84, aim: 0.85, rate: 0.35 });
+      // escolhendo o modelo, a câmera vai de uma ponta à outra, bem perto para não sair da fita; na pintura, fica no nome do aerofólio
+      if (this.scene === 'garagem') camera.orbit(dt, me, track, { angle: 1.52, sway: 1.08, height: 1.05, size: 0.88, aim: 0.78, rate: 0.42, lens: 72, room: 0.9 });
+      else if (this.scene === 'pintura') camera.orbit(dt, me, track, { angle: 0.44, sway: 0.24, height: 1.35, size: 0.84, aim: 0.85, rate: 0.35 });
       else camera.orbit(dt, me, track, { angle: 2.62, sway: 0.34, height: 0.95, size: 0.84, aim: 0.7 });
     } else if (state === 'pausa') {
       camera.orbit(dt, me, track, { angle: 2.72, sway: 0.3, height: 1.2, size: 0.72, aim: 0.6, rate: 0.2 });
