@@ -48,10 +48,11 @@ const DIRT = { serra: [0.16, 0.62], mata: [0.12, 0.85], chapada: [0.1, 0.7] };
 
 export class Jogo {
   /** `ui` recebe os avisos: progress, live, failed, lost, count, message, award, trick, frame, finish, results, table, film, filmEnd. */
-  constructor({ canvas, guarda, caixa, som, controles, ui }) {
+  constructor({ canvas, guarda, caixa, copa, som, controles, ui }) {
     this.canvas = canvas;
     this.guarda = guarda;
     this.caixa = caixa;
+    this.copa = copa;
     this.som = som;
     this.controles = controles;
     this.ui = ui;
@@ -76,7 +77,7 @@ export class Jogo {
     /** o que a garagem desenha: o jogador como aparece durante uma manobra, os rivais (nulos no treino) e o fantasma. */
     this.stunt = { wheels: [{}, {}] };
     this.shape = [...this.poses, null];
-    /** corrida | treino */
+    /** corrida | treino | copa */
     this.mode = 'corrida';
     this.ghost = null;
     this.dirt = [0, 0, 0, 0];
@@ -179,7 +180,8 @@ export class Jogo {
   haunt() {
     const { guarda, track, kind } = this;
     const { map, route } = track;
-    this.ghost = guarda.data.ghost ? Fantasma.open(guarda.ghost(map.id, route.id), track) : null;
+    // no campeonato a disputa é com os rivais: o fantasma fica de fora
+    this.ghost = guarda.data.ghost && this.mode !== 'copa' ? Fantasma.open(guarda.ghost(map.id, route.id), track) : null;
     if (!this.ghost) return;
     this.ghost.fit(montar(kind.id, this.ghost.model).spec);
     this.garage.repaint(GHOST, this.pale(this.ghost));
@@ -358,8 +360,7 @@ export class Jogo {
   }
 
   /** carros parados na largada. `solo` = treino: só o seu. */
-  grid(solo = false) {
-    const { level } = this.guarda.data;
+  grid(solo = false, { level } = this.guarda.data) {
     this.race = new Race(this.track, { level, colliders: this.stage.world.colliders, kind: this.kind, solo });
     this.ghost = null;
     for (let i = 0; i < 150; i++) this.settle();
@@ -389,7 +390,7 @@ export class Jogo {
 
   // ------------------------------------------------------------------ comandos
 
-  /** `mode` = corrida ou treino. */
+  /** `mode` = corrida, treino ou copa: a próxima etapa do campeonato deste mapa. */
   start(mode = this.mode) {
     this.mode = mode;
     // largou antes de o veículo novo ficar pronto: troca na hora
@@ -398,7 +399,8 @@ export class Jogo {
     else this.refit();
     this.fx.set(this.fx.on);
     this.film = null;
-    this.grid(mode === 'treino');
+    // o ritmo do campeonato é o de quando ele começou
+    this.grid(mode === 'treino', mode === 'copa' ? this.copa.of(this.track.map.id).now : undefined);
     this.haunt();
     this.tape = new Gravacao();
     this.trofeus.begin(this.race);
@@ -735,12 +737,16 @@ export class Jogo {
     this.tape = null;
     const mark = guarda.record(map.id, route.id, time, solo ? null : position);
     this.som.finish(solo ? mark.record : position === 1);
+    const rows = solo ? [] : this.table();
+    // a etapa vale com a ordem deste instante, e a última já dá o prêmio do campeonato
+    const stage = this.mode === 'copa' ? this.copa.score(map.id, rows.map((r) => r.i)) : null;
+    if (stage) this.caixa.ganhar(stage.prize);
     this.trofeus.points(points, solo);
     const news = this.trofeus.finish({ position, beat, ...mark });
     // o das conquistas já caiu na conta na hora de cada uma
     const pay = { prize: solo ? 0 : premio(position, LEVELS.indexOf(race.level)), tricks: troco(points, solo), points, medals: news.length * POR_CONQUISTA };
     this.caixa.ganhar(pay.prize + pay.tricks);
-    this.result = { mode: this.mode, position, time, ...mark, born, map, route, kind, news, pay };
+    this.result = { mode: this.mode, position, time, ...mark, born, map, route, kind, news, pay, rows, stage };
     this.ui.finish(this.result);
   }
 
@@ -760,7 +766,7 @@ export class Jogo {
       const done = race.done[i];
       const left = Math.max(0, track.finishS - c.s);
       return {
-        me: i === 0, name: i === 0 ? me.name.toLowerCase() : RIVAL_PAINTS[i - 1].name, num: i === 0 ? me.num : RIVAL_PAINTS[i - 1].num,
+        i, me: i === 0, name: i === 0 ? me.name.toLowerCase() : RIVAL_PAINTS[i - 1].name, num: i === 0 ? me.num : RIVAL_PAINTS[i - 1].num,
         color: i === 0 ? me.a : RIVAL_PAINTS[i - 1].a, time: done ?? race.clock + left / clamp(c.speed, 20, 38), running: done === null,
       };
     }).sort((a, b) => a.time - b.time);
@@ -827,13 +833,13 @@ export class Jogo {
       if (this.ending > 2.6) {
         this.state = 'fim';
         this.shown = true;
-        this.ui.results(this.result, race.solo ? [] : this.table());
+        this.ui.results(this.result, this.mode === 'corrida' ? this.table() : this.result.rows);
       }
     } else if (state === 'fim') {
       this.again = (this.again ?? 0) - dt;
       if (this.again <= 0) {
         this.again = 0.5;
-        if (!race.solo) this.ui.table(this.table());
+        if (this.mode === 'corrida') this.ui.table(this.table());
       }
     }
     // os primeiros quadros depois de carregar são lentos em qualquer aparelho: não contam para a qualidade

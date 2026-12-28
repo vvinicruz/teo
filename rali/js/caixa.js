@@ -18,7 +18,8 @@ export const premio = (position, level) => premiar(CHEGADA[position - 1], level)
 export const troco = (points, practice = false) => Math.floor(points / TROCO / (practice ? 2 : 1));
 /** 1250 -> 1.250 */
 export const mil = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.');
-export const dinheiro = (n) => `$ ${mil(n)}`;
+/** o espaço não quebra: o cifrão nunca fica sozinho no fim da linha. */
+export const dinheiro = (n) => `$\u00a0${mil(n)}`;
 
 export class Caixa {
   constructor(guarda) {

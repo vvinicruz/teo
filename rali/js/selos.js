@@ -17,6 +17,18 @@ export function taca(place, cls = 'taca') {
   return el;
 }
 
+/** o troféu do campeonato: maior, com estrela e dois degraus na base. */
+export function copa(place, cls = 'taca copa') {
+  const metal = METAL[place];
+  const el = svg('svg', { viewBox: '0 0 64 64', class: `${cls} ${metal ?? 'vaga'}`, 'aria-hidden': 'true' });
+  svg('path', { class: 'alca', d: 'M19 11h-8.5v4A10.5 10.5 0 0 0 21 25.5M45 11h8.5v4A10.5 10.5 0 0 1 43 25.5' }, el);
+  svg('path', { class: 'corpo', d: 'M18 6h28v14.5a14 14 0 0 1-28 0zM28.5 34h7v8h-7zM22 42h20v6.5H22zM16.5 48.5h31V57h-31z' }, el);
+  if (!metal) return el;
+  svg('path', { class: 'luz', d: 'M23 11v9.5a9 9 0 0 0 2.4 6.1' }, el);
+  svg('path', { class: 'estrela', d: 'M32 11.6l2.4 4.9 5.4.7-3.9 3.8.9 5.3-4.8-2.5-4.8 2.5.9-5.3-3.9-3.8 5.4-.7z' }, el);
+  return el;
+}
+
 const SELOS = {
   chegada: 'M5.5 21V4M5.5 5H18l-2.8 4L18 13H5.5',
   podio: 'M3 20v-6h6M9 20V8h6v12M15 11h6v9M2 20h20',
@@ -48,6 +60,10 @@ const SELOS = {
   placas: 'M8.5 21L12 10M5.2 3.6l14.4 4L18 13.2l-14.4-4z',
   estrada: 'M7 21l3-17.5M17 21L14 3.5M12 5v2M12 10.5V13M12 16.5v3.5',
   recordes: 'M3 17.5l6-6 4 4 8-9M15 6.5h6v6',
+  'copa-serra': 'M7.5 3.5h9V9a4.5 4.5 0 0 1-9 0zM7.5 5H4.2v1.2A3.2 3.2 0 0 0 7.6 9.4M16.5 5h3.3v1.2a3.2 3.2 0 0 1-3.4 3.2M3 21l5-6.5 3 3.4 2.5-2.7L21 21z',
+  'copa-mata': 'M7.5 3.5h9V9a4.5 4.5 0 0 1-9 0zM7.5 5H4.2v1.2A3.2 3.2 0 0 0 7.6 9.4M16.5 5h3.3v1.2a3.2 3.2 0 0 1-3.4 3.2M12 21v-7.5M12 19c-3.5 0-5.5-1.5-6-4 3.5 0 5.5 1.5 6 4zM12 19c3.5 0 5.5-1.5 6-4-3.5 0-5.5 1.5-6 4z',
+  'copa-chapada': 'M7.5 3.5h9V9a4.5 4.5 0 0 1-9 0zM7.5 5H4.2v1.2A3.2 3.2 0 0 0 7.6 9.4M16.5 5h3.3v1.2a3.2 3.2 0 0 1-3.4 3.2M12 13.5V21M8.5 21v-5.5M8.5 18.5H12M15.5 21v-4M12 19.5h3.5M5 21h14',
+  triplice: 'M8.5 9h7v4.5a3.5 3.5 0 0 1-7 0zM12 17v3M9 20.5h6M1.5 4.5h5v3.2a2.5 2.5 0 0 1-5 0zM4 10.2v2.3M17.5 4.5h5v3.2a2.5 2.5 0 0 1-5 0zM20 10.2v2.3',
   serra: 'M2.5 19.5L9.5 6l4 7.2L16 9.8l5.5 9.7zM7.2 10.6l2.2 1.6 2.2-1.6',
   mata: 'M5 19.5C4 9.5 10 4.5 20 4.5c0 10-5 16-15 15zM5 19.5c3-5.5 6-8.5 10-10.5',
   chapada: 'M2.5 19.5h19M4.5 19.5l2-9.5h6.5l1 4h4.5l1 5.5M9 10l-.4 4',

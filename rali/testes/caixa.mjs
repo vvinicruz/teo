@@ -46,9 +46,9 @@ caso('uma taça conta uma vez, mesmo ganha com dois veículos', () => {
 caso('prêmio cresce com a posição e com o ritmo', () => {
   for (const l of [0, 1, 2]) for (const p of [2, 3, 4]) assert.ok(premio(p, l) < premio(p - 1, l));
   for (const p of [1, 2, 3, 4]) assert.ok(premio(p, 0) < premio(p, 1) && premio(p, 1) < premio(p, 2));
-  assert.equal(dinheiro(1250), '$ 1.250');
-  assert.equal(dinheiro(980), '$ 980');
-  assert.equal(dinheiro(1234567), '$ 1.234.567');
+  assert.equal(dinheiro(1250), '$\u00a01.250');
+  assert.equal(dinheiro(980), '$\u00a0980');
+  assert.equal(dinheiro(1234567), '$\u00a01.234.567');
   assert.equal(troco(1009), 100);
   assert.equal(troco(1009, true), 50);
 });

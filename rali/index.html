@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>rali bravo</title>
-<meta name="claude:search" content="Jogo de corrida de rali (rally) em 3D que roda no navegador, no celular em pé ou no computador. A pessoa escolhe o veículo (carro de rali, caminhonete ou moto de trilha) e um dos 3 mapas (serra gelada, mata fechada ou chapada), com 14 percursos ao todo, larga em quarto lugar contra 3 rivais e desvia de árvores caídas, toras, pedras, gelo e lama. Visual realista visto de trás do veículo, com neve, nevasca, neblina, chuva, poeira, vento de areia, noite com vaga-lumes e reflexos na água. Dá taça de ouro, prata ou bronze em cada percurso e 26 conquistas para juntar. As 12 técnicas de imagem usadas podem ser ligadas e desligadas uma a uma.">
+<meta name="claude:search" content="Jogo de corrida de rali (rally) em 3D que roda no navegador, no celular em pé ou no computador. A pessoa escolhe o veículo (carro de rali, caminhonete ou moto de trilha) e um dos 3 mapas (serra gelada, mata fechada ou chapada), com 14 percursos ao todo, larga em quarto lugar contra 3 rivais e desvia de árvores caídas, toras, pedras, gelo e lama. Visual realista visto de trás do veículo, com neve, nevasca, neblina, chuva, poeira, vento de areia, noite com vaga-lumes e reflexos na água. Dá para correr solto, treinar contra o fantasma do melhor tempo ou disputar o campeonato de cada mapa, com pontos por etapa. Derrapagem, salto, empinada e outras manobras rendem pontos e dinheiro, que compram 15 modelos novos (carros, caminhonetes e motos) e peças de velocidade, aceleração, freio, tração e suspensão na garagem. A assistência de direção pode ser completa, leve ou desligada. Tem taça de ouro, prata ou bronze em cada percurso e 39 conquistas para juntar. As 12 técnicas de imagem usadas podem ser ligadas e desligadas uma a uma.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#1a1f1c">
@@ -46,6 +46,8 @@
 <link rel="modulepreload" href="js/physics.js">
 <link rel="modulepreload" href="js/manobras.js">
 <link rel="modulepreload" href="js/fantasma.js">
+<link rel="modulepreload" href="js/campeonato.js">
+<link rel="modulepreload" href="js/copa.js">
 <link rel="modulepreload" href="js/gfx/acrobacia.js">
 <link rel="modulepreload" href="js/gfx/bike.js">
 <link rel="modulepreload" href="js/gfx/motos.js">
@@ -142,6 +144,7 @@ de mão</button>
         <h1 class="so-leitor" tabindex="-1" data-foco>rali bravo</h1>
         <button type="button" class="principal" data-faz="percursos">jogar</button>
         <nav class="blocos" aria-label="menu">
+          <button type="button" data-faz="campeonato"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5v-6h6M9 20.5V9.5h6v11M15 12.5h6v8M2 20.5h20M12 2.2l1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3z"></path></svg><span>campeonato<small id="capa-copa"></small></span></button>
           <button type="button" data-faz="trofeus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v6a4 4 0 0 1-8 0zM8 5.5H4.5v1.2A3.4 3.4 0 0 0 8 10.2M16 5.5h3.5v1.2a3.4 3.4 0 0 1-3.5 3.5M12 14v3M8 20v-3h8v3z"></path></svg><span>troféus<small id="capa-tacas"></small></span></button>
           <button type="button" data-faz="garagem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20V9.2L12 4.5l8.5 4.7V20M7.5 20v-7h9v7M7.5 16.5h9"></path></svg><span>garagem<small id="capa-garagem"></small></span></button>
           <button type="button" data-faz="manobras"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16M8 16l3.5-7 6-2.5M11.5 9L9 6.5"></path><circle cx="8" cy="16" r="3.4"></circle><circle cx="17.6" cy="6.4" r="3"></circle></svg><span>manobras<small>pontos e dinheiro</small></span></button>
@@ -159,17 +162,39 @@ de mão</button>
         <p id="mapa-frase" class="apoio"></p>
         <fieldset id="percursos"><legend class="so-leitor">percurso</legend></fieldset>
         <p id="modo-frase" class="apoio"></p>
-        <fieldset class="linha-escolha" id="escolha-ritmo"><legend>ritmo dos rivais</legend><div class="segmento" id="ritmos"></div></fieldset>
+        <fieldset class="linha-escolha" id="escolha-ritmo"><legend>ritmo dos rivais</legend><div class="segmento" data-ritmos="percursos"></div></fieldset>
         <fieldset class="linha-escolha" data-assistencia="percursos"></fieldset>
         <label class="chave"><span class="chave-texto"><strong>fantasma</strong><span class="frase" id="fantasma-frase"></span></span><input type="checkbox" role="switch" data-ajuste="ghost"><span class="pino"></span></label>
       </div>
-      <div class="rodape" id="pe">
+      <div class="rodape pe">
         <fieldset class="segmento" id="modos"><legend class="so-leitor">como correr</legend>
           <label><input type="radio" name="modo" value="corrida" data-ajuste="mode"><span>corrida</span></label>
           <label><input type="radio" name="modo" value="treino" data-ajuste="mode"><span>treino</span></label>
         </fieldset>
-        <button type="button" class="principal" id="largar" data-faz="start"><span id="largar-texto">largar</span></button>
-        <p id="preparo" class="so-leitor" role="status"></p>
+        <button type="button" class="principal largar" data-faz="start" data-nome="largar"><span>largar</span></button>
+        <p class="so-leitor" role="status"></p>
+      </div>
+    </section>
+
+    <section data-pagina="campeonato" hidden>
+      <header class="cabeca"><button type="button" class="volta" data-faz="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar</button><h2 tabindex="-1" data-foco>campeonato</h2></header>
+      <fieldset class="abas soltas" id="copa-mapas"><legend class="so-leitor">mapa</legend></fieldset>
+      <div class="rolagem">
+        <div class="copa-topo"><span id="copa-taca"></span><div><h3 id="copa-titulo"></h3><p id="copa-frase" class="apoio"></p></div></div>
+        <div id="copa-antes">
+          <fieldset class="veiculos" data-frota="campeonato"><legend class="so-leitor">veículo</legend></fieldset>
+          <fieldset class="linha-escolha"><legend>ritmo dos rivais</legend><div class="segmento" data-ritmos="campeonato"></div></fieldset>
+          <p id="copa-premios" class="apoio"></p>
+        </div>
+        <table id="copa-tabela"><caption></caption><tbody></tbody></table>
+        <ol id="etapas" aria-label="etapas"></ol>
+        <div id="copa-ajuda"><fieldset class="linha-escolha" data-assistencia="campeonato"></fieldset></div>
+        <button type="button" class="simples" id="copa-zerar" data-faz="zerar">recomeçar do zero</button>
+      </div>
+      <div class="rodape pe">
+        <button type="button" class="secundario" data-faz="garagem">garagem</button>
+        <button type="button" class="principal largar" id="largar-etapa" data-faz="etapa" data-nome="começar"><span>começar</span></button>
+        <p class="so-leitor" role="status"></p>
       </div>
     </section>
 
@@ -293,7 +318,7 @@ de mão</button>
         <button type="button" class="principal" data-faz="resume">continuar</button>
         <div class="dupla">
           <button type="button" class="secundario" data-faz="restart">recomeçar</button>
-          <button type="button" class="secundario" data-faz="quit">trocar de percurso</button>
+          <button type="button" class="secundario" id="pausa-sair" data-faz="quit">trocar de percurso</button>
         </div>
         <fieldset class="linha-escolha" data-assistencia="pausa"></fieldset>
         <nav class="atalhos" aria-label="mais opções">
@@ -321,6 +346,9 @@ de mão</button>
           <button type="button" class="secundario" data-faz="valer">correr aqui</button>
           <button type="button" class="secundario" data-faz="quit">trocar de percurso</button>
         </div>
+      </div>
+      <div class="rodape" data-fim="copa">
+        <button type="button" class="principal" id="fim-copa" data-faz="copa">ver a classificação</button>
       </div>
       <div class="rodape" data-fim="corrida">
         <button type="button" class="principal" data-faz="restart">correr de novo</button>

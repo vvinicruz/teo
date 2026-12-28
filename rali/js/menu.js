@@ -1,7 +1,9 @@
-/** as páginas do caderno: capa, escolha do percurso, troféus, garagem, ajustes, técnicas, pausa e resultado. */
+/** as páginas do caderno: capa, escolha do percurso, campeonato, troféus, garagem, ajustes, técnicas, pausa e resultado. */
 import { NIVEIS } from './ajuda.js';
 import { dinheiro, mil } from './caixa.js';
-import { CONQUISTAS, PERCURSOS, cups } from './conquistas.js';
+import { PONTOS } from './campeonato.js';
+import { CONQUISTAS, PERCURSOS, cups, titles } from './conquistas.js';
+import { PaginaCopa } from './copa.js';
 import { Garagem } from './garagem.js';
 import { clock } from './guarda.js';
 import { MANOBRAS } from './manobras.js';
@@ -9,7 +11,7 @@ import { modelo } from './modelos.js';
 import { fitRoute } from './painel.js';
 import { LEVELS } from './race.js';
 import { HAZARDS, MAPS, findRoute } from './routes.js';
-import { TACA, selo, taca } from './selos.js';
+import { TACA, copa as trofeu, selo, taca } from './selos.js';
 import { make, svg } from './svg.js';
 import { TECNICAS, lineOf } from './tecnicas.js';
 import { FROTA, VEICULOS } from './veiculos.js';
@@ -31,14 +33,15 @@ function hazardsOf(route) {
 }
 
 /** páginas que abrem por cima de outra e voltam para ela. */
-const FOLHAS = ['percursos', 'trofeus', 'garagem', 'manobras', 'ajustes', 'tecnicas'];
+const FOLHAS = ['percursos', 'campeonato', 'trofeus', 'garagem', 'manobras', 'ajustes', 'tecnicas'];
 
 export class Menu {
-  /** `act` = o que cada botão faz: pick, start, view, change, vehicle, look, buy, tune, paint, resume, restart, valer, quit, home, film, toggle, all. */
-  constructor(root, guarda, caixa, act) {
+  /** `act` = o que cada botão faz: pick, start, stage, view, change, vehicle, look, buy, tune, paint, resume, restart, valer, copa, quit, home, film, toggle, all. */
+  constructor(root, guarda, caixa, copa, act) {
     this.root = root;
     this.guarda = guarda;
     this.caixa = caixa;
+    this.copa = copa;
     this.act = act;
     this.page = 'inicio';
     /** por onde a pessoa veio, para o voltar. */
@@ -56,7 +59,15 @@ export class Menu {
         this.dress();
       },
     });
+    this.torneio = new PaginaCopa(this.$, guarda, copa, {
+      tap: act.tap, stage: act.stage, travel: act.pick,
+      vehicle: () => {
+        this.dress();
+        act.vehicle();
+      },
+    });
     this.fleet();
+    this.levels();
     this.home();
     this.helps();
     this.settings();
@@ -72,6 +83,8 @@ export class Menu {
   command(name) {
     if (name === 'voltar' || name === 'fechar') this.leave();
     else if (name === 'comprar') this.garagem.buy();
+    else if (name === 'etapa') this.torneio.go();
+    else if (name === 'zerar') this.torneio.reset();
     else if (FOLHAS.includes(name)) {
       const trail = [...this.trail, this.page];
       this.go(name);
@@ -92,6 +105,7 @@ export class Menu {
 
   /** abre uma página. o foco vai para o título, para o leitor de tela acompanhar. */
   go(page, quiet = false) {
+    const from = this.page;
     this.page = page;
     this.trail = [];
     this.root.hidden = page === null;
@@ -99,6 +113,7 @@ export class Menu {
     this.root.dataset.aberta = page ?? '';
     if (page === 'tecnicas') this.refreshTechs();
     if (page === 'percursos') this.refresh();
+    if (page === 'campeonato') this.torneio.show(from === 'garagem');
     if (page === 'inicio') this.cover();
     if (page === 'trofeus') this.trophies();
     if (page === 'manobras') this.tricks();
@@ -163,6 +178,8 @@ export class Menu {
   cover() {
     const n = cups(this.guarda);
     this.$('#capa-tacas').textContent = `${n} de ${PERCURSOS.length} taças`;
+    const now = [...MAPS].sort((a, b) => (b.id === this.guarda.data.map) - (a.id === this.guarda.data.map)).find((m) => this.copa.running(m.id));
+    this.$('#capa-copa').textContent = now ? `${now.id}, etapa ${this.copa.stage(now.id) + 1}` : `${titles(this.guarda)} de ${MAPS.length} vencidos`;
     this.dress();
   }
 
@@ -170,7 +187,8 @@ export class Menu {
 
   trophies() {
     const { guarda } = this;
-    this.$('#tacas-quantas').textContent = `${cups(guarda)} de ${PERCURSOS.length}`;
+    const won = titles(guarda);
+    this.$('#tacas-quantas').textContent = `${cups(guarda)} de ${PERCURSOS.length}${won ? ` e ${won} ${won > 1 ? 'campeonatos' : 'campeonato'}` : ''}`;
     this.$('#estante').replaceChildren(...MAPS.map((m) => {
       const box = make('div');
       const shelf = make('ul', 'prateleira');
@@ -180,6 +198,11 @@ export class Menu {
         li.append(taca(place), make('span', '', r.name), make('span', 'so-leitor', TACA[place] ?? (place ? 'sem taça ainda' : 'percurso ainda não corrido')));
         return li;
       }));
+      // o troféu do campeonato fecha a prateleira do mapa
+      const { best } = this.copa.of(m.id);
+      const last = make('li');
+      last.append(trofeu(best), make('span', '', 'campeonato'), make('span', 'so-leitor', TACA[best]?.replace('taça', 'troféu') ?? (best ? 'fora do pódio' : 'campeonato ainda não corrido')));
+      shelf.append(last);
       box.append(make('h4', '', m.name), shelf);
       return box;
     }));
@@ -234,19 +257,31 @@ export class Menu {
       l.append(i, make('span', '', m.name));
       tabs.append(l);
     }
-    const levels = this.$('#ritmos');
-    LEVELS.forEach((v, k) => {
-      const l = make('label');
-      const i = Object.assign(make('input'), { type: 'radio', name: 'ritmo', value: String(k) });
-      i.addEventListener('change', () => {
-        this.act.tap();
-        this.guarda.set({ level: k });
-      });
-      l.append(i, make('span', '', v.name));
-      levels.append(l);
-    });
     this.listOf = null;
     this.refresh();
+  }
+
+  /** o ritmo dos rivais se escolhe antes da corrida solta e antes de começar um campeonato. */
+  levels() {
+    for (const box of this.root.querySelectorAll('[data-ritmos]')) {
+      LEVELS.forEach((v, k) => {
+        const l = make('label');
+        const i = Object.assign(make('input'), { type: 'radio', name: `ritmo-${box.dataset.ritmos}`, value: String(k) });
+        i.addEventListener('change', () => {
+          this.act.tap();
+          this.guarda.set({ level: k });
+          this.pace();
+          this.torneio.prizes();
+        });
+        l.append(i, make('span', '', v.name));
+        box.append(l);
+      });
+    }
+    this.pace();
+  }
+
+  pace() {
+    for (const i of this.root.querySelectorAll('[data-ritmos] input')) i.checked = Number(i.value) === this.guarda.data.level;
   }
 
   pick(map, route) {
@@ -269,10 +304,9 @@ export class Menu {
   }
 
   refresh() {
-    const { map: mapId, route: routeId, level } = this.guarda.data;
+    const { map: mapId, route: routeId } = this.guarda.data;
     const { map } = findRoute(mapId, routeId);
     for (const i of this.root.querySelectorAll('[name="mapa"]')) i.checked = i.value === mapId;
-    for (const i of this.root.querySelectorAll('[name="ritmo"]')) i.checked = Number(i.value) === level;
     this.modes();
     this.$('#mapa-frase').textContent = map.blurb;
     const list = this.$('#percursos');
@@ -324,14 +358,17 @@ export class Menu {
     this.$('#fantasma-frase').textContent = !ghost ? 'desligado: você corre sem ele' : has ? `o seu ${clock(has.time)} corre transparente ao seu lado` : 'aparece aqui depois da sua próxima chegada';
   }
 
-  /** andamento do carregamento dentro do próprio botão. */
+  /** andamento do carregamento dentro do próprio botão de largar, nas páginas que têm um. */
   progress(f, text, waiting) {
-    const foot = this.$('#pe');
-    foot.style.setProperty('--p', f.toFixed(3));
-    foot.toggleAttribute('data-montando', f < 1);
-    this.$('#largar').toggleAttribute('data-esperando', waiting && f < 1);
-    this.$('#largar-texto').textContent = waiting && f < 1 ? `${text}…` : 'largar';
-    this.$('#preparo').textContent = f < 1 && !waiting ? `${text}…` : '';
+    const busy = f < 1;
+    for (const foot of this.root.querySelectorAll('.pe')) {
+      const b = foot.querySelector('.largar');
+      foot.style.setProperty('--p', f.toFixed(3));
+      foot.toggleAttribute('data-montando', busy);
+      b.toggleAttribute('data-esperando', waiting && busy);
+      b.querySelector('span').textContent = waiting && busy ? `${text}…` : b.dataset.nome;
+      foot.querySelector('[role="status"]').textContent = busy && !waiting ? `${text}…` : '';
+    }
   }
 
   // ------------------------------------------------------------------ ajustes
@@ -431,7 +468,8 @@ export class Menu {
     this.$('#fim-nota').textContent = r.first ? 'primeiro tempo aqui' : r.record ? `seu novo recorde, ${gap} s mais rápido` : `a ${gap} s do seu melhor`;
     this.earned(r.pay);
     this.$('#fim-alma').hidden = !(r.born && this.guarda.data.ghost);
-    this.$('#fim-onde').textContent = `${r.map.name}, ${r.route.name}, ${r.kind.by}`;
+    this.$('#fim-onde').textContent = `${r.stage ? `etapa ${r.stage.stage} de ${r.stage.total}` : r.map.name}, ${r.route.name}, ${r.kind.by}`;
+    if (r.stage) this.$('#fim-copa').textContent = r.stage.done ? 'ver o resultado final' : 'ver a classificação';
     const i = r.map.routes.indexOf(r.route);
     const next = r.map.routes[i + 1] ? { map: r.map, route: r.map.routes[i + 1] } : (() => {
       const m = MAPS[(MAPS.indexOf(r.map) + 1) % MAPS.length];
@@ -439,7 +477,7 @@ export class Menu {
     })();
     this.next = next;
     this.$('#proximo-nome').textContent = next.route.name;
-    this.table(rows);
+    this.table(rows, !!r.stage);
   }
 
   /** quanto a corrida rendeu, e de onde veio cada parte. */
@@ -451,8 +489,8 @@ export class Menu {
     box.replaceChildren(make('b', '', `+ ${dinheiro(all)}`), make('span', '', from.map(([name, n]) => (from.length > 1 ? `${name} ${dinheiro(n)}` : name)).join(', ')));
   }
 
-  /** no treino não há classificação: a lista vem vazia. */
-  table(rows) {
+  /** no treino não há classificação: a lista vem vazia. `points` = etapa de campeonato, em que a chegada vale ponto. */
+  table(rows, points = false) {
     const body = this.$('#fim-tabela');
     if (!rows.length) {
       body.replaceChildren();
@@ -466,6 +504,7 @@ export class Menu {
       dot.style.background = r.color;
       who.append(dot, make('span', '', r.name));
       tr.append(make('th', '', ORDINAL[i]), who, make('td', 'tempo', i ? `+${(r.time - first).toFixed(1).replace('.', ',')}` : clock(r.time)));
+      if (points) tr.append(make('td', 'ganhou', `+${PONTOS[i]}`));
       tr.firstChild.scope = 'row';
       return tr;
     }));

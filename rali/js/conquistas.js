@@ -27,6 +27,8 @@ const land = (id, name, text) => {
   return { id, name, text, goal: list.length, of: (g) => wins(g, list) };
 };
 
+const title = (id, name, text) => ({ id: `copa-${id}`, name, text, goal: 1, of: (g) => (g.data.copas[id].best === 1 ? 1 : 0) });
+
 export const CONQUISTAS = [
   { id: 'chegada', name: 'bandeirada', text: 'termine uma corrida', goal: 1, of: (g) => (best(g) <= 4 ? 1 : 0) },
   { id: 'podio', name: 'no pódio', text: 'chegue entre os três primeiros', goal: 1, of: (g) => (best(g) <= 3 ? 1 : 0) },
@@ -58,6 +60,10 @@ export const CONQUISTAS = [
   { id: 'placas', name: 'desculpa, placa', text: 'derrube 15 placas', goal: 15, of: (g) => g.data.soma.placas },
   { id: 'estrada', name: 'estrada longa', text: 'rode 50 km', goal: 50, unit: 'km', of: (g) => Math.floor(g.data.soma.metros / 1000) },
   { id: 'recordes', name: 'cada vez mais rápido', text: 'melhore 5 vezes um tempo seu', goal: 5, of: (g) => g.data.soma.recordes },
+  title('serra', 'campeão da serra', 'vença o campeonato da serra gelada'),
+  title('mata', 'campeão da mata', 'vença o campeonato da mata fechada'),
+  title('chapada', 'campeão da chapada', 'vença o campeonato da chapada'),
+  { id: 'triplice', name: 'tríplice coroa', text: 'vença os três campeonatos', goal: MAPS.length, of: (g) => titles(g) },
   land('serra', 'a serra é sua', 'vença todos os percursos da serra gelada'),
   land('mata', 'a mata é sua', 'vença todos os percursos da mata fechada'),
   land('chapada', 'a chapada é sua', 'vença todos os percursos da chapada'),
@@ -65,6 +71,8 @@ export const CONQUISTAS = [
   { id: 'ouro', name: 'só ouro', text: 'vença todos os percursos', goal: PERCURSOS.length, of: (g) => wins(g, PERCURSOS) },
 ];
 
+/** quantos campeonatos já foram vencidos. */
+export const titles = (g) => MAPS.filter((m) => g.data.copas[m.id].best === 1).length;
 /** quantos percursos já têm taça. */
 export const cups = (g) => PERCURSOS.filter(({ map, route }) => (g.place(map.id, route.id) ?? 9) <= 3).length;
 

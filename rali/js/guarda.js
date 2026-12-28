@@ -3,6 +3,7 @@
  * sem permissão do navegador, vale só enquanto a página estiver aberta.
  */
 import { NIVEIS } from './ajuda.js';
+import { lerCopa } from './campeonato.js';
 import { CONQUISTAS } from './conquistas.js';
 import { MODELOS, TIPOS, TODOS, montar, niveis } from './modelos.js';
 import { MAPS } from './routes.js';
@@ -38,6 +39,8 @@ export const DEFAULTS = {
   /** corrida ou treino, e se o fantasma do seu melhor tempo aparece na pista. */
   mode: 'corrida', ghost: true,
   best: {}, taught: false,
+  /** o campeonato de cada mapa: o melhor final e o que está em andamento. */
+  copas: Object.fromEntries(MAPS.map((m) => [m.id, lerCopa(null, m.id)])),
   /** nitidez que o aparelho aguentou em cada qualidade, de 0 a 1. */
   sharp: { leve: 1, media: 1, alta: 1 },
   /** modelo em uso de cada tipo, os que foram comprados, o nível das peças de cada um e o dinheiro (nulo até abrir a conta). */
@@ -62,6 +65,7 @@ function valid(raw) {
     out.route = (map.routes.find((r) => r.id === raw.route) ?? map.routes[0]).id;
   }
   if ([0, 1, 2].includes(raw.level)) out.level = raw.level;
+  out.copas = Object.fromEntries(MAPS.map((m) => [m.id, lerCopa(raw.copas?.[m.id], m.id)]));
   for (const [k, list] of Object.entries(CHOICES)) if (list.includes(raw[k])) out[k] = raw[k];
   // antes a ajuda só ligava e desligava
   if (raw.help === false) out.help = 'desligada';

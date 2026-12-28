@@ -1,5 +1,6 @@
 /** liga tudo: página, menu, painel, controles, som e o jogo. */
 import { Caixa } from './caixa.js';
+import { Campeonato } from './campeonato.js';
 import { Controles } from './controles.js';
 import { Guarda } from './guarda.js';
 import { Jogo } from './jogo.js';
@@ -20,6 +21,7 @@ function start(saved) {
   som.volume = data.volume;
   const painel = new Painel($('hud'), $('premio'));
   let waiting = null; // o que fazer assim que o percurso ficar pronto
+  let desk = null; // em que página a pessoa pediu para largar
   let broken = false; // deu erro e nada está sendo montado
   let teachT = 0;
   let mute = null;
@@ -132,10 +134,15 @@ function start(saved) {
       som.start();
       whenReady(race);
     },
+    /** larga a etapa que está na página do campeonato. */
+    stage() {
+      som.start();
+      whenReady(() => race('copa'));
+    },
     view(name) {
       body.dataset.tela = name ?? 'corrida';
       // saiu da página enquanto o percurso era montado: desistiu de largar
-      if (waiting && name && name !== 'percursos') forget();
+      if (waiting && name && name !== desk) forget();
       if (name !== 'garagem') jogo.scene = 'inicio';
       // o modelo que só estava sendo olhado fica na loja
       if (name !== 'garagem') jogo.look3d(null);
@@ -197,7 +204,13 @@ function start(saved) {
     quit() {
       painel.show(null);
       jogo.quit();
-      menu.go('percursos');
+      menu.go(jogo.mode === 'copa' ? 'campeonato' : 'percursos');
+    },
+    /** depois de uma etapa: a classificação ou, na última, o pódio do campeonato. */
+    copa() {
+      const { done, place } = jogo.result.stage;
+      act.quit();
+      if (done && place < 4) som.finish(place === 1);
     },
     home() {
       painel.show(null);
@@ -239,14 +252,16 @@ function start(saved) {
   };
 
   const caixa = new Caixa(guarda);
-  const menu = new Menu($('folha'), guarda, caixa, act);
-  const jogo = new Jogo({ canvas: $('tela'), guarda, caixa, som, controles, ui });
+  const copa = new Campeonato(guarda);
+  const menu = new Menu($('folha'), guarda, caixa, copa, act);
+  const jogo = new Jogo({ canvas: $('tela'), guarda, caixa, copa, som, controles, ui });
   // só para testes automáticos no computador de quem desenvolve
-  if (location.hostname === 'localhost') window.rali = { jogo, menu, painel, som, guarda, controles, caixa };
+  if (location.hostname === 'localhost') window.rali = { jogo, menu, painel, som, guarda, controles, caixa, copa };
 
   function whenReady(fn) {
     if (jogo.live) return fn();
     waiting = fn;
+    desk = menu.page;
     menu.progress(jogo.progress ?? 0, 'abrindo o mapa', true);
     if (broken) revive();
     return undefined;
@@ -277,7 +292,8 @@ function start(saved) {
   }
 
   function race(mode = data.mode) {
-    const { route } = findRoute(data.map, data.route);
+    const { map, route } = findRoute(data.map, data.route);
+    if (mode === 'copa' && !copa.stage(map.id)) copa.open(map.id);
     clearTimeout(teachT);
     painel.route(route);
     menu.go(null);
@@ -287,6 +303,8 @@ function start(saved) {
     hint.toggleAttribute('data-teclado', controles.kind !== 'toque');
     $('dica-texto').textContent = controles.kind !== 'toque' ? `setas ou w a s d para dirigir, espaço para o ${VEICULOS[data.vehicle].hand}`
       : data.steer === 'setas' ? 'use as setas para virar' : 'arraste o dedo para os lados para virar';
+    $('pausa-sair').textContent = mode === 'copa' ? 'sair da etapa' : 'trocar de percurso';
+    if (mode === 'copa') painel.message(`etapa ${copa.stage(map.id) + 1} de ${map.routes.length}`, true);
     jogo.start(mode);
   }
 

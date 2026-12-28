@@ -1,6 +1,6 @@
 # rali bravo
 
-jogo de rali em 3d para o navegador do celular (em pé) e do computador. você escolhe carro, caminhonete ou moto de trilha, larga em P4 contra três rivais e passa por árvores caídas, pedras, toras, gelo, lama, rio e saltos.
+jogo de rali em 3d para o navegador do celular (em pé) e do computador. você escolhe carro, caminhonete ou moto de trilha, larga em P4 contra três rivais e passa por árvores caídas, pedras, toras, gelo, lama, rio e saltos. manobra rende ponto e dinheiro, e o dinheiro compra veículos e peças.
 
 é um projeto à parte: mora só nesta pasta e não mexe no aplicativo teo. não tem instalação, montagem nem servidor próprio: são arquivos prontos para abrir no navegador.
 
@@ -18,7 +18,26 @@ precisa ser por um servidor (o navegador não carrega os módulos abrindo o arqu
 | acelerar | sozinho, ou pedal (nos ajustes) | ↑ ou w |
 | frear e dar ré | freio | ↓ ou s |
 | freio de mão (na moto, freio de trás) | botão menor | espaço |
+| manobra (só na moto) | botão manobra | x ou shift |
 | câmera, voltar à pista, som, pausa | botões no alto | c, r, m, esc |
+
+## assistência de direção
+
+vale para os três veículos. escolhe-se antes de largar, na pausa ou nos ajustes, e pode mudar no meio da corrida.
+
+| | o que faz | pontos de manobra |
+| --- | --- | --- |
+| completa | segura as curvas, freia antes das fechadas e não deixa a moto cair por causa de manobra | normais |
+| leve | um toque no volante; quem freia é você | 10% a mais |
+| desligada | volante e freio só seus | 25% a mais |
+
+## jeitos de correr
+
+- **corrida:** um percurso contra três rivais, em um de três ritmos.
+- **treino:** o mesmo percurso sem rivais. o tempo vale como recorde, e a manobra paga metade.
+- **campeonato:** os percursos de um mapa em sequência, com o mesmo tipo de veículo e o mesmo ritmo do começo ao fim. a chegada vale 10, 7, 5 ou 3 pontos; no empate, vale a última etapa. dá para parar entre uma etapa e outra e continuar outro dia, e o pódio dá troféu e prêmio.
+
+na corrida e no treino, o **fantasma** repete a sua melhor passagem por aquele percurso com aquele tipo de veículo. ele nasce na primeira chegada, não bate em ninguém e pode ser desligado.
 
 ## veículos
 
@@ -29,6 +48,29 @@ precisa ser por um servidor (o navegador não carrega os módulos abrindo o arqu
 | moto de trilha | leve e ágil, deita na curva, cai se bater forte e levanta sozinha | capacete do piloto | um cilindro |
 
 os rivais correm com o mesmo tipo de veículo que você, e cada um tem os seus melhores tempos. o que muda de um para o outro (física, folga nos obstáculos, câmera e textos) está em `js/veiculos.js`; o desenho está em `js/gfx/`; o som, em `js/som.js`.
+
+## garagem
+
+cada tipo tem o modelo de fábrica e mais cinco, do mais barato ao mais rápido:
+
+| | modelos |
+| --- | --- |
+| carro | pioneiro (de fábrica), pipoca, rabeta, cordilheira, lince, cometa |
+| caminhonete | tropeira (de fábrica), mula, boiadeira, onça, carcará, trovoada |
+| moto | cutia (de fábrica), mosquito, gafanhoto, marimbondo, gavião, jaguatirica |
+
+- na oficina, cada modelo sobe até três níveis em velocidade, aceleração, freio, tração e suspensão.
+- as barras e os números não são escritos à mão: `js/provas.js` põe cada um para correr numa pista de provas, com a mesma física da corrida.
+- os rivais acompanham só uma parte do que a sua garagem ganha, então melhorar sempre compensa.
+- os modelos, preços e peças estão em `js/modelos.js`; a carroceria de cada um, em `js/gfx/carros.js`, `caminhonetes.js` e `motos.js`.
+
+## manobras e dinheiro
+
+- **para todos:** derrapagem, cavalo de pau, giro completo, salto, raspão e ultrapassagem. **só na moto:** empinada, moto de lado e sem as mãos.
+- emendar manobras diferentes multiplica os pontos, até 5 vezes. bater perde o que ainda não foi guardado.
+- 10 pontos valem $ 1. chegada, conquista e campeonato também pagam, e o ritmo dos rivais muda o prêmio.
+- quem já jogava antes de existir dinheiro abre a conta com o que valem as taças e conquistas que já tinha.
+- as manobras e os pontos estão em `js/manobras.js`; prêmios e preços das peças, em `js/caixa.js` e `js/modelos.js`.
 
 ## mapas e percursos
 
@@ -52,6 +94,7 @@ obstáculos: `tronco` (árvore já caída), `cai` (árvore que cai quando você 
 ## troféus e conquistas
 
 - cada percurso guarda uma taça de ouro, prata ou bronze: vale a melhor chegada, com qualquer veículo e em qualquer ritmo.
+- cada campeonato guarda um troféu, pelo melhor final.
 - as conquistas estão em `js/conquistas.js`: um texto, um desenho (`js/selos.js`) e a conta que diz se foi feita. as que somam (quilômetros, desvios, rios) guardam quanto já andou.
 - as que acontecem na pista avisam na hora, no alto da tela; as da chegada aparecem no resultado. tudo fica em "troféus".
 
@@ -88,18 +131,22 @@ dá para ligar e desligar cada uma dentro do jogo, em "12 técnicas", ou ver o f
 ## como está organizado
 
 - `js/routes.js`, `track.js`, `world.js`: percursos, relevo, obstáculos e vegetação
-- `js/veiculos.js`: os números e os textos de cada veículo
+- `js/veiculos.js`, `modelos.js`, `provas.js`: os números e os textos de cada tipo, os modelos com as peças e a pista de provas
 - `js/physics.js`, `driver.js`, `race.js`: a física dos três, os rivais e as regras da corrida
+- `js/ajuda.js`: a assistência de direção
+- `js/manobras.js`, `caixa.js`: os pontos e o dinheiro
+- `js/campeonato.js`, `fantasma.js`: as etapas com a classificação, e a gravação da melhor passagem
 - `js/jogo.js`, `camera.js`, `controles.js`: o jogo rodando
 - `js/som.js`, `vigia.js`: o som, e o vigia que religa ele quando o aparelho corta
-- `js/menu.js`, `painel.js`, `main.js`: capa, menus e painel da corrida
+- `js/menu.js`, `garagem.js`, `copa.js`, `painel.js`, `main.js`: capa, menus, garagem, página do campeonato e painel da corrida
 - `js/conquistas.js`, `selos.js`: taças, conquistas e os desenhos delas
 - `js/tecnicas.js`, `cenas.js`: o filme das 12 técnicas
-- `js/gfx/garage.js`: monta os quatro da corrida; `car.js`, `truck.js`, `bike.js` e `rider.js` são os modelos, feitos de `parts.js`, `wheel.js` e `paint.js`
+- `js/gfx/garage.js`: monta os quatro da corrida; `car.js`, `truck.js`, `bike.js` e `rider.js` são as formas de fábrica, feitas de `sculpt.js`, `parts.js`, `wheel.js` e `paint.js`; `dobra.js` transforma cada uma nos outros modelos
+- `js/gfx/acrobacia.js`: empinar, deitar no ar e soltar as mãos
 - `js/ritmo.js`: os 60 quadros por segundo
 - `js/gfx/`: tudo que é desenho. `view.js` tem as três qualidades (leve, média e alta)
 
-os tempos, as conquistas, o veículo e os ajustes ficam guardados só no aparelho de quem joga (`js/guarda.js`).
+os tempos, o fantasma, o dinheiro, a garagem, os campeonatos, as conquistas e os ajustes ficam guardados só no aparelho de quem joga (`js/guarda.js`).
 
 ## testes
 
@@ -111,6 +158,11 @@ node rali/testes/corridas.mjs [mapa] [veículo]    # corridas inteiras, nos trê
 node rali/testes/jogador.mjs [mapa] [veículo]     # um jogador comum consegue terminar e disputar
 node rali/testes/filme.mjs [mapa] [veículo]       # o filme das técnicas passa sem batida nem câmera tampada
 node rali/testes/conquistas.mjs                   # cada conquista sai quando deve, e só quando deve
+node rali/testes/campeonato.mjs                   # pontos, desempate, prêmio e um campeonato inteiro corrido na pista
+node rali/testes/manobras.mjs                     # cada manobra vale quando deve, na física de verdade
+node rali/testes/caixa.mjs                        # prêmios, preços e o tempo que leva para comprar tudo
+node rali/testes/modelos.mjs [tipo]               # cada modelo corre inteiro, e cada peça melhora o que promete
+node rali/testes/fantasma.mjs                     # a gravação repete a corrida com erro de centímetros e cabe no aparelho
 node rali/testes/guarda.mjs                       # tempos e ajustes guardados, inclusive os de versões antigas
 node rali/testes/arquivos.mjs                     # a lista de módulos da página está em dia e nenhum percurso ficou sem retrato
 node rali/testes/ritmo.mjs                        # no mínimo 60 quadros em telas de 60 hz ou mais, e a nitidez certa para cada aparelho
