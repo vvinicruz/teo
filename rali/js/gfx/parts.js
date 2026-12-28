@@ -1,6 +1,7 @@
 /** ferramentas de modelar: caixa chanfrada, peça torneada, cano curvo, chapa de plástico e a junção de tudo numa malha só. */
 import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { TAU, clamp, lerp } from '../util.js';
+import { dobrar } from './dobra.js';
 
 export class Parts {
   constructor() {
@@ -14,6 +15,15 @@ export class Parts {
     this.bone = [0, 0, 0];
     /** peças simples: caixa sem quina arredondada e tubo de poucos lados, para o que só aparece longe ou em sombra. */
     this.plain = false;
+  }
+
+  /** estas peças seguidas das de `q`, numa lista só. */
+  with(q) {
+    const out = new Parts();
+    const n = this.pos.length / 3;
+    for (const k of ['pos', 'nor', 'uv', 'mat', 'rig']) out[k] = this[k].concat(q[k]);
+    out.idx = this.idx.concat(q.idx.map((i) => i + n));
+    return out;
   }
 
   /** daqui em diante as peças ficam presas a este osso. */
@@ -324,9 +334,27 @@ export function curve(pts, n) {
 
 /**
  * junta esculturas e peças numa malha só. cada escultura = { s, m, rig }: `m` é o material e `rig(x, y, z)` diz a
- * que osso o ponto pertence, quando o modelo se mexe.
+ * que osso o ponto pertence, quando o modelo se mexe. `bend` = dobra que leva a forma de fábrica para a de outro modelo;
+ * `extra` = peças só desse modelo, que já vêm nas medidas dele e não dobram.
  */
-export function join(list, p, bones = false) {
+export function join(list, p, { bones = false, bend = null, extra = null } = {}) {
+  const base = joinPlain(list, p, extra, bones);
+  const { position, normal } = base.attributes;
+  // a pintura é feita nas medidas de fábrica
+  base.setAttribute('aBase', position);
+  if (bend) {
+    const n = position.array.length - (extra?.pos.length ?? 0);
+    const [P, N] = dobrar(bend, position.array.subarray(0, n), normal.array.subarray(0, n));
+    const pos = position.array.slice();
+    pos.set(P);
+    normal.array.set(N);
+    base.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  }
+  return base;
+}
+
+function joinPlain(list, own, extra, bones) {
+  const p = extra ? own.with(extra) : own;
   let nv = p.pos.length / 3;
   let ni = p.idx.length;
   for (const { s } of list) {

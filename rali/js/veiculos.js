@@ -1,11 +1,14 @@
 /**
- * os três veículos: carro de rali, caminhonete e moto de trilha.
- * tudo que muda de um para o outro na física, na largada, na câmera, no som e nos textos mora aqui.
+ * os três tipos de veículo: carro de rali, caminhonete e moto de trilha.
+ * tudo que muda de um para o outro na física, na largada, na câmera, no som e nos textos mora aqui, com os números do
+ * modelo de fábrica de cada um. os outros modelos e a oficina estão em modelos.js.
  * tudo em metros, quilos, segundos e newtons.
  */
 
 const CARRO = {
   id: 'carro',
+  /** o modelo de fábrica, e o nome desta montagem: modelo e nível de cada peça da oficina. */
+  model: 'pioneiro', key: 'pioneiro/00000',
   name: 'carro',
   long: 'carro de rali',
   line: 'equilibrado: gruda no chão e perdoa erro',
@@ -27,10 +30,13 @@ const CARRO = {
     stop: 0.2, deep: 0.3, droop: 0.13,
     load: 26000, axle: 15000,
     power: 205000, force: 10200, drag: 1.12, coast: 900, back: 5200,
-    /** quanto de motor e de freio vai para a frente e para trás. */
-    drive: [0.44, 0.56], brakes: [0.6, 0.4], brake: 1.05, slip: 3000,
-    /** velocidade (m/s) no limite de giro de cada marcha. */
-    gears: [13.5, 21, 29.5, 38, 46.5, 56], redline: 7600, idle: 1100, top: 54,
+    /**
+     * quanto de motor e de freio vai para a frente e para trás; força do freio; e quanto o pneu aproveita do freio antes de
+     * travar (`bite`) e do motor antes de patinar (`hook`).
+     */
+    drive: [0.44, 0.56], brakes: [0.6, 0.4], brake: 1.05, bite: 1, hook: 1, slip: 3000,
+    /** velocidade (m/s) no limite de giro de cada marcha, e quantos segundos cada troca corta o motor. */
+    gears: [13.5, 21, 29.5, 38, 46.5, 56], shift: 0.13, redline: 7600, idle: 1100, top: 54,
     /** volante todo virado, parado e a 165 km/h. */
     lock: [0.6, 0.15],
     /** aderência, peso do piso fofo e do piso ruim em relação ao carro. */
@@ -61,6 +67,7 @@ const CARRO = {
 
 const CAMINHONETE = {
   id: 'caminhonete',
+  model: 'tropeira', key: 'tropeira/00000',
   name: 'caminhonete',
   long: 'caminhonete',
   line: 'pesada e alta: passa fácil por barro, água e buraco',
@@ -80,8 +87,8 @@ const CAMINHONETE = {
     stop: 0.26, deep: 0.38, droop: 0.2,
     load: 42000, axle: 24000,
     power: 300000, force: 15400, drag: 1.7, coast: 1400, back: 8200,
-    drive: [0.42, 0.58], brakes: [0.6, 0.4], brake: 1.0, slip: 4770,
-    gears: [11.5, 18.5, 26, 34, 42, 51.5], redline: 6000, idle: 750, top: 49.5,
+    drive: [0.42, 0.58], brakes: [0.6, 0.4], brake: 1.0, bite: 1, hook: 1, slip: 4770,
+    gears: [11.5, 18.5, 26, 34, 42, 51.5], shift: 0.13, redline: 6000, idle: 750, top: 49.5,
     lock: [0.64, 0.182],
     tyre: 0.93, soft: 0.5, rough: 1.12, lift: 0.75,
   },
@@ -98,6 +105,7 @@ const CAMINHONETE = {
 
 const MOTO = {
   id: 'moto',
+  model: 'cutia', key: 'cutia/00000',
   name: 'moto',
   long: 'moto de trilha',
   line: 'leve e ágil: deita na curva, mas cai se bater forte',
@@ -117,8 +125,8 @@ const MOTO = {
     stop: 0.22, deep: 0.32, droop: 0.2,
     load: 9000, axle: 3600,
     power: 41000, force: 1780, drag: 0.36, coast: 170, back: 420,
-    drive: [0, 1], brakes: [0.68, 0.32], brake: 1.0, slip: 560,
-    gears: [9.5, 15, 21.5, 29, 37.5, 48.5], redline: 10800, idle: 1700, top: 46.5,
+    drive: [0, 1], brakes: [0.68, 0.32], brake: 1.0, bite: 1, hook: 1, slip: 560,
+    gears: [9.5, 15, 21.5, 29, 37.5, 48.5], shift: 0.13, redline: 10800, idle: 1700, top: 46.5,
     lock: [0.42, 0.092],
     tyre: 1, soft: 0.95, rough: 1, lift: 0.55,
     /** o piloto deita no máximo isto (radianos); quanto o pneu deitado puxa para dentro; força para a moto não atravessar; e a pancada (m/s) que derruba. */

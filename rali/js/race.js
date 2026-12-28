@@ -1,5 +1,6 @@
 /** regras da corrida: largada, posições, obstáculos que se mexem, batidas, chegada e tempos. */
 import { Driver } from './driver.js';
+import { rival } from './modelos.js';
 import { Car, hitCars, hitShape } from './physics.js';
 import { clamp, lerp, noise2, rng } from './util.js';
 import { VEICULOS } from './veiculos.js';
@@ -10,16 +11,19 @@ export const RIVALS = [
   { name: 'branco', skill: 0.14, bias: -0.7 },
   { name: 'vermelho', skill: 0.28, bias: 0.3 },
 ];
-/** ritmo dos rivais escolhido no menu. `ease` = quanto aliviam quando estão longe na frente; `chase` = quanto apertam atrás. */
+/**
+ * ritmo dos rivais escolhido no menu. `ease` = quanto aliviam quando estão longe na frente; `chase` = quanto apertam atrás;
+ * `share` = quanto do ganho da sua garagem o veículo deles acompanha.
+ */
 export const LEVELS = [
-  { id: 'passeio', name: 'passeio', add: 0, ease: 0.6, chase: 1 },
-  { id: 'disputa', name: 'disputa', add: 0.2, ease: 0.76, chase: 1.03 },
-  { id: 'campeao', name: 'campeão', add: 0.6, ease: 0.93, chase: 1.06 },
+  { id: 'passeio', name: 'passeio', add: 0, ease: 0.6, chase: 1, share: 0.12 },
+  { id: 'disputa', name: 'disputa', add: 0.2, ease: 0.76, chase: 1.03, share: 0.22 },
+  { id: 'campeao', name: 'campeão', add: 0.6, ease: 0.93, chase: 1.06, share: 0.38 },
 ];
 export const COUNTDOWN = 3.6;
 
 export class Race {
-  /** `colliders` = árvores e pedras da beira da pista, separadas por trecho de 8 m. `kind` = o veículo de todo mundo. */
+  /** `colliders` = árvores e pedras da beira da pista, separadas por trecho de 8 m. `kind` = o veículo do jogador; os rivais correm com um do mesmo tipo. */
   constructor(track, { level = 1, colliders = null, kind = VEICULOS.carro } = {}) {
     this.track = track;
     this.kind = kind;
@@ -39,10 +43,11 @@ export class Race {
     this.level = LEVELS[level] ?? LEVELS[1];
     const { add } = this.level;
     const s0 = track.startS;
+    const theirs = rival(kind, this.level.share);
     // fila de dois em dois, com o jogador no fim
     this.player.place(s0 - 10 - kind.grid * 3, 1.7, 0);
     RIVALS.forEach((r, i) => {
-      const car = new Car(track, i + 1, kind);
+      const car = new Car(track, i + 1, theirs);
       car.place(s0 - 10 - kind.grid * (2 - i), i % 2 ? 1.7 : -1.7, 0);
       this.cars.push(car);
       this.drivers.push(new Driver(track, car, { skill: clamp(r.skill + add, 0, 1), bias: r.bias }));

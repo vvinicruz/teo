@@ -24,7 +24,7 @@ export function speedProfile(track, skill, kind = VEICULOS.carro) {
           : h.type === 'poca' || h.type === 'gelo' || h.type === 'areia' ? lerp(24, 33, skill) : 99;
     for (let i = Math.max(0, Math.floor(h.s - 8)); i < Math.min(n, h.s + 10); i++) v[i] = Math.min(v[i], cap * S.rough);
   }
-  const brake = lerp(4.6, 6.6, skill);
+  const brake = lerp(4.6, 6.6, skill) * S.bite;
   for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * brake));
   return v;
 }

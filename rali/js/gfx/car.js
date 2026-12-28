@@ -1,5 +1,7 @@
-/** o carro de rali: lataria esculpida, aerofólio com nome, faróis redondos e a pintura dele. */
+/** o carro de rali: lataria esculpida, aerofólio com nome, faróis redondos e a pintura dele. os outros modelos dobram esta forma. */
 import { clamp, lerp } from '../util.js';
+import { CARROS } from './carros.js';
+import { dobra } from './dobra.js';
 import { Parts, join } from './parts.js';
 import { box, polygon, sculpt, smax, smin } from './sculpt.js';
 
@@ -47,30 +49,53 @@ function bodySdf() {
   };
 }
 
+/** marcos da forma de fábrica, para a dobra. */
+const FORMA = {
+  solo: [[-1.96, 0.5], [-1.7, 0.757], [1.72, 0.757], [1.9, 0.5]],
+  cima: [[-1.87, 0.86], [-1.735, 0.93], [0.72, 0.93], [1.87, 0.8], [1.97, 0.7]],
+  cinta: 0.93, teto: 1.39, eixos: [WF, WR], fora: [0.7, 0.87],
+};
+
+/** a escultura é uma só para todos os modelos. */
+const molde = new Map();
+const lataria = (cell) => {
+  if (!molde.has(cell)) molde.set(cell, sculpt(bodySdf(), { x1: 1.0, y0: 0.18, y1: 1.5, z0: -2.02, z1: 2.12, cell }));
+  return molde.get(cell);
+};
+
 /** números de material: 0 lataria, 1 plástico preto, 2 aerofólio, 3 placa, 4 lente de farol, 5 metal, 6 borracha, 7 cor da lataria lisa. */
-function buildCar(cell) {
-  const s = sculpt(bodySdf(), { x1: 1.0, y0: 0.18, y1: 1.5, z0: -2.02, z1: 2.12, cell });
+function buildCar(cell, id) {
+  const line = CARROS[id];
+  const has = (k) => !line?.sem?.includes(k);
+  const s = lataria(cell);
   const p = new Parts();
   p.plain = cell > 0.06;
-  // aerofólio
-  p.bevel([0, 1.462, -1.5], [0.8, 0.017, 0.155], 0.012, 1, { rx: -0.14 });
-  p.bevel([0, 1.492, -1.652], [0.8, 0.05, 0.014], 0.007, 2, { rx: 0.12 });
+  if (has('asa')) {
+    p.bevel([0, 1.462, -1.5], [0.8, 0.017, 0.155], 0.012, 1, { rx: -0.14 });
+    p.bevel([0, 1.492, -1.652], [0.8, 0.05, 0.014], 0.007, 2, { rx: 0.12 });
+  }
   for (const q of [-1, 1]) {
-    p.bevel([q * 0.815, 1.475, -1.51], [0.014, 0.088, 0.19], 0.01, 7);
-    p.bevel([q * 0.5, 1.395, -1.44], [0.016, 0.07, 0.05], 0.01, 1, { rx: 0.25 });
-    // para-barros
-    p.bevel([q * 0.78, 0.235, -1.655], [0.1, 0.105, 0.008], 0.005, 6, { rx: -0.16 });
-    p.bevel([q * 0.78, 0.235, 0.815], [0.09, 0.09, 0.008], 0.005, 6, { rx: -0.14 });
+    if (has('asa')) {
+      p.bevel([q * 0.815, 1.475, -1.51], [0.014, 0.088, 0.19], 0.01, 7);
+      p.bevel([q * 0.5, 1.395, -1.44], [0.016, 0.07, 0.05], 0.01, 1, { rx: 0.25 });
+    }
+    // para-barros. os de trás acompanham cada modelo
+    if (!line) p.bevel([q * 0.78, 0.235, -1.655], [0.1, 0.105, 0.008], 0.005, 6, { rx: -0.16 });
+    if (has('barro')) p.bevel([q * 0.78, 0.235, 0.815], [0.09, 0.09, 0.008], 0.005, 6, { rx: -0.14 });
     // faróis redondos: dois embutidos por fora, dois saltados por dentro
-    p.lamp(q * 0.585, 0.665, 1.965, 0.093);
-    p.lamp(q * 0.285, 0.76, 1.965, 0.118);
-    p.tube([q * 0.285, 0.55, 1.95], [q * 0.285, 0.67, 1.945], 0.012, 0.012, 5);
+    if (has('farois')) p.lamp(q * 0.585, 0.665, 1.965, 0.093);
+    if (has('farois') && has('saltados')) {
+      p.lamp(q * 0.285, 0.76, 1.965, 0.118);
+      p.tube([q * 0.285, 0.55, 1.95], [q * 0.285, 0.67, 1.945], 0.012, 0.012, 5);
+    }
   }
   // placa, escapamento, antena, gancho e limpadores
   p.bevel([0, 0.7, -1.868], [0.205, 0.066, 0.012], 0.006, 3, { rx: 0.09 });
-  p.lathe([0.5, 0.31, -1.86], [[0.046, -0.02, 0.05], [0.052, 0.12], [0.047, 0.126], [0.04, 0.12], [0.036, 0.04], [0.036, 0.04, undefined, 6], [0.0001, 0.03, undefined, 6]], 16, 5, -1);
-  p.tube([0.2, 1.38, -0.62], [0.2, 1.93, -0.84], 0.006, 0.0025, 1, 5);
-  p.bevel([0.2, 1.39, -0.62], [0.018, 0.014, 0.022], 0.006, 1);
+  if (has('escape')) p.lathe([0.5, 0.31, -1.86], [[0.046, -0.02, 0.05], [0.052, 0.12], [0.047, 0.126], [0.04, 0.12], [0.036, 0.04], [0.036, 0.04, undefined, 6], [0.0001, 0.03, undefined, 6]], 16, 5, -1);
+  if (has('antena')) {
+    p.tube([0.2, 1.38, -0.62], [0.2, 1.93, -0.84], 0.006, 0.0025, 1, 5);
+    p.bevel([0.2, 1.39, -0.62], [0.018, 0.014, 0.022], 0.006, 1);
+  }
   p.bevel([-0.52, 0.33, 2.03], [0.018, 0.045, 0.03], 0.012, 8);
   p.bevel([-0.52, 0.34, -1.95], [0.018, 0.045, 0.03], 0.012, 8);
   p.tube([0.1, 1.0, -1.735], [-0.26, 1.12, -1.6], 0.007, 0.005, 1, 5);
@@ -78,7 +103,11 @@ function buildCar(cell) {
   p.tube([-0.2, 0.945, 0.74], [-0.6, 1.0, 0.6], 0.007, 0.005, 1, 5);
   // piso escuro por baixo
   p.bevel([0, 0.3, 0.02], [0.52, 0.03, 1.7], 0.01, 6);
-  return join([{ s }], p);
+  if (!line) return join([{ s }], p);
+  const extra = new Parts();
+  extra.plain = p.plain;
+  line.parts(extra, cell > 0.04);
+  return join([{ s }], p, { bend: dobra(FORMA, line), extra });
 }
 
 /** tinta, números, vidros, vãos, grade e lanternas, desenhados direto na lataria. */
@@ -95,6 +124,32 @@ const PAINT = /* glsl */ `
       band = max(band, side ? aa(max(max(-(o.z + 1.75), o.z + 0.72 + (o.y - 0.6) * 0.9), 0.5 - o.y)) : 0.0);
       band = max(band, side ? aa(max(max(-(o.z + 0.55 + (o.y - 0.6) * 0.9), o.z + 0.42 + (o.y - 0.6) * 0.9), 0.5 - o.y)) : 0.0);
       band = max(band, !side && (top || front) && o.z > 0.6 ? aa(abs(ax - 0.47) - 0.07) : 0.0);
+      if (uForm > 0.5) {
+        if (uForm < 1.5) {
+          // pipoca: saia e blusa, com o teto e um friso na cor de baixo
+          band = max(aa(o.y - 0.5), aa(abs(o.y - 0.56) - 0.012)) * step(o.z, 1.95);
+          band = max(band, step(1.3, o.y));
+        } else if (uForm < 2.5) {
+          // rabeta: duas faixas do bico ao rabo e uma fina na soleira
+          band = side ? aa(abs(o.y - 0.405) - 0.035) : aa(abs(ax - 0.15) - 0.075);
+          band = max(band, side ? aa(abs(o.y - 0.345) - 0.009) : 0.0);
+        } else if (uForm < 3.5) {
+          // cordilheira: três barras inclinadas que engrossam para trás
+          float d = o.z + (o.y - 0.6) * 1.15;
+          band = side ? max(aa(max(d + 0.78, -(d + 1.5))), max(aa(abs(d + 0.6) - 0.06), aa(abs(d + 0.42) - 0.028))) : 0.0;
+          band = max(band, top && o.z > 0.7 ? aa(0.44 - ax) * step(ax, 0.62) : 0.0);
+        } else if (uForm < 4.5) {
+          // lince: frente escura e duas listras que abraçam a lateral
+          float d = o.z - (o.y - 0.6) * 0.55;
+          band = side ? max(aa(0.86 - d), max(aa(abs(d - 0.74) - 0.03), aa(abs(d - 0.63) - 0.014))) : aa(1.08 - o.z) * step(0.5, o.z);
+          band = max(band, o.y > 1.3 ? aa(abs(ax - 0.3) - 0.05) : 0.0);
+        } else {
+          // cometa: metade de baixo escura, com a borda em dentes
+          float t = abs(fract(o.z * 0.85 + 0.2) - 0.5);
+          band = side ? aa(o.y - 0.44 - 0.3 * t) : aa(ax - 0.2) * step(0.4, o.z) * step(o.z, 1.8);
+          band = max(band, step(1.32, o.y));
+        }
+      }
     } else if (uKind < 1.5) {
       band = side ? aa(max(o.y - 0.62 - o.z * 0.05, 0.36 - o.y)) : aa(max(ax - 0.24, -1.0));
       band = o.y > 1.3 ? 0.0 : band;
@@ -173,10 +228,25 @@ const PAINT = /* glsl */ `
     // tomadas de ar pretas
     if (front && o.y > 0.82 && ax < 0.17 && o.z > 1.3) { alb = vec3(0.008); coat = 0.0; rough = 0.8; }
     if (front && o.y > 1.385 && ax < 0.145) { alb = vec3(0.008); coat = 0.0; rough = 0.8; }
-    // grade
+    // grade, cada modelo com a sua
     if (o.z > 1.88 && o.y > 0.585 && o.y < 0.745 && ax < 0.7) {
       float g = smoothstep(0.35, 0.5, abs(fract(o.y * 34.0) - 0.5));
-      alb = mix(vec3(0.006), vec3(0.05), g); rough = 0.5; coat = 0.0;
+      float hole = 1.0;
+      if (uForm > 0.5) {
+        vec2 q = vec2(ax, o.y - 0.665);
+        if (uForm < 1.5) hole = aa(boxD(q, vec2(0.0), vec2(0.36, 0.062), 0.03));
+        else if (uForm < 2.5) { g = step(0.62, fract(o.x * 26.0)) * 0.7; hole = 1.0 - aa(ax - 0.012); }
+        else if (uForm < 3.5) { g = max(step(0.7, fract(o.x * 30.0 + o.y * 30.0)), step(0.7, fract(o.x * 30.0 - o.y * 30.0))) * 0.8; hole = aa(boxD(q, vec2(0.0), vec2(0.37, 0.055), 0.02)); }
+        else if (uForm < 4.5) { g = 0.0; hole = aa(boxD(q, vec2(0.3, 0.0), vec2(0.19, 0.03), 0.02)); }
+        else g = 0.1;
+      }
+      alb = mix(alb, mix(vec3(0.006), vec3(0.05), g), hole); rough = mix(rough, 0.5, hole); coat *= 1.0 - hole;
+    }
+    // boca do para-choque dos modelos mais novos
+    if (uForm > 2.5 && o.z > 1.9 && o.y > 0.36 && o.y < 0.56) {
+      float w = uForm < 3.5 ? 0.42 : uForm < 4.5 ? 0.5 : 0.4;
+      float hole = aa(boxD(vec2(ax, o.y), vec2(0.0, 0.455), vec2(w, 0.052), 0.02));
+      alb = mix(alb, vec3(0.006) + 0.03 * step(0.6, fract(o.y * 40.0)), hole); coat *= 1.0 - hole; rough = mix(rough, 0.6, hole);
     }
     // piscas na frente
     float ind = o.z > 1.8 ? aa(boxD(vec2(ax, o.y), vec2(0.68, 0.45), vec2(0.07, 0.026), 0.008)) : 0.0;
@@ -186,10 +256,29 @@ const PAINT = /* glsl */ `
     // lanternas
     if (rear && o.y > 0.55 && o.y < 0.86) {
       vec2 q = vec2(ax, o.y);
-      float be = aa(boxD(q, vec2(0.61, 0.715), vec2(0.165, 0.092), 0.016));
+      float be, red, inn;
+      if (uForm > 1.5 && uForm < 2.5) {
+        // quatro lanternas redondas
+        be = aa(boxD(q, vec2(0.585, 0.715), vec2(0.185, 0.086), 0.08));
+        red = max(aa(length(q - vec2(0.675, 0.715)) - 0.068), aa(length(q - vec2(0.495, 0.715)) - 0.068));
+        inn = max(aa(length(q - vec2(0.675, 0.715)) - 0.03), aa(length(q - vec2(0.495, 0.715)) - 0.03));
+        red *= 1.0 - inn;
+      } else {
+        // caixa da lanterna: [meio de lado, meia largura, meia altura], uma por modelo
+        vec4 c = uForm < 0.5 ? vec4(0.61, 0.165, 0.092, 0.715) : uForm < 1.5 ? vec4(0.71, 0.066, 0.108, 0.71) : uForm < 3.5 ? vec4(0.58, 0.2, 0.066, 0.735) : uForm < 4.5 ? vec4(0.58, 0.2, 0.04, 0.75) : vec4(0.4, 0.42, 0.017, 0.79);
+        be = aa(boxD(q, c.xw, c.yz, 0.016));
+        float cut = c.x - c.y * 0.02;
+        if (uForm > 0.5 && uForm < 1.5) {
+          red = aa(boxD(q, vec2(c.x, c.w + 0.034), vec2(c.y - 0.012, 0.062), 0.01));
+          inn = aa(boxD(q, vec2(c.x, c.w - 0.066), vec2(c.y - 0.012, 0.03), 0.01));
+        } else if (uForm > 4.5) {
+          red = aa(boxD(q, c.xw, c.yz - 0.005, 0.004)); inn = 0.0;
+        } else {
+          red = aa(boxD(q, vec2(cut + c.y * 0.485, c.w), vec2(c.y * 0.473, c.z - 0.018), 0.01));
+          inn = aa(boxD(q, vec2(cut - c.y * 0.44, c.w), vec2(c.y * 0.375, c.z - 0.018), 0.01));
+        }
+      }
       alb = mix(alb, vec3(0.012), be); coat *= 1.0 - 0.7 * be;
-      float red = aa(boxD(q, vec2(0.68, 0.715), vec2(0.078, 0.074), 0.01));
-      float inn = aa(boxD(q, vec2(0.527, 0.715), vec2(0.062, 0.074), 0.01));
       float rib = 0.55 + 0.45 * smoothstep(0.2, 0.5, abs(fract(q.x * 38.0) - 0.5));
       alb = mix(alb, vec3(0.75, 0.018, 0.012), red);
       alb = mix(alb, vec3(0.22, 0.03, 0.015) * rib, inn);
@@ -212,7 +301,8 @@ const PAINT = /* glsl */ `
 `;
 
 export const CARRO = {
-  build: (fine) => buildCar(fine),
+  build: buildCar,
+  lines: CARROS,
   cells: [0.03, 0.036, 0.05, 0.088],
   paint: { base: PAINT, dirt: { low: '0.86, 0.34', rear: '-1.2, -1.85', tall: '1.0, 0.5' } },
   lamp: [0, 0.74, 2.02],

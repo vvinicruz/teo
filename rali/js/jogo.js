@@ -19,7 +19,6 @@ import { doppler } from './som.js';
 import { Filme, Tecnicas } from './tecnicas.js';
 import { buildTrack } from './track.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from './util.js';
-import { VEICULOS } from './veiculos.js';
 
 /** deixa a tela respirar entre duas etapas pesadas do carregamento. */
 const breathe = () => new Promise((ok) => {
@@ -50,6 +49,8 @@ export class Jogo {
     /** menu | corrida | pausa | fim | filme */
     this.state = 'menu';
     this.scene = 'inicio';
+    /** modelo que a pessoa está só olhando na garagem, sem ter comprado. */
+    this.trial = null;
     this.live = false;
     this.job = 0;
     this.time = 0;
@@ -133,19 +134,36 @@ export class Jogo {
     this.race = null;
   }
 
-  /** o veículo escolhido, de veiculos.js. */
+  /** o veículo escolhido, com o modelo e as peças dele. */
   get kind() {
-    return VEICULOS[this.guarda.data.vehicle] ?? VEICULOS.carro;
+    const { guarda, trial } = this;
+    return trial ? guarda.ride(undefined, trial) : guarda.ride();
   }
 
   look() {
     const d = this.guarda.data;
     const paint = PAINTS.find((p) => p.id === d.paint) ?? PAINTS[0];
-    return { ...paint, name: d.name.trim() || 'RALI', num: d.num || '0' };
+    return { ...paint, name: d.name.trim() || 'RALI', num: d.num || '0', model: this.kind.model };
   }
 
   repaint() {
     this.garage?.repaint(0, this.look());
+  }
+
+  /** a garagem já tem o tipo certo: põe na pista o modelo e as peças de agora. */
+  refit() {
+    if (!this.live || this.garage.type !== this.kind.id || this.race.kind === this.kind) return;
+    this.repaint();
+    this.seat();
+    this.grid();
+  }
+
+  /** a ajuda, a câmera e o motor passam a ser os do veículo de agora. */
+  seat() {
+    const { kind } = this;
+    this.helper = new Ajuda(this.track, kind);
+    this.camera.kind = kind;
+    this.som.setMotor(kind);
   }
 
   /** monta um percurso aos poucos. devolve uma promessa que vira `true` quando dá para correr. */
@@ -205,10 +223,11 @@ export class Jogo {
     await this.warm(stale);
     if (stale()) return false;
     // a pessoa pode ter trocado de veículo enquanto o cenário era montado
-    while (this.garage.kind !== this.kind) if (!(await this.trade(stale)) && stale()) return false;
+    while (this.garage.type !== this.kind.id) if (!(await this.trade(stale)) && stale()) return false;
     this.som.setScene({ map: map.id, sky: route.sky });
     this.report(1, 'pronto');
     this.live = true;
+    this.refit();
     this.view.first = true;
     this.quiet = 1.2;
     this.ui.live();
@@ -220,7 +239,7 @@ export class Jogo {
     const { map } = this.track;
     const { view, kind } = this;
     const rivals = RIVAL_PAINTS.map((r) => ({ ...r, name: r.name.toUpperCase() }));
-    return new Garage(view, map.id, MAPS.indexOf(map), { heads: !!view.light.preset.night, kind }, [this.look(), ...rivals]);
+    return new Garage(view, map.id, MAPS.indexOf(map), { heads: !!view.light.preset.night, type: kind.id }, [this.look(), ...rivals]);
   }
 
   /** estes quatro passam a ser os da corrida. */
@@ -228,9 +247,9 @@ export class Jogo {
     this.garage?.dispose();
     this.garage = garage;
     this.garage.show(true);
-    this.helper = new Ajuda(this.track, garage.kind);
-    this.camera.kind = garage.kind;
-    this.som.setMotor(garage.kind);
+    // o modelo pode ter mudado enquanto este era preparado
+    this.repaint();
+    this.seat();
     this.grid();
   }
 
@@ -245,7 +264,7 @@ export class Jogo {
       await Promise.race([view.renderer.compileAsync(...set).catch(() => {}), wait(5000)]);
       if (stale()) break;
     }
-    if (stale() || next.kind !== this.kind) {
+    if (stale() || next.type !== this.kind.id) {
       next.dispose();
       return false;
     }
@@ -261,8 +280,9 @@ export class Jogo {
     const turn = ++this.swaps;
     const stale = () => job !== this.job || turn !== this.swaps || this.state !== 'menu';
     await breathe();
-    if (stale() || this.garage.kind === this.kind) return;
-    await this.trade(stale);
+    if (stale()) return;
+    if (this.garage.type === this.kind.id) this.refit();
+    else await this.trade(stale);
   }
 
   /** compila os shaders antes de mostrar qualquer coisa, para o jogo não engasgar na primeira curva. */
@@ -323,7 +343,9 @@ export class Jogo {
 
   start() {
     // largou antes de o veículo novo ficar pronto: troca na hora
-    if (this.garage.kind !== this.kind) this.enter(this.fleet());
+    this.trial = null;
+    if (this.garage.type !== this.kind.id) this.enter(this.fleet());
+    else this.refit();
     this.fx.set(this.fx.on);
     this.film = null;
     this.grid();
@@ -376,8 +398,12 @@ export class Jogo {
 
   /** filme das 12 técnicas: o piloto automático dirige e a câmera faz os planos do vídeo. */
   show() {
-    if (this.garage.kind !== this.kind) this.enter(this.fleet());
-    else this.grid();
+    this.trial = null;
+    if (this.garage.type !== this.kind.id) this.enter(this.fleet());
+    else {
+      this.refit();
+      this.grid();
+    }
     const { race, track } = this;
     this.pace = dirigir(race);
     this.scenes = roteiro(track, this.view.light.sun, this.stage.world, this.pace);

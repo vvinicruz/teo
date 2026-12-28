@@ -1,5 +1,6 @@
-/** a moto de trilha: quadro, motor, plásticos, garfo e balança que trabalham, rodas raiadas e o piloto em cima. */
+/** a moto de trilha: quadro, motor, plásticos, garfo e balança que trabalham, rodas raiadas e o piloto em cima. os outros modelos trocam peças desta. */
 import { TAU, lerp, smooth } from '../util.js';
+import { MOTOS } from './motos.js';
 import { Parts, curve, join } from './parts.js';
 import { CASCO, Corpo, MOTO, OCULTO, OSSO, OSSOS, ROUPA, TORSO, sculptRider } from './rider.js';
 import { turned } from './wheel.js';
@@ -13,6 +14,9 @@ const BANCO = 19;
 const DISCO = 20;
 const LANTERNA = 21;
 const MOLA = 22;
+const VIDRO = 23;
+const BAU = 24;
+const PISCA = 25;
 
 const RAKE = -Math.atan2(-MOTO.up[2], MOTO.up[1]);
 /** ponto do garfo a `t` metros do eixo da roda, subindo. */
@@ -48,7 +52,24 @@ function hull(p, line, m, { n = 12, sides = 14, pow = 0.62 } = {}) {
   p.loft(rows, m);
 }
 
-function buildBike(cell) {
+/** o piloto é o mesmo em todas: esculpido uma vez por detalhe. */
+const pilotos = new Map();
+const piloto = (cell) => {
+  if (!pilotos.has(cell)) pilotos.set(cell, sculptRider(cell));
+  return pilotos.get(cell);
+};
+
+const TANQUE = [[0.985, 0.385, 0.04, 0.05, 0.045], [1.03, 0.32, 0.08, 0.13, 0.1], [1.042, 0.21, 0.1, 0.2, 0.115], [1.022, 0.09, 0.095, 0.2, 0.112], [0.985, -0.03, 0.07, 0.15, 0.095]];
+const ASSENTO = [[1.03, 0.15, 0.045, 0.04, 0.05], [1.0, 0.06, 0.062, 0.075, 0.075], [0.955, -0.12, 0.078, 0.085, 0.088], [0.94, -0.3, 0.084, 0.08, 0.092], [0.952, -0.48, 0.08, 0.068, 0.086], [0.972, -0.64, 0.06, 0.045, 0.07], [0.978, -0.7, 0.03, 0.02, 0.04]];
+/** abas do radiador: nascem no tanque e abrem para a frente. */
+const ABAS = {
+  low: [[-0.11, 0.83], [0.04, 0.765], [0.2, 0.68], [0.36, 0.665], [0.475, 0.735]], high: [[-0.11, 0.93], [0.05, 0.985], [0.2, 1.01], [0.35, 0.985], [0.49, 0.905]],
+  wide: (s, t) => lerp(0.094, 0.182, s ** 0.75) * (1 - 0.2 * (2 * t - 1) ** 2) - 0.03 * s * t,
+};
+
+function buildBike(cell, id) {
+  const line = MOTOS[id];
+  const has = (k) => !line?.sem?.includes(k);
   const few = cell > 0.024;
   const p = new Parts();
   p.plain = cell > 0.045;
@@ -68,7 +89,7 @@ function buildBike(cell) {
     p.bevel([q * 0.125, 0.4, -0.15], [0.022, 0.03, 0.028], 0.008, QUADRO);
     p.bevel([q * 0.19, 0.396, -0.17], [0.052, 0.009, 0.024], 0.004, 5);
     // radiadores atrás das abas
-    p.bevel([q * 0.092, 0.825, 0.315], [0.02, 0.09, 0.045], 0.008, MOTOR, { rx: RAKE * 0.35 });
+    if (has('radiador')) p.bevel([q * 0.092, 0.825, 0.315], [0.02, 0.09, 0.045], 0.008, MOTOR, { rx: RAKE * 0.35 });
   });
   p.path([[0, 0.93, 0.425], [0, 0.72, 0.425], [0, 0.54, 0.385]], 0.026, QUADRO, cano);
   p.lathe([0, 1.0, 0.405], [[0.0001, -0.02], [0.03, -0.02], [0.03, 0.02], [0.0001, 0.02]], 8, QUADRO, 1);
@@ -98,31 +119,37 @@ function buildBike(cell) {
     return [Math.cos(a) * 0.036, lerp(0.43, 0.63, t) + Math.sin(a) * 0.012, lerp(-0.218, -0.142, t) + Math.sin(a) * 0.034];
   }), 0.0062, MOLA, { sides: 5, seg: 1 });
   // escapamento: sai na frente do cilindro, contorna pela direita e termina na ponteira
-  p.path([[-0.025, 0.735, 0.24], [-0.045, 0.705, 0.335], [-0.085, 0.6, 0.355], [-0.118, 0.5, 0.27], [-0.13, 0.5, 0.11], [-0.128, 0.575, -0.06], [-0.12, 0.675, -0.2], [-0.115, 0.73, -0.29]], 0.021, 5, { sides: few ? 6 : 10, seg: few ? 3 : 6 });
-  p.path([[-0.115, 0.735, -0.29], [-0.116, 0.752, -0.34], [-0.122, 0.812, -0.56], [-0.132, 0.862, -0.76], [-0.136, 0.88, -0.83]], (t) => 0.048 * smooth(-0.05, 0.16, t) * (1 - 0.28 * smooth(0.9, 1, t)), 5, { sides: few ? 8 : 14, seg: few ? 2 : 5 });
-  p.path([[-0.1355, 0.878, -0.822], [-0.137, 0.885, -0.85]], 0.021, 6, { sides: 8, seg: 1 });
+  if (has('escape')) {
+    p.path([[-0.025, 0.735, 0.24], [-0.045, 0.705, 0.335], [-0.085, 0.6, 0.355], [-0.118, 0.5, 0.27], [-0.13, 0.5, 0.11], [-0.128, 0.575, -0.06], [-0.12, 0.675, -0.2], [-0.115, 0.73, -0.29]], 0.021, 5, { sides: few ? 6 : 10, seg: few ? 3 : 6 });
+    p.path([[-0.115, 0.735, -0.29], [-0.116, 0.752, -0.34], [-0.122, 0.812, -0.56], [-0.132, 0.862, -0.76], [-0.136, 0.88, -0.83]], (t) => 0.048 * smooth(-0.05, 0.16, t) * (1 - 0.28 * smooth(0.9, 1, t)), 5, { sides: few ? 8 : 14, seg: few ? 2 : 5 });
+    p.path([[-0.1355, 0.878, -0.822], [-0.137, 0.885, -0.85]], 0.021, 6, { sides: 8, seg: 1 });
+  }
   // pedal de freio e de câmbio
   p.path([[-0.135, 0.385, -0.12], [-0.15, 0.37, 0.0], [-0.155, 0.405, 0.06]], 0.008, 5, fio);
   p.path([[0.12, 0.425, -0.07], [0.145, 0.415, 0.0], [0.17, 0.42, 0.045]], 0.007, 5, fio);
 
   // ---------------------------------------------------------------- plásticos, tanque e banco
-  hull(p, [[0.985, 0.385, 0.04, 0.05, 0.045], [1.03, 0.32, 0.08, 0.13, 0.1], [1.042, 0.21, 0.1, 0.2, 0.115], [1.022, 0.09, 0.095, 0.2, 0.112], [0.985, -0.03, 0.07, 0.15, 0.095]], PLASTICO, { n: few ? 6 : 12, sides: few ? 10 : 18 });
-  p.lathe([0, 1.04, 0.235], [[0.03, -0.03], [0.03, 0.0], [0.0001, 0.0]], few ? 8 : 14, 1, 1);
-  p.tube([0, 1.03, 0.235], [0, 1.056, 0.238], 0.031, 0.029, 1, few ? 8 : 14);
-  p.tube([0, 1.056, 0.238], [0, 1.0565, 0.238], 0.029, 0.0005, 1, few ? 8 : 14);
-  hull(p, [[1.03, 0.15, 0.045, 0.04, 0.05], [1.0, 0.06, 0.062, 0.075, 0.075], [0.955, -0.12, 0.078, 0.085, 0.088], [0.94, -0.3, 0.084, 0.08, 0.092], [0.952, -0.48, 0.08, 0.068, 0.086], [0.972, -0.64, 0.06, 0.045, 0.07], [0.978, -0.7, 0.03, 0.02, 0.04]], BANCO, { n: few ? 9 : 20, sides: few ? 10 : 18, pow: 0.55 });
+  const tank = line?.tank ?? TANQUE;
+  hull(p, tank, PLASTICO, { n: few ? 6 : 12, sides: few ? 10 : 18 });
+  // tampa, no ponto mais alto do tanque
+  const lid = tank[2][0] - 1.042;
+  p.lathe([0, 1.04 + lid, 0.235], [[0.03, -0.03], [0.03, 0.0], [0.0001, 0.0]], few ? 8 : 14, 1, 1);
+  p.tube([0, 1.03 + lid, 0.235], [0, 1.056 + lid, 0.238], 0.031, 0.029, 1, few ? 8 : 14);
+  p.tube([0, 1.056 + lid, 0.238], [0, 1.0565 + lid, 0.238], 0.029, 0.0005, 1, few ? 8 : 14);
+  hull(p, line?.seat ?? ASSENTO, BANCO, { n: few ? 9 : 20, sides: few ? 10 : 18, pow: 0.55 });
   both((q) => {
-    // abas do radiador: nascem no tanque e abrem para a frente
-    p.panel(q, [[-0.11, 0.83], [0.04, 0.765], [0.2, 0.68], [0.36, 0.665], [0.475, 0.735]], [[-0.11, 0.93], [0.05, 0.985], [0.2, 1.01], [0.35, 0.985], [0.49, 0.905]],
-      (s, t) => lerp(0.094, 0.182, s ** 0.75) * (1 - 0.2 * (2 * t - 1) ** 2) - 0.03 * s * t, PLASTICO, { n: few ? 8 : 18, k: few ? 5 : 9, thick: 0.007 });
+    const { low, high, wide: open } = line?.abas ?? ABAS;
+    if (has('abas')) p.panel(q, low, high, open, PLASTICO, { n: few ? 8 : 18, k: few ? 5 : 9, thick: 0.007 });
     // laterais: a placa com o número
     const wide = q > 0 ? 0.012 : 0.056;
-    p.panel(q, [[-0.1, 0.7], [-0.24, 0.63], [-0.44, 0.655], [-0.64, 0.815]], [[-0.1, 0.885], [-0.26, 0.905], [-0.46, 0.918], [-0.67, 0.95]],
+    if (has('laterais')) p.panel(q, [[-0.1, 0.7], [-0.24, 0.63], [-0.44, 0.655], [-0.64, 0.815]], [[-0.1, 0.885], [-0.26, 0.905], [-0.46, 0.918], [-0.67, 0.95]],
       (s, t) => 0.1 + wide * smooth(0.02, 0.42, s) * smooth(1.12, 0.62, t) + 0.028 * Math.sin(s * Math.PI) * (1 - 0.6 * t) - 0.012 * t, PLACA, { n: few ? 6 : 14, k: few ? 4 : 7 });
   });
-  blade(p, [[0.93, -0.5, 0.082, 0.015], [0.955, -0.66, 0.1, 0.03], [1.005, -0.84, 0.095, 0.036], [1.052, -1.0, 0.078, 0.03], [1.07, -1.1, 0.05, 0.014]], PLASTICO, { n: few ? 7 : 16, k: few ? 4 : 8 });
-  p.bevel([0, 1.012, -1.005], [0.034, 0.013, 0.03], 0.008, LANTERNA, { rx: -0.25 });
-  p.bevel([0, 0.95, -0.985], [0.055, 0.045, 0.004], 0.003, 1, { rx: 0.35 });
+  if (has('rabeta')) {
+    blade(p, [[0.93, -0.5, 0.082, 0.015], [0.955, -0.66, 0.1, 0.03], [1.005, -0.84, 0.095, 0.036], [1.052, -1.0, 0.078, 0.03], [1.07, -1.1, 0.05, 0.014]], PLASTICO, { n: few ? 7 : 16, k: few ? 4 : 8 });
+    p.bevel([0, 1.012, -1.005], [0.034, 0.013, 0.03], 0.008, LANTERNA, { rx: -0.25 });
+    p.bevel([0, 0.95, -0.985], [0.055, 0.045, 0.004], 0.003, 1, { rx: 0.35 });
+  }
 
   // ---------------------------------------------------------------- guidão, mesas, máscara e para-lama dianteiro
   p.hold(OSSO.GUIDAO);
@@ -140,6 +167,7 @@ function buildBike(cell) {
     p.path([[q * (gx - 0.078), gy - 0.004, gz + 0.026], [q * (gx - 0.066), gy - 0.0033, gz + 0.0218]], 0.027, 1, { sides: few ? 6 : 10, seg: 1 });
     p.path([[q * 0.225, 1.25, 0.352], [q * 0.262, 1.25, 0.382], [q * 0.34, 1.245, 0.372], [q * 0.4, 1.24, 0.35]], 0.0055, 5, fio);
     p.bevel([q * 0.222, 1.252, 0.345], [0.02, 0.017, 0.022], 0.007, 1);
+    if (!has('protetor')) return;
     const n = few ? 5 : 11;
     const k = few ? 3 : 6;
     const guard = Array.from({ length: n + 1 }, (_, i) => {
@@ -158,10 +186,12 @@ function buildBike(cell) {
   p.bevel([0, 1.237, 0.352], [0.085, 0.021, 0.024], 0.012, PLASTICO);
   p.bevel([0, 1.215, 0.405], [0.032, 0.022, 0.012], 0.006, 1, { rx: 0.5 });
   // máscara com farol e número
-  blade(p, [[0.965, 0.6, 0.06, 0.02], [1.03, 0.578, 0.092, 0.05], [1.11, 0.545, 0.108, 0.06], [1.18, 0.508, 0.1, 0.055], [1.225, 0.478, 0.066, 0.03]], PLACA, { n: few ? 6 : 14, k: few ? 5 : 10, thick: 0.007, edge: 2 });
-  p.lamp(0, 1.035, 0.588, 0.054, 0.06, few ? 14 : 24);
+  if (has('mascara')) {
+    blade(p, [[0.965, 0.6, 0.06, 0.02], [1.03, 0.578, 0.092, 0.05], [1.11, 0.545, 0.108, 0.06], [1.18, 0.508, 0.1, 0.055], [1.225, 0.478, 0.066, 0.03]], PLACA, { n: few ? 6 : 14, k: few ? 5 : 10, thick: 0.007, edge: 2 });
+    p.lamp(0, 1.035, 0.588, 0.054, 0.06, few ? 14 : 24);
+  }
   // para-lama alto, preso na mesa de baixo
-  blade(p, [[0.8, 0.4, 0.05, 0.03], [0.885, 0.49, 0.062, 0.03], [0.925, 0.62, 0.074, 0.034], [0.918, 0.78, 0.078, 0.036], [0.878, 0.94, 0.068, 0.03], [0.832, 1.05, 0.04, 0.012]], PLASTICO, { n: few ? 8 : 20, k: few ? 4 : 8 });
+  if (has('paralama')) blade(p, [[0.8, 0.4, 0.05, 0.03], [0.885, 0.49, 0.062, 0.03], [0.925, 0.62, 0.074, 0.034], [0.918, 0.78, 0.078, 0.036], [0.878, 0.94, 0.068, 0.03], [0.832, 1.05, 0.04, 0.012]], PLASTICO, { n: few ? 8 : 20, k: few ? 4 : 8 });
   if (!few) {
     // mangueira do freio e cabos
     p.path([[-0.222, 1.248, 0.37], [-0.16, 1.17, 0.47], [0.05, 1.02, 0.52], [0.088, 0.9, 0.55]], 0.0045, 6, fio);
@@ -174,6 +204,7 @@ function buildBike(cell) {
     const x = q * 0.098;
     p.path([[x, ...fork(0.02)], [x, ...fork(0.62)]], 0.0225, 5, { sides: few ? 7 : 12, seg: 1 });
     p.bevel([x, ...fork(0.0, -0.004)], [0.021, 0.045, 0.034], 0.013, MOTOR, { rx: RAKE });
+    if (!has('guarda')) return;
     const n = few ? 3 : 7;
     const k = few ? 4 : 8;
     const guard = Array.from({ length: n + 1 }, (_, i) => {
@@ -233,7 +264,8 @@ function buildBike(cell) {
     });
     p.path(rim, 0.0068, 1, { sides: 6, seg: 1, caps: false });
   }
-  return join(sculptRider(cell), p, true);
+  line?.parts(p, few, { blade, hull, fork, both, hold: (b) => p.hold(b), OSSO, M: { PLASTICO, MOTOR, QUADRO, PLACA, BANCO, LANTERNA, VIDRO, BAU, PISCA } });
+  return join(piloto(cell), p, { bones: true });
 }
 
 // ------------------------------------------------------------------ pintura
@@ -253,8 +285,20 @@ const MORE = /* glsl */ `
       band = max(band, aa(0.29 - k));
     }
     if (o.y > 0.78 && (o.z > 0.53 || o.z < -0.45)) band = max(band, aa(abs(ax - 0.034) - 0.011));
+    if (uForm > 0.5 && o.z > -0.15 && o.z < 0.6 && o.y < 1.08) {
+      // filete no tanque; metade de baixo escura; garras; tanque baixo escuro; dois filetes
+      if (uForm < 1.5) band = aa(abs(o.y - 0.895 + (o.z - 0.1) * 0.12) - 0.009);
+      else if (uForm < 2.5) band = aa(o.y - 0.83 + o.z * 0.18);
+      else if (uForm < 3.5) band = aa(0.27 - abs(fract(o.z * 5.0 + o.y * 3.2) - 0.5) - (0.42 - o.z) * 0.62);
+      else if (uForm < 4.5) band = aa(max(o.y - 0.7, -1.0)) + aa(abs(o.y - 0.735) - 0.008);
+      else band = max(aa(abs(o.y - 0.9 - o.z * 0.16) - 0.012), aa(abs(o.y - 0.868 - o.z * 0.16) - 0.006));
+    }
     alb = mix(uColA, uColB, band);
-    if (o.y < 0.79 && o.z > 0.53) alb = uColC;
+    if (o.y < 0.79 && o.z > 0.53) {
+      // canela do garfo clara; para-lama colado na roda, na cor da moto
+      bool hug = uForm > 4.5 || (uForm > 0.5 && uForm < 1.5);
+      alb = hug ? mix(uColA, uColB, aa(abs(ax - 0.022) - 0.008)) : uColC;
+    }
     if (o.y > 1.18) alb = mix(uColB, uColA, aa(abs(o.y - 1.262) - 0.012));
     if (abs(on.x) > 0.45 && o.z > 0.0 && o.z < 0.53 && o.y < 1.03) {
       vec2 q = vec2(o.x > 0.0 ? -(o.z - 0.245) : (o.z - 0.245), o.y - 0.925);
@@ -360,6 +404,10 @@ const MORE = /* glsl */ `
       alb = mix(alb, uColA, aa(o.y - 1.085 - ax * 0.35));
       vec2 t = vec2(o.x, o.y - 1.152) / vec2(0.125, 0.105) + 0.5;
       if (on.z > 0.0 && t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0) alb = mix(alb, vec3(0.012), texture(uText, vec2(0.5 + t.x * 0.25, t.y * 0.5)).a);
+    } else if (o.z < -0.95) {
+      // plaquinha pendurada na rabeta
+      vec2 t = vec2(-o.x / 0.17 + 0.5, (o.y - 0.82) / 0.14 + 0.5);
+      if (t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0) alb = mix(alb, vec3(0.012), texture(uText, vec2(0.5 + t.x * 0.25, t.y * 0.5)).a);
     } else {
       float side = o.x > 0.0 ? -1.0 : 1.0;
       float k = o.z * 0.75 + o.y;
@@ -384,7 +432,19 @@ const MORE = /* glsl */ `
   } else if (m < 21.5) {
     alb = vec3(0.7, 0.02, 0.015); rough = 0.12; dirtBias = -0.3;
     emit += vec3(1.0, 0.045, 0.02) * (0.6 * uLampOn + uBrake * 5.5) * step(on.z, 0.3);
-  } else { alb = uColA; rough = 0.35; coat = 0.4; }
+  } else if (m < 22.5) { alb = uColA; rough = 0.35; coat = 0.4;
+  } else if (m < 23.5) {
+    // bolha: metade dos pixels deixa ver o que está atrás
+    float edge = max(smoothstep(0.88, 0.93, abs(vT.x * 2.0 - 1.0)), smoothstep(0.93, 0.96, vT.y));
+    if (ign(gl_FragCoord.xy + 7.0) < 0.5 * (1.0 - edge)) discard;
+    alb = mix(vec3(0.03, 0.045, 0.055), vec3(0.012), edge); glass = 1.0; coat = 1.0; rough = 0.05; f0 = 0.1; dirtBias = -0.4;
+  } else if (m < 24.5) {
+    // baú de alumínio com vincos e cantos pretos
+    float seam = smoothstep(0.38, 0.46, abs(fract(o.y * 13.0) - 0.5));
+    alb = vec3(0.4, 0.41, 0.42); metal = 0.85; rough = 0.42; coat = 0.0; ao *= 1.0 - 0.3 * seam;
+    float corner = step(0.165, abs(o.z + 0.66)) * step(o.y, 0.7);
+    alb = mix(alb, vec3(0.02), corner); metal *= 1.0 - corner;
+  } else { alb = vec3(0.75, 0.26, 0.02); rough = 0.15; coat = 1.0; emit += vec3(1.0, 0.36, 0.04) * uLampOn * 0.35; }
 `;
 
 // ------------------------------------------------------------------ roda raiada
@@ -457,6 +517,7 @@ const RODA = {
 export const MOTINHA = {
   hide: OCULTO,
   build: buildBike,
+  lines: MOTOS,
   cells: [0.0175, 0.021, 0.034, 0.055],
   bones: OSSOS,
   rig: Corpo,

@@ -1,6 +1,10 @@
-/** guarda no aparelho os ajustes, o veículo, os melhores tempos e as conquistas. sem permissão do navegador, vale só enquanto a página estiver aberta. */
+/**
+ * guarda no aparelho os ajustes, os veículos, o dinheiro, os melhores tempos e as conquistas.
+ * sem permissão do navegador, vale só enquanto a página estiver aberta.
+ */
 import { NIVEIS } from './ajuda.js';
 import { CONQUISTAS } from './conquistas.js';
+import { MODELOS, TIPOS, TODOS, montar, niveis } from './modelos.js';
 import { MAPS } from './routes.js';
 import { VEICULOS } from './veiculos.js';
 
@@ -17,6 +21,9 @@ const CHOICES = {
   vehicle: Object.keys(VEICULOS),
 };
 
+/** os de fábrica são de todo mundo desde o começo. */
+const FABRICA = Object.fromEntries(TIPOS.map((t) => [t, MODELOS[t][0].id]));
+
 /** aparelho com 2 gb de memória ou menos já começa na qualidade leve. */
 const small = (globalThis.navigator?.deviceMemory ?? 8) <= 2;
 
@@ -28,6 +35,8 @@ export const DEFAULTS = {
   best: {}, taught: false,
   /** nitidez que o aparelho aguentou em cada qualidade, de 0 a 1. */
   sharp: { leve: 1, media: 1, alta: 1 },
+  /** modelo em uso de cada tipo, os que foram comprados, o nível das peças de cada um e o dinheiro (nulo até abrir a conta). */
+  models: FABRICA, owned: [], parts: {}, cash: null,
   /** conquistas já alcançadas, e o que vai sendo somado para as outras. */
   feitos: [], soma: { metros: 0, desvios: 0, travessias: 0, placas: 0, recordes: 0 },
 };
@@ -40,7 +49,7 @@ export const cleanName = (text) => String(text ?? '').normalize('NFC').toUpperCa
 export const cleanNumber = (text) => String(text ?? '').replace(/\D/g, '').slice(0, 2);
 
 function valid(raw) {
-  const out = { ...DEFAULTS, best: {}, sharp: { ...DEFAULTS.sharp }, feitos: [], soma: { ...DEFAULTS.soma } };
+  const out = { ...DEFAULTS, best: {}, sharp: { ...DEFAULTS.sharp }, feitos: [], soma: { ...DEFAULTS.soma }, models: { ...FABRICA }, owned: [], parts: {} };
   if (!raw || typeof raw !== 'object') return out;
   const map = MAPS.find((m) => m.id === raw.map);
   if (map) {
@@ -55,6 +64,16 @@ function valid(raw) {
   for (const k of CHOICES.quality) if (raw.sharp?.[k] >= 0.2 && raw.sharp[k] <= 1) out.sharp[k] = raw.sharp[k];
   if (Array.isArray(raw.feitos)) out.feitos = CONQUISTAS.filter((c) => raw.feitos.includes(c.id)).map((c) => c.id);
   for (const k of Object.keys(out.soma)) if (Number.isFinite(raw.soma?.[k]) && raw.soma[k] > 0) out.soma[k] = raw.soma[k];
+  if (Array.isArray(raw.owned)) out.owned = TODOS.filter((m) => m.price && raw.owned.includes(m.id)).map((m) => m.id);
+  for (const t of TIPOS) {
+    const id = raw.models?.[t];
+    if (out.owned.includes(id) && MODELOS[t].some((m) => m.id === id)) out.models[t] = id;
+  }
+  for (const m of TODOS) {
+    const n = niveis(raw.parts?.[m.id]);
+    if (n.some(Boolean) && (!m.price || out.owned.includes(m.id))) out.parts[m.id] = n;
+  }
+  if (Number.isFinite(raw.cash) && raw.cash >= 0) out.cash = Math.floor(raw.cash);
   if (Number.isFinite(raw.volume)) out.volume = Math.min(1, Math.max(0, raw.volume));
   if (typeof raw.name === 'string') out.name = cleanName(raw.name).trim() || DEFAULTS.name;
   if (typeof raw.num === 'string') out.num = cleanNumber(raw.num) || DEFAULTS.num;
@@ -88,6 +107,16 @@ export class Guarda {
     } catch {
       // idem
     }
+  }
+
+  /** é seu: veio de fábrica ou foi comprado. */
+  owns(id) {
+    return this.data.owned.includes(id) || Object.values(FABRICA).includes(id);
+  }
+
+  /** o veículo pronto para correr, com o modelo escolhido e as peças dele. `id` = outro modelo, para só olhar. */
+  ride(type = this.data.vehicle, id = this.data.models[type]) {
+    return montar(type, id, this.data.parts[id]);
   }
 
   /** melhor tempo no percurso com o veículo escolhido agora, ou com outro. */

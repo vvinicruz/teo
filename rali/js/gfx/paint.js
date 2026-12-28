@@ -16,6 +16,7 @@ vec3 rigged(vec4 v) { return v.xyz; }
 export const BODY_VS = /* glsl */ `
 ${VS_COMMON}${RIG}
 in vec2 aMat;
+in vec3 aBase; // o mesmo ponto na forma de fábrica, onde a pintura é feita
 uniform mat4 uModel, uPrevModel;
 out vec3 vP; out vec3 vN; out vec3 vO; out vec3 vON; out vec2 vT; out vec2 vM;
 #ifdef RIG
@@ -23,7 +24,7 @@ uniform float uBlind; // 1 quando a câmera está no lugar da cabeça
 uniform vec4 uHide[4]; // osso que some (em w) e a junta para onde ele encolhe
 #endif
 void main() {
-  vO = position; vON = normal; vT = uv; vM = aMat;
+  vO = aBase; vON = normal; vT = uv; vM = aMat;
   vec3 at = position;
 #ifdef RIG
   if (uBlind > 0.5) for (int i = 0; i < 4; i++) at = mix(at, uHide[i].xyz, (abs(aRig.x - uHide[i].w) < 0.5 ? 1.0 - aRig.z : 0.0) + (abs(aRig.y - uHide[i].w) < 0.5 ? aRig.z : 0.0));
@@ -69,9 +70,10 @@ ${BASE}${SKY}${LIGHT}${HEAD}${OUT}
 in vec3 vP; in vec3 vN; in vec3 vO; in vec3 vON; in vec2 vT; in vec2 vM;
 uniform sampler2D uText;
 uniform vec3 uColA, uColB, uColC;
-uniform float uBrake, uLampOn, uGhost, uKind;
+uniform float uBrake, uLampOn, uGhost, uKind, uForm;
 ${grime(dirt)}
-float aa(float d) { float w = fwidth(d) * 0.75 + 1e-5; return 1.0 - smoothstep(-w, w, d); }
+// o teto evita um fio aceso na beira de cada "if", onde o vizinho não calculou a mesma conta
+float aa(float d) { float w = min(fwidth(d) * 0.75, 0.05) + 1e-5; return 1.0 - smoothstep(-w, w, d); }
 float quadD(vec2 p, vec2 a, vec2 b, vec2 c, vec2 d) {
   vec2 e0 = b - a, e1 = c - b, e2 = d - c, e3 = a - d;
   float x = dot(p - a, normalize(vec2(e0.y, -e0.x)));

@@ -115,9 +115,12 @@ in vec2 aMat;
 in mat4 iM;
 in mat4 iPrev;
 in vec4 iC; // cor do aro, giro
-out vec3 vP; out vec3 vN; out vec3 vO; out vec2 vT; out vec2 vM; flat out vec4 vC; flat out vec3 vAx; flat out float vG;
+out vec3 vP; out vec3 vN; out vec3 vO; out vec2 vT; out vec2 vM; flat out vec4 vC; flat out vec3 vAx; flat out float vG; flat out float vS;
 void main() {
-  vO = position; vT = uv; vM = aMat; vC = iC; vG = iPrev[3].w - 1.0;
+  vO = position; vT = uv; vM = aMat; vC = iC;
+  // canto da matriz: desenho do aro (inteiro) e transparência (fração)
+  float q = iPrev[3].w - 1.0;
+  vS = floor(q + 0.001); vG = (q - vS) / 0.99;
   vec3 p = (iM * vec4(position, 1.0)).xyz;
   vN = mat3(iM) * normal; vAx = mat3(iM) * vec3(1.0, 0.0, 0.0);
   vP = p;
@@ -131,10 +134,10 @@ export const WHEEL_DEPTH_VS = 'in mat4 iM;\nvoid main() { gl_Position = projecti
 export const wheelFS = ({ face, band }) => /* glsl */ `
 precision highp float; precision highp int; precision highp sampler2DShadow;
 ${BASE}${SKY}${LIGHT}${HEAD}${OUT}
-in vec3 vP; in vec3 vN; in vec3 vO; in vec2 vT; in vec2 vM; flat in vec4 vC; flat in vec3 vAx; flat in float vG;
+in vec3 vP; in vec3 vN; in vec3 vO; in vec2 vT; in vec2 vM; flat in vec4 vC; flat in vec3 vAx; flat in float vG; flat in float vS;
 uniform float uDirt; uniform vec3 uDirtCol;
 void main() {
-  if (vG > 0.0 && ign(gl_FragCoord.xy) < vG) discard;
+  if (vG > 0.004 && ign(gl_FragCoord.xy) < vG) discard;
   fxBegin(vP);
   vec3 N = normalize(vN), V = normalize(cameraPosition - vP);
   // sem o desfoque de movimento os raios da roda aparecem congelados, um a um
@@ -178,10 +181,12 @@ export const RODA_CARRO = {
     ],
     faces: [[[0.198, W * 0.42], [0.14, W * 0.62], [0.075, W * 0.72], [0.0001, W * 0.74]]],
   }),
-  face: /* glsl */ `    // oito raios grossos com furo no meio
+  face: /* glsl */ `    // três desenhos: oito raios grossos, cinco pontas de estrela e doze raios finos em v
     float r = vM.y;
-    float a = abs(fract(vT.x * 8.0) - 0.5) / 8.0 * TAU * r;
-    float wide = mix(0.021, 0.03, smoothstep(0.17, 0.05, r));
+    float many = vS < 0.5 ? 8.0 : vS < 1.5 ? 5.0 : 12.0;
+    float a = abs(fract(vT.x * many) - 0.5) / many * TAU * r;
+    float wide = vS < 0.5 ? mix(0.021, 0.03, smoothstep(0.17, 0.05, r)) : vS < 1.5 ? mix(0.024, 0.046, smoothstep(0.19, 0.06, r)) : 0.0115;
+    if (vS > 1.5) a = abs(abs(fract(vT.x * 12.0) - 0.5) / 12.0 * TAU * r - 0.05 * smoothstep(0.04, 0.19, r) * 0.55);
     float spoke = smoothstep(wide + 0.003, wide - 0.003, a);
     spoke = max(spoke, smoothstep(0.052, 0.046, r));
     spoke = max(spoke, smoothstep(0.178, 0.184, r));

@@ -192,7 +192,7 @@ export class Car {
       if (this.shift <= 0 && this.contact > 0.2) {
         if (rpm > redline * 0.965 && this.gear < S.gears.length) {
           this.gear++;
-          this.shift = 0.13;
+          this.shift = S.shift;
           this.shifted = 1;
         } else if (this.gear > 1 && rpm < redline * (this.gear > 2 ? 0.55 : 0.5)) {
           this.gear--;
@@ -226,8 +226,8 @@ export class Car {
     const capR = mr * Math.min(nr, S.axle);
     const stop = clamp(u / 1.2, -1, 1);
     const brake = reversing ? 0 : input.brake * S.mass * G * S.brake * stop;
-    let xf = clamp(drive * S.drive[0] - brake * S.brakes[0], -capF, capF);
-    let xr = clamp(drive * S.drive[1] - brake * S.brakes[1], -capR, capR);
+    let xf = clamp(drive * S.drive[0] - brake * S.brakes[0], -capF * S.bite, capF * S.hook);
+    let xr = clamp(drive * S.drive[1] - brake * S.brakes[1], -capR * S.bite, capR * S.hook);
     let latR = capR * Math.sqrt(Math.max(0.06, 1 - (0.8 * xr / Math.max(capR, 1)) ** 2));
     const latFcap = capF * Math.sqrt(Math.max(0.12, 1 - (0.72 * xf / Math.max(capF, 1)) ** 2));
     if (input.hand) {
@@ -574,12 +574,13 @@ export function hitShape(car, sh) {
   return hit;
 }
 
-/** batida entre dois carros. */
+/** batida entre dois veículos do mesmo tipo: o mais pesado empurra, o mais leve é empurrado. */
 export function hitCars(a, b) {
   const dx = a.x - b.x;
   const dz = a.z - b.z;
   const { half, r } = a.body;
-  const { mass, inertiaYaw } = a.spec;
+  const { mass: ma, inertiaYaw: ia } = a.spec;
+  const { mass: mb, inertiaYaw: ib } = b.spec;
   if (dx * dx + dz * dz > (2 * (half + r)) ** 2 + 1.4 || Math.abs(a.y - b.y) > 1.3) return 0;
   const ax = Math.sin(a.yaw) * half;
   const az = Math.cos(a.yaw) * half;
@@ -597,11 +598,12 @@ export function hitCars(a, b) {
   }
   nx /= dist;
   nz /= dist;
-  const push = Math.min(r * 2 - Math.min(dist, r * 2), 0.4) * 0.5;
-  a.x += nx * push;
-  a.z += nz * push;
-  b.x -= nx * push;
-  b.z -= nz * push;
+  const push = Math.min(r * 2 - Math.min(dist, r * 2), 0.4);
+  const share = mb / (ma + mb);
+  a.x += nx * push * share;
+  a.z += nz * push * share;
+  b.x -= nx * push * (1 - share);
+  b.z -= nz * push * (1 - share);
   const cx = (cp.ax + cp.bx) / 2;
   const cz = (cp.az + cp.bz) / 2;
   const va = [a.vx + a.yawRate * (cz - a.z), a.vz - a.yawRate * (cx - a.x)];
@@ -610,14 +612,14 @@ export function hitCars(a, b) {
   if (vn >= 0) return 0;
   const ra = (cz - a.z) * nx - (cx - a.x) * nz;
   const rb = (cz - b.z) * nx - (cx - b.x) * nz;
-  const inv = 2 / mass + (ra * ra + rb * rb) / inertiaYaw;
+  const inv = 1 / ma + 1 / mb + (ra * ra) / ia + (rb * rb) / ib;
   const j = (-1.3 * vn) / inv;
-  a.vx += (j * nx) / mass;
-  a.vz += (j * nz) / mass;
-  b.vx -= (j * nx) / mass;
-  b.vz -= (j * nz) / mass;
-  a.yawRate += ((ra * j) / inertiaYaw) * 0.6;
-  b.yawRate -= ((rb * j) / inertiaYaw) * 0.6;
+  a.vx += (j * nx) / ma;
+  a.vz += (j * nz) / ma;
+  b.vx -= (j * nx) / mb;
+  b.vz -= (j * nz) / mb;
+  a.yawRate += ((ra * j) / ia) * 0.6;
+  b.yawRate -= ((rb * j) / ib) * 0.6;
   const hit = -vn;
   for (const c of [a, b]) {
     if (hit > c.impact) c.impact = hit;
