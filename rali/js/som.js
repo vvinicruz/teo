@@ -560,6 +560,14 @@ export class Som {
   }
 
   /** torcida gritando. */
+  /** conquista nova: três notas curtas subindo, que não se confundem com o apito da largada nem com a chegada. */
+  award() {
+    [784, 988, 1319].forEach((f, i) => {
+      this.tone(f, f, 0.28, 0.07, 'triangle', this.master, i * 0.09);
+      this.tone(f * 2, f * 2, 0.2, 0.02, 'sine', this.master, i * 0.09);
+    });
+  }
+
   cheer(p) {
     for (let i = 0; i < 9; i++) this.burst('bandpass', 700 + Math.random() * 900, 900 + Math.random() * 700, 3.5, 1.4 + Math.random() * 1.4, 0.1 * p, Math.random() * 0.8);
   }

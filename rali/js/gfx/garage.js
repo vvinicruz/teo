@@ -5,6 +5,7 @@ import { MOTINHA } from './bike.js';
 import { CARRO } from './car.js';
 import { DEPTH_FS } from './glsl.js';
 import { BODY_DEPTH_VS, BODY_VS, bodyFS } from './paint.js';
+import { retire } from './textures.js';
 import { CAMINHONETE } from './truck.js';
 import { RODA_CARRO, WHEEL_DEPTH_VS, WHEEL_VS, wheelFS } from './wheel.js';
 
@@ -298,15 +299,10 @@ export class Garage {
 
   dispose() {
     for (const g of [this.group, this.shade, this.back]) g.removeFromParent();
-    for (const c of this.cars) {
-      c.mat.dispose();
-      c.dm.dispose();
-      c.text.dispose();
-    }
-    for (const w of [this.wheels, this.wheelsFar, this.wheelTwin, this.wheelCast]) {
-      w.geometry.dispose();
-      w.material.dispose();
-    }
+    const wheels = [this.wheels, this.wheelsFar, this.wheelTwin, this.wheelCast];
+    for (const c of this.cars) c.text.dispose();
+    for (const w of wheels) w.geometry.dispose();
+    retire(this.view.renderer, new Set([...this.cars.flatMap((c) => [c.mat, c.dm]), ...wheels.map((w) => w.material)]));
     for (const k of ['uHeadP', 'uHeadD', 'uTail']) this.view.G[k].value.forEach((v) => v.set(0, 0, 0, 0));
   }
 }

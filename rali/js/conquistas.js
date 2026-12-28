@@ -1,0 +1,207 @@
+/**
+ * taças e conquistas. aqui só há conta: quem desenha é o menu e o painel.
+ *
+ * taça = a melhor colocação em cada percurso, com qualquer veículo. sai dos tempos que já estavam guardados.
+ * conquista = um feito. `of` diz quanto já foi feito e `goal` quanto falta juntar; sem `of`, é a corrida que entrega.
+ */
+import { HAZARDS, MAPS, isNight } from './routes.js';
+import { FROTA } from './veiculos.js';
+
+export const PERCURSOS = MAPS.flatMap((map) => map.routes.map((route) => ({ map, route })));
+/** km/h, metros no ar, fração da pista e segundos: as medidas dos feitos de uma corrida só. */
+export const VELOZ = 150;
+export const SALTO = 30;
+const CEDO = 0.2;
+const TRIZ = 0.5;
+/** encostar de leve em outro carro, abaixo disto (m/s), não conta como batida. */
+const LEVE = 2;
+
+const wins = (g, list) => list.filter(({ map, route }) => g.place(map.id, route.id) === 1).length;
+const best = (g) => Math.min(...PERCURSOS.map(({ map, route }) => g.place(map.id, route.id) ?? 9));
+const land = (id, name, text) => {
+  const list = PERCURSOS.filter((p) => p.map.id === id);
+  return { id, name, text, goal: list.length, of: (g) => wins(g, list) };
+};
+
+export const CONQUISTAS = [
+  { id: 'chegada', name: 'bandeirada', text: 'termine uma corrida', goal: 1, of: (g) => (best(g) <= 4 ? 1 : 0) },
+  { id: 'podio', name: 'no pódio', text: 'chegue entre os três primeiros', goal: 1, of: (g) => (best(g) <= 3 ? 1 : 0) },
+  { id: 'vitoria', name: 'lugar mais alto', text: 'vença uma corrida', goal: 1, of: (g) => (best(g) === 1 ? 1 : 0) },
+  { id: 'frota', name: 'três chaves', text: 'termine uma corrida com cada veículo', goal: FROTA.length, of: (g) => FROTA.filter((v) => PERCURSOS.some(({ map, route }) => g.best(map.id, route.id, v.id))).length },
+  { id: 'limpa', name: 'pista limpa', text: 'termine sem bater em nada' },
+  { id: 'voo', name: 'sem asas', text: `voe mais de ${SALTO} metros em um salto` },
+  { id: 'veloz', name: 'pé embaixo', text: `passe de ${VELOZ} km/h` },
+  { id: 'virada', name: 'de trás para a frente', text: 'esteja em último na metade e vença' },
+  { id: 'ponta', name: 'de ponta a ponta', text: 'assuma a frente logo no começo e não perca mais' },
+  { id: 'triz', name: 'por um triz', text: 'vença por menos de meio segundo' },
+  { id: 'noite', name: 'coruja', text: 'vença uma corrida à noite' },
+  { id: 'dentro', name: 'olho na estrada', text: 'vença com a câmera de dentro do começo ao fim' },
+  { id: 'braco', name: 'no braço', text: 'termine uma corrida com a ajuda na direção desligada' },
+  { id: 'campeao', name: 'ritmo campeão', text: 'vença com os rivais no ritmo campeão' },
+  { id: 'queda', name: 'levanta e vai', text: 'caia da moto e ainda chegue ao pódio' },
+  { id: 'filme', name: 'atrás das câmeras', text: 'veja o filme das 12 técnicas até o fim' },
+  { id: 'desvios', name: 'olho vivo', text: 'passe por 60 obstáculos sem encostar', goal: 60, of: (g) => g.data.soma.desvios },
+  { id: 'travessias', name: 'pé molhado', text: 'atravesse um rio ou lago 10 vezes', goal: 10, of: (g) => g.data.soma.travessias },
+  { id: 'placas', name: 'desculpa, placa', text: 'derrube 15 placas', goal: 15, of: (g) => g.data.soma.placas },
+  { id: 'estrada', name: 'estrada longa', text: 'rode 50 km', goal: 50, unit: 'km', of: (g) => Math.floor(g.data.soma.metros / 1000) },
+  { id: 'recordes', name: 'cada vez mais rápido', text: 'melhore 5 vezes um tempo seu', goal: 5, of: (g) => g.data.soma.recordes },
+  land('serra', 'a serra é sua', 'vença todos os percursos da serra gelada'),
+  land('mata', 'a mata é sua', 'vença todos os percursos da mata fechada'),
+  land('chapada', 'a chapada é sua', 'vença todos os percursos da chapada'),
+  { id: 'estante', name: 'estante cheia', text: 'ganhe uma taça em cada percurso', goal: PERCURSOS.length, of: (g) => cups(g) },
+  { id: 'ouro', name: 'só ouro', text: 'vença todos os percursos', goal: PERCURSOS.length, of: (g) => wins(g, PERCURSOS) },
+];
+
+/** quantos percursos já têm taça. */
+export const cups = (g) => PERCURSOS.filter(({ map, route }) => (g.place(map.id, route.id) ?? 9) <= 3).length;
+
+export class Trofeus {
+  constructor(guarda) {
+    this.guarda = guarda;
+    this.race = null;
+    this.run = null;
+    /** conquistas que ainda não apareceram na tela. */
+    this.news = [];
+    // quem já jogava recebe de uma vez o que já tinha feito, sem uma fila de avisos
+    this.check();
+    this.news = [];
+  }
+
+  has(id) {
+    return this.guarda.data.feitos.includes(id);
+  }
+
+  give(id) {
+    if (this.has(id)) return;
+    const c = CONQUISTAS.find((x) => x.id === id);
+    this.guarda.set({ feitos: [...this.guarda.data.feitos, id] });
+    this.news.push(c);
+    this.run?.won.push(c);
+  }
+
+  /** entrega as que saem das taças e das somas. */
+  check() {
+    for (const c of CONQUISTAS) if (c.of && c.of(this.guarda) >= c.goal) this.give(c.id);
+  }
+
+  add(key, n = 1) {
+    this.guarda.data.soma[key] += n;
+    this.check();
+  }
+
+  /** as novas, uma vez só. */
+  take() {
+    const list = this.news;
+    if (list.length) this.news = [];
+    return list;
+  }
+
+  begin(race) {
+    const { track, player } = race;
+    this.race = race;
+    this.run = {
+      x: player.x, z: player.z, hits: 0, falls: 0, resets: 0, km: Math.floor(this.guarda.data.soma.metros / 1000),
+      /** de cada obstáculo: 0 = pela frente, 1 = encostou, 2 = já passou. */
+      marks: track.hazards.map(() => 0),
+      wet: track.zones.map(() => false),
+      up: null, half: false, last: false, front: null, inside: true, alone: true, won: [],
+    };
+  }
+
+  /** uma vez por quadro. `mode` = câmera escolhida, `help` = ajuda na direção ligada. */
+  step(mode, help) {
+    const { race, run } = this;
+    if (!run || race.state !== 'corrida') return;
+    const { soma } = this.guarda.data;
+    const me = race.player;
+    const moved = Math.hypot(me.x - run.x, me.z - run.z);
+    // um pulo grande é a volta para a pista, não estrada rodada
+    if (moved < 8) soma.metros += moved;
+    run.x = me.x;
+    run.z = me.z;
+    const km = Math.floor(soma.metros / 1000);
+    if (km !== run.km) {
+      run.km = km;
+      this.check();
+    }
+    if (me.speed * 3.6 > VELOZ) this.give('veloz');
+    if (me.airTime > 0) run.up ??= { x: me.x, z: me.z };
+    else if (run.up) {
+      if (Math.hypot(me.x - run.up.x, me.z - run.up.z) > SALTO) this.give('voo');
+      run.up = null;
+    }
+    if (mode !== 'capo') run.inside = false;
+    if (help) run.alone = false;
+    const done = race.progress();
+    const place = race.position();
+    if (!run.half && done >= 0.5) {
+      run.half = true;
+      run.last = place === race.cars.length;
+    }
+    run.front = place === 1 ? run.front ?? done : null;
+    this.pass(me.s);
+  }
+
+  /** obstáculos, rios e lagos que ficaram para trás. */
+  pass(s) {
+    const { run } = this;
+    const { hazards, zones } = this.race.track;
+    for (let i = 0; i < hazards.length; i++) {
+      const h = hazards[i];
+      if (run.marks[i] === 2 || s < h.s) continue;
+      if (s < h.s + (h.span ?? 3) + 4) continue;
+      const clean = run.marks[i] === 0;
+      run.marks[i] = 2;
+      if (clean && HAZARDS[h.type]?.block) this.add('desvios');
+    }
+    for (let i = 0; i < zones.length; i++) {
+      if (run.wet[i] || s < zones[i].s1 + 4) continue;
+      run.wet[i] = true;
+      this.add('travessias');
+    }
+  }
+
+  happen(e) {
+    const { race, run } = this;
+    if (!run || race.state !== 'corrida') return;
+    const me = race.player;
+    if (e.type === 'bate' && e.what !== 'muda' && (e.car === me || e.other === me)) {
+      if (e.what !== 'carro' || e.power > LEVE) run.hits++;
+      const i = race.track.hazards.findIndex((h) => h.type === e.what && Math.abs(h.s - me.s) < 20);
+      if (run.marks[i] === 0) run.marks[i] = 1;
+    } else if (e.type === 'tombo' && e.car === me) run.falls++;
+    else if (e.type === 'volta') {
+      run.resets++;
+      run.up = null;
+    }
+  }
+
+  /** chamado depois de guardar o tempo. devolve tudo que esta corrida rendeu. */
+  finish({ position, first, record }) {
+    const { race, run } = this;
+    const { track, cars, player, level } = race;
+    if (run.hits + run.falls + run.resets === 0) this.give('limpa');
+    if (run.falls > 0 && position <= 3) this.give('queda');
+    if (run.alone) this.give('braco');
+    if (position === 1) {
+      const gap = Math.min(...cars.filter((c) => c !== player).map((c) => (track.finishS - c.s) / Math.max(c.speed, 8)));
+      if (gap < TRIZ) this.give('triz');
+      if (run.last) this.give('virada');
+      if (run.front !== null && run.front <= CEDO) this.give('ponta');
+      if (isNight(track.route)) this.give('noite');
+      if (run.inside) this.give('dentro');
+      if (level.id === 'campeao') this.give('campeao');
+    }
+    if (record && !first) this.guarda.data.soma.recordes++;
+    this.check();
+    this.save();
+    this.run = null;
+    this.news = [];
+    return run.won;
+  }
+
+  /** a corrida parou no meio: o que foi somado até aqui vale. */
+  save() {
+    this.guarda.set({ soma: this.guarda.data.soma });
+  }
+}

@@ -1,4 +1,5 @@
-/** guarda no aparelho os ajustes, o veículo e os melhores tempos. sem permissão do navegador, vale só enquanto a página estiver aberta. */
+/** guarda no aparelho os ajustes, o veículo, os melhores tempos e as conquistas. sem permissão do navegador, vale só enquanto a página estiver aberta. */
+import { CONQUISTAS } from './conquistas.js';
 import { MAPS } from './routes.js';
 import { VEICULOS } from './veiculos.js';
 
@@ -25,6 +26,8 @@ export const DEFAULTS = {
   best: {}, taught: false,
   /** nitidez que o aparelho aguentou em cada qualidade, de 0 a 1. */
   sharp: { leve: 1, media: 1, alta: 1 },
+  /** conquistas já alcançadas, e o que vai sendo somado para as outras. */
+  feitos: [], soma: { metros: 0, desvios: 0, travessias: 0, placas: 0, recordes: 0 },
 };
 
 /** cada veículo tem os seus tempos. os do carro ficam no endereço antigo, para quem já jogava não perder nada. */
@@ -35,7 +38,7 @@ export const cleanName = (text) => String(text ?? '').normalize('NFC').toUpperCa
 export const cleanNumber = (text) => String(text ?? '').replace(/\D/g, '').slice(0, 2);
 
 function valid(raw) {
-  const out = { ...DEFAULTS, best: {}, sharp: { ...DEFAULTS.sharp } };
+  const out = { ...DEFAULTS, best: {}, sharp: { ...DEFAULTS.sharp }, feitos: [], soma: { ...DEFAULTS.soma } };
   if (!raw || typeof raw !== 'object') return out;
   const map = MAPS.find((m) => m.id === raw.map);
   if (map) {
@@ -46,6 +49,8 @@ function valid(raw) {
   for (const [k, list] of Object.entries(CHOICES)) if (list.includes(raw[k])) out[k] = raw[k];
   for (const k of ['auto', 'help', 'voice', 'taught']) if (typeof raw[k] === 'boolean') out[k] = raw[k];
   for (const k of CHOICES.quality) if (raw.sharp?.[k] >= 0.2 && raw.sharp[k] <= 1) out.sharp[k] = raw.sharp[k];
+  if (Array.isArray(raw.feitos)) out.feitos = CONQUISTAS.filter((c) => raw.feitos.includes(c.id)).map((c) => c.id);
+  for (const k of Object.keys(out.soma)) if (Number.isFinite(raw.soma?.[k]) && raw.soma[k] > 0) out.soma[k] = raw.soma[k];
   if (Number.isFinite(raw.volume)) out.volume = Math.min(1, Math.max(0, raw.volume));
   if (typeof raw.name === 'string') out.name = cleanName(raw.name).trim() || DEFAULTS.name;
   if (typeof raw.num === 'string') out.num = cleanNumber(raw.num) || DEFAULTS.num;
@@ -84,6 +89,16 @@ export class Guarda {
   /** melhor tempo no percurso com o veículo escolhido agora, ou com outro. */
   best(map, route, vehicle = this.data.vehicle) {
     return this.data.best[spot(map, route, vehicle)] ?? null;
+  }
+
+  /** melhor colocação no percurso, com qualquer veículo. */
+  place(map, route) {
+    let p = null;
+    for (const v of CHOICES.vehicle) {
+      const b = this.best(map, route, v);
+      if (b && (p === null || b.position < p)) p = b.position;
+    }
+    return p;
   }
 
   /** anota o resultado do veículo escolhido. devolve se foi recorde e qual era o tempo anterior. */

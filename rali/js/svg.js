@@ -1,0 +1,9 @@
+const NS = 'http://www.w3.org/2000/svg';
+
+/** cria um elemento de desenho, já com atributos e dentro de outro se for o caso. */
+export const svg = (tag, attrs = {}, parent = null) => {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  parent?.append(el);
+  return el;
+};

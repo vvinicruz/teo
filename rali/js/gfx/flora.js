@@ -5,6 +5,7 @@
 import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { TAU, clamp, lerp, rng } from '../util.js';
 import { BASE, HEAD, LIGHT, OUT, PACK, SKY, VS_COMMON } from './glsl.js';
+import { retire } from './textures.js';
 
 /** monta malhas vértice a vértice. ext = (tipo, oclusão, balanço, neve). */
 export class Mesher {
@@ -1270,11 +1271,12 @@ export class Flora {
   }
 
   dispose() {
-    for (const s of [...this.nearSets, this.midSet, this.farSet, this.castSet, this.tuftSet]) {
+    const sets = [...this.nearSets, this.midSet, this.farSet, this.castSet, this.tuftSet];
+    for (const s of sets) {
       s.mesh.removeFromParent();
       s.geo.dispose();
-      s.mesh.material.dispose();
     }
+    retire(this.view.renderer, new Set(sets.map((s) => s.mesh.material)));
     for (const m of this.twins) m.removeFromParent();
     this.shot.dispose();
     this.sunShot.dispose();

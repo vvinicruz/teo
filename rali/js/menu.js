@@ -1,9 +1,12 @@
-/** as páginas do caderno: escolher veículo e percurso, garagem, ajustes, técnicas, pausa e resultado. */
+/** as páginas do caderno: capa, escolha do percurso, troféus, garagem, ajustes, técnicas, pausa e resultado. */
+import { CONQUISTAS, PERCURSOS, cups } from './conquistas.js';
 import { PAINTS } from './gfx/garage.js';
 import { cleanName, cleanNumber, clock } from './guarda.js';
-import { fitRoute, svg } from './painel.js';
+import { fitRoute } from './painel.js';
 import { LEVELS } from './race.js';
 import { HAZARDS, MAPS, findRoute } from './routes.js';
+import { TACA, selo, taca } from './selos.js';
+import { svg } from './svg.js';
 import { TECNICAS, lineOf } from './tecnicas.js';
 import { FROTA, VEICULOS } from './veiculos.js';
 
@@ -29,14 +32,18 @@ function hazardsOf(route) {
   return [...seen].map(([type, n]) => ({ label: HAZARDS[type].label, n, block: HAZARDS[type].block }));
 }
 
+/** páginas que abrem por cima de outra e voltam para ela. */
+const FOLHAS = ['percursos', 'trofeus', 'garagem', 'ajustes', 'tecnicas'];
+
 export class Menu {
-  /** `act` = o que cada botão faz: pick, start, view, change, vehicle, paint, resume, restart, quit, film, toggle, all. */
+  /** `act` = o que cada botão faz: pick, start, view, change, vehicle, paint, resume, restart, quit, home, film, toggle, all. */
   constructor(root, guarda, act) {
     this.root = root;
     this.guarda = guarda;
     this.act = act;
     this.page = 'inicio';
-    this.back = 'inicio';
+    /** por onde a pessoa veio, para o voltar. */
+    this.trail = [];
     this.$ = (sel) => root.querySelector(sel);
     this.fleet();
     this.home();
@@ -52,22 +59,36 @@ export class Menu {
   }
 
   command(name) {
-    const { act } = this;
-    if (name === 'voltar') this.go(this.back);
-    else if (name === 'garagem' || name === 'ajustes' || name === 'tecnicas') {
-      this.back = this.page;
+    if (name === 'voltar') this.leave();
+    else if (FOLHAS.includes(name)) {
+      const trail = [...this.trail, this.page];
       this.go(name);
-    } else act[name]?.();
+      this.trail = trail;
+    } else this.act[name]?.();
+  }
+
+  /** o voltar: para a página de antes ou, na pausa, no resultado e no erro, para fora da corrida. */
+  leave() {
+    if (!FOLHAS.includes(this.page)) {
+      if (this.page !== 'inicio') this.act.home();
+      return;
+    }
+    const { trail } = this;
+    this.go(trail.pop() ?? 'inicio');
+    this.trail = trail;
   }
 
   /** abre uma página. o foco vai para o título, para o leitor de tela acompanhar. */
   go(page, quiet = false) {
     this.page = page;
+    this.trail = [];
     this.root.hidden = page === null;
     for (const v of this.root.querySelectorAll('[data-pagina]')) v.hidden = v.dataset.pagina !== page;
     this.root.dataset.aberta = page ?? '';
     if (page === 'tecnicas') this.refreshTechs();
-    if (page === 'inicio') this.refresh();
+    if (page === 'percursos') this.refresh();
+    if (page === 'inicio') this.cover();
+    if (page === 'trofeus') this.trophies();
     if (page) {
       const body = this.root.querySelector(`[data-pagina="${page}"]`);
       body.querySelector('.rolagem')?.scrollTo(0, 0);
@@ -78,7 +99,7 @@ export class Menu {
 
   // ------------------------------------------------------------------ veículo
 
-  /** a escolha aparece no início e na garagem, sempre com a mesma resposta. */
+  /** a escolha aparece antes de correr e na garagem, sempre com a mesma resposta. */
   fleet() {
     for (const box of this.root.querySelectorAll('[data-frota]')) {
       for (const v of FROTA) {
@@ -118,7 +139,54 @@ export class Menu {
     }
   }
 
-  // ------------------------------------------------------------------ início
+  // ------------------------------------------------------------------ capa
+
+  cover() {
+    const n = cups(this.guarda);
+    this.$('#capa-tacas').textContent = `${n} de ${PERCURSOS.length} taças`;
+  }
+
+  // ------------------------------------------------------------------ troféus
+
+  trophies() {
+    const { guarda } = this;
+    this.$('#tacas-quantas').textContent = `${cups(guarda)} de ${PERCURSOS.length}`;
+    this.$('#estante').replaceChildren(...MAPS.map((m) => {
+      const box = make('div');
+      const shelf = make('ul', 'prateleira');
+      shelf.append(...m.routes.map((r) => {
+        const place = guarda.place(m.id, r.id);
+        const li = make('li');
+        li.append(taca(place), make('span', '', r.name), make('span', 'so-leitor', TACA[place] ?? (place ? 'sem taça ainda' : 'percurso ainda não corrido')));
+        return li;
+      }));
+      box.append(make('h4', '', m.name), shelf);
+      return box;
+    }));
+    const has = new Set(guarda.data.feitos);
+    this.$('#feitos-quantos').textContent = `${has.size} de ${CONQUISTAS.length}`;
+    this.$('#feitos').replaceChildren(...CONQUISTAS.map((c) => this.feat(c, has.has(c.id))));
+  }
+
+  /** uma conquista na lista: já feita ou, se é de juntar, com o tanto que falta. */
+  feat(c, done) {
+    const li = make('li', done ? 'feito' : '');
+    const text = make('div');
+    text.append(make('strong', '', c.name), make('span', 'frase', c.text));
+    if (done) text.append(make('span', 'so-leitor', 'conquistada'));
+    else if (c.goal > 1) {
+      const n = Math.min(c.goal, c.of(this.guarda));
+      const bar = make('span', 'andamento');
+      const track = make('i');
+      track.style.setProperty('--f', (n / c.goal).toFixed(3));
+      bar.append(track, `${n} de ${c.goal}${c.unit ? ` ${c.unit}` : ''}`);
+      text.append(bar);
+    }
+    li.append(selo(c.id), text);
+    return li;
+  }
+
+  // ------------------------------------------------------------------ percursos
 
   home() {
     const tabs = this.$('#mapas');
@@ -148,7 +216,7 @@ export class Menu {
     this.act.tap();
     this.guarda.set({ map, route });
     this.refresh();
-    this.act.pick(map, route);
+    this.act.pick();
   }
 
   refresh() {
@@ -176,7 +244,7 @@ export class Menu {
         const text = make('span', 'percurso-texto');
         const hz = hazardsOf(r);
         const extra = make('span', 'percurso-mais');
-        extra.append(make('span', '', r.blurb), make('span', 'obstaculos', `no caminho: ${hz.map((h) => h.label).join(', ')}`));
+        extra.append(make('span', '', r.blurb), make('span', 'obstaculos', `no caminho: ${hz.map((h) => h.label.replace(' na pista', '')).join(', ')}`));
         text.append(make('strong', '', r.name), make('span', '', `${r.when}, ${km(fit.length - 150)}`), extra);
         const time = make('span', 'percurso-tempo');
         l.append(i, draw, text, time);
@@ -247,7 +315,7 @@ export class Menu {
     this.$('#form-garagem').addEventListener('submit', (e) => {
       e.preventDefault();
       document.activeElement?.blur();
-      this.go('inicio');
+      this.leave();
     });
   }
 
@@ -314,10 +382,16 @@ export class Menu {
 
   result(r, rows) {
     this.$('#fim-lugar').textContent = `${ORDINAL[r.position - 1]} lugar`;
+    this.$('#fim-taca').replaceChildren(...(TACA[r.position] ? [taca(r.position), make('span', 'so-leitor', TACA[r.position])] : []));
+    const feats = this.$('#fim-feitos');
+    feats.hidden = !r.news.length;
+    // muitas de uma vez: só os nomes, para a classificação não sumir lá embaixo
+    feats.toggleAttribute('data-muitas', r.news.length > 2);
+    feats.replaceChildren(...r.news.map((c) => this.feat(c, true)));
     this.$('#fim-tempo').textContent = clock(r.time);
     const d = r.previous === null ? 0 : Math.abs(r.time - r.previous);
     const gap = d.toFixed(1).replace('.', ',');
-    this.$('#fim-nota').textContent = r.first ? 'primeiro tempo marcado neste percurso' : r.record ? `seu novo recorde, ${gap} s mais rápido` : `a ${gap} s do seu melhor`;
+    this.$('#fim-nota').textContent = r.first ? 'primeiro tempo aqui' : r.record ? `seu novo recorde, ${gap} s mais rápido` : `a ${gap} s do seu melhor`;
     this.$('#fim-onde').textContent = `${r.map.name}, ${r.route.name}, ${r.kind.by}`;
     const i = r.map.routes.indexOf(r.route);
     const next = r.map.routes[i + 1] ? { map: r.map, route: r.map.routes[i + 1] } : (() => {

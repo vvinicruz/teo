@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three-0.187.0.min.js';
 import { Ajuda } from './ajuda.js';
 import { Camera } from './camera.js';
 import { EMBALO, dirigir, formar, roteiro, segurar } from './cenas.js';
+import { Trofeus } from './conquistas.js';
 import { Copiloto } from './copiloto.js';
 import { Driver } from './driver.js';
 import { Garage, PAINTS, RIVAL_PAINTS } from './gfx/garage.js';
@@ -35,7 +36,7 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const DIRT = { serra: [0.16, 0.62], mata: [0.12, 0.85], chapada: [0.1, 0.7] };
 
 export class Jogo {
-  /** `ui` recebe os avisos: progress, live, failed, lost, count, message, frame, finish, results, table, film, filmEnd. */
+  /** `ui` recebe os avisos: progress, live, failed, lost, count, message, award, frame, finish, results, table, film, filmEnd. */
   constructor({ canvas, guarda, som, controles, ui }) {
     this.canvas = canvas;
     this.guarda = guarda;
@@ -43,6 +44,7 @@ export class Jogo {
     this.controles = controles;
     this.ui = ui;
     this.fx = new Tecnicas();
+    this.trofeus = new Trofeus(guarda);
     /** menu | corrida | pausa | fim | filme */
     this.state = 'menu';
     this.scene = 'inicio';
@@ -269,6 +271,8 @@ export class Jogo {
     renderer.setRenderTarget(view.post.main);
     const scenes = [[view.main, view.camera], [view.mirrored, view.camera], [view.still, view.c0.lens], [view.casters, view.c0.cam]];
     if (view.overlay) scenes.push([view.overlay, view.camera]);
+    // a cópia da sombra só trabalha quando o carro anda: pronta aqui, não engasga a largada
+    scenes.push([view.quad.with(view.roll), view.quad.cam]);
     for (let i = 0; i < scenes.length; i++) {
       await Promise.race([renderer.compileAsync(...scenes[i]).catch(() => {}), wait(9000)]);
       if (stale()) return;
@@ -321,6 +325,7 @@ export class Jogo {
     this.fx.set(this.fx.on);
     this.film = null;
     this.grid();
+    this.trofeus.begin(this.race);
     this.camera.snap();
     this.state = 'corrida';
     this.shown = false;
@@ -336,6 +341,7 @@ export class Jogo {
     this.som.play(false);
     this.camera.turn = undefined;
     this.keep();
+    this.trofeus.save();
     return true;
   }
 
@@ -530,7 +536,10 @@ export class Jogo {
       const wet = c.axles[1][0].surf.kind === 'agua' && c.speed > 5;
       this.dirt[i] = wet ? damp(this.dirt[i], 0.2, 0.5, dt) : Math.min(top, this.dirt[i] + dt * Math.abs(c.speed) * (0.00022 + this.poses[i].off * 0.0011));
     });
-    for (const e of race.drain()) this.happen(e);
+    for (const e of race.drain()) {
+      if (this.state === 'corrida') this.trofeus.happen(e);
+      this.happen(e);
+    }
     for (const c of race.cars) this.scrape(c, dt);
     if (me.landing > 0) {
       const v = me.landing;
@@ -620,7 +629,8 @@ export class Jogo {
     this.ending = 0;
     this.camera.turn = undefined;
     const mark = this.guarda.record(map.id, route.id, time, position);
-    this.result = { position, time, ...mark, map, route, kind };
+    const news = this.trofeus.finish({ position, ...mark });
+    this.result = { position, time, ...mark, map, route, kind, news };
     this.ui.finish(this.result);
   }
 
@@ -678,14 +688,19 @@ export class Jogo {
     this.place(dt, film);
     this.draw(dt, moving ? dt : state === 'menu' ? dt : 0);
     this.listen(dt);
-    if (state === 'corrida') this.ui.frame(this, dt);
+    if (state === 'corrida') {
+      this.trofeus.step(this.guarda.data.camera, this.guarda.data.help);
+      this.ui.frame(this, dt);
+    }
     if (film) {
       this.ui.film(this, film, film.pin ? this.spot(film.pin) : null, dt);
       if (film.done) {
+        this.trofeus.give('filme');
         this.leaveFilm();
         this.ui.filmEnd();
       }
     }
+    for (const c of this.trofeus.take()) this.ui.award(c);
     if (race.state === 'chegada' && state === 'corrida') {
       this.ending += dt;
       if (this.ending > 2.6) {
@@ -770,7 +785,9 @@ export class Jogo {
     const down = stage.update(view.camera, race.cars, live);
     for (const k of down) {
       particles.burst(k.x, k.y + 0.5, k.z, 4, race.player.vx * 0.6, race.player.vz * 0.6, P.LASCA);
-      this.som.twig(Math.hypot(k.x - me.x, k.z - me.z));
+      const far = Math.hypot(k.x - me.x, k.z - me.z);
+      this.som.twig(far);
+      if (far < 3.2 && this.state === 'corrida') this.trofeus.add('placas');
     }
     if (live > 0) particles.update(live, race.cars, view.camera, race.moving);
     this.storm(live);

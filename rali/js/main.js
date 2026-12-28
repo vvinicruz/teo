@@ -17,8 +17,9 @@ function start(saved) {
   const { data } = guarda;
   const som = new Som();
   som.volume = data.volume;
-  const painel = new Painel($('hud'));
+  const painel = new Painel($('hud'), $('premio'));
   let waiting = null; // o que fazer assim que o percurso ficar pronto
+  let broken = false; // deu erro e nada está sendo montado
   let teachT = 0;
   let mute = null;
 
@@ -56,6 +57,10 @@ function start(saved) {
       }
     },
     message: (text, long) => painel.message(text, long),
+    award(c) {
+      som.award();
+      painel.award(c);
+    },
     frame(game, dt) {
       const call = painel.update(game, dt);
       if (call?.fresh && data.voice) som.say(call.now.say);
@@ -106,10 +111,9 @@ function start(saved) {
   const act = {
     tap: () => som.tap(),
     state: () => jogo.fx.on,
-    pick(map, route) {
-      photo(map, route);
+    pick() {
       waiting = null;
-      jogo.load(map, route, 420);
+      travel(420);
     },
     start() {
       som.start();
@@ -117,6 +121,8 @@ function start(saved) {
     },
     view(name) {
       body.dataset.tela = name ?? 'corrida';
+      // saiu da página enquanto o percurso era montado: desistiu de largar
+      if (waiting && name && name !== 'percursos') forget();
       jogo.scene = name === 'garagem' ? 'garagem' : 'inicio';
       frame();
     },
@@ -127,10 +133,9 @@ function start(saved) {
         if (jogo.state !== 'menu') {
           painel.show(null);
           jogo.quit();
-          menu.back = 'inicio';
+          menu.trail = [];
         }
-        photo(data.map, data.route);
-        jogo.rebuild();
+        revive();
       }
       else if (key === 'voice' && data.voice) som.say('voz ligada');
       apply();
@@ -154,6 +159,11 @@ function start(saved) {
     quit() {
       painel.show(null);
       jogo.quit();
+      menu.go('percursos');
+    },
+    home() {
+      painel.show(null);
+      jogo.quit();
       menu.go('inicio');
     },
     next() {
@@ -161,9 +171,8 @@ function start(saved) {
       const { map, route } = menu.next;
       guarda.set({ map: map.id, route: route.id });
       jogo.quit();
-      menu.go('inicio');
-      photo(map.id, route.id);
-      jogo.load(map.id, route.id);
+      menu.go('percursos');
+      travel();
       whenReady(race);
     },
     toggle: (i) => jogo.live && jogo.toggle(i),
@@ -174,22 +183,20 @@ function start(saved) {
     },
     film() {
       som.start();
+      if (jogo.state !== 'menu') jogo.quit();
       // o filme passa no percurso do lago, como no vídeo; sem lago por perto não há o que espelhar
       const { map, route } = findRoute(data.map, data.route);
       if (!/!(lago|vau)/.test(route.path)) {
         const wet = map.routes.find((r) => /!(lago|vau)/.test(r.path));
         guarda.set({ map: map.id, route: wet.id });
-        photo(map.id, wet.id);
-        menu.go('inicio');
-        jogo.load(map.id, wet.id);
+        travel();
       }
+      if (!jogo.live) menu.go('percursos');
       whenReady(film);
     },
-    async retry() {
-      menu.go('inicio');
-      photo(data.map, data.route);
-      if (jogo.view) await jogo.rebuild();
-      else open();
+    retry() {
+      menu.go('percursos');
+      revive();
     },
   };
 
@@ -202,7 +209,32 @@ function start(saved) {
     if (jogo.live) return fn();
     waiting = fn;
     menu.progress(jogo.progress ?? 0, 'abrindo o mapa', true);
+    if (broken) revive();
     return undefined;
+  }
+
+  function forget() {
+    waiting = null;
+    menu.progress(jogo.live ? 1 : jogo.progress ?? 0, 'abrindo o mapa', false);
+  }
+
+  /** leva para o percurso escolhido. */
+  function travel(delay) {
+    photo(data.map, data.route);
+    if (broken) revive();
+    else jogo.load(data.map, data.route, delay);
+  }
+
+  /** monta tudo do zero no percurso escolhido: troca de qualidade ou volta depois de um erro. */
+  async function revive() {
+    broken = false;
+    photo(data.map, data.route);
+    if (!jogo.view) return open();
+    try {
+      return await jogo.rebuild();
+    } catch (error) {
+      return blind(error);
+    }
   }
 
   function race() {
@@ -244,16 +276,18 @@ function start(saved) {
     if (e.defaultPrevented || e.repeat || (e.code !== 'Escape' && !(e.code === 'KeyP' && menu.page === 'pausa'))) return;
     if (jogo.state === 'filme') pause();
     else if (menu.page === 'pausa') act.resume();
-    else if (['garagem', 'tecnicas', 'ajustes'].includes(menu.page)) menu.go(menu.back);
+    else if (menu.page && menu.page !== 'inicio') menu.leave();
     else return;
     e.preventDefault();
   });
+  $('b-sair').addEventListener('click', pause);
   $('b-camera').addEventListener('click', () => {
     jogo.action('camera');
     menu.sync('camera');
   });
 
   function trouble(title, text, button) {
+    broken = true;
     $('erro-titulo').textContent = title;
     $('erro-texto').textContent = text;
     $('erro-botao').textContent = button;
@@ -291,12 +325,17 @@ function start(saved) {
     jogo.camera.free = { x: (x0 + x1) / w - 1, y: 1 - (y0 + y1) / h, w: Math.max(0.2, (x1 - x0) / w), h: Math.max(0.2, (y1 - y0) / h) };
   }
 
-  async function open() {
+  function blind(error) {
+    console.error(error);
+    waiting = null;
+    trouble('este navegador não abriu o 3d', 'o jogo usa webgl 2. atualize o navegador ou tente em outro aparelho.', 'tentar de novo');
+  }
+
+  function open() {
     try {
       jogo.open();
     } catch (error) {
-      console.error(error);
-      trouble('este navegador não abriu o 3d', 'o jogo usa webgl 2. atualize o navegador ou tente em outro aparelho.', 'tentar de novo');
+      blind(error);
       return;
     }
     frame();

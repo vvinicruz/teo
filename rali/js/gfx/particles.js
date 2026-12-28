@@ -5,6 +5,7 @@
 import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { clamp, lerp } from '../util.js';
 import { BASE, HEAD, LIGHT, SKY } from './glsl.js';
+import { retire } from './textures.js';
 
 /** famílias de partícula: cada uma tem uma cor por mapa. */
 export const P = { CHAO: 0, AGUA: 1, FUMACA: 2, FOGO: 3, LASCA: 4, FAISCA: 5 };
@@ -551,12 +552,9 @@ export class Particles {
   }
 
   dispose() {
-    for (const s of [this.puffs, this.chips]) {
-      s.geo.dispose();
-      s.mat.dispose();
-    }
+    for (const s of [this.puffs, this.chips]) s.geo.dispose();
     this.fall.geometry.dispose();
-    this.fall.material.dispose();
+    retire(this.view.renderer, [this.puffs.mat, this.chips.mat, this.fall.material]);
     if (this.view.overlay === this.scene) this.view.overlay = null;
   }
 }

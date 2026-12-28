@@ -43,6 +43,7 @@
       <p id="legenda-en" lang="en"></p>
     </div>
     <svg id="linha-guia" aria-hidden="true"></svg>
+    <button type="button" class="volta" id="b-sair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar</button>
     <div id="dica" hidden>
       <span class="dedo" aria-hidden="true"></span>
       <p id="dica-texto"></p>
@@ -67,11 +68,26 @@ de mão</button>
     </div>
   </div>
 
+  <div id="premio" role="status"></div>
+
   <aside id="folha" aria-label="menu">
     <section data-pagina="inicio">
+      <div class="capa">
+        <h1 class="so-leitor" tabindex="-1" data-foco>rali bravo</h1>
+        <button type="button" class="principal" data-faz="percursos">jogar</button>
+        <nav class="blocos" aria-label="menu">
+          <button type="button" data-faz="trofeus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v6a4 4 0 0 1-8 0zM8 5.5H4.5v1.2A3.4 3.4 0 0 0 8 10.2M16 5.5h3.5v1.2a3.4 3.4 0 0 1-3.5 3.5M12 14v3M8 20v-3h8v3z"></path></svg><span>troféus<small id="capa-tacas"></small></span></button>
+          <button type="button" data-faz="garagem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20V9.2L12 4.5l8.5 4.7V20M7.5 20v-7h9v7M7.5 16.5h9"></path></svg><span>garagem<small data-veiculo="name"></small></span></button>
+          <button type="button" data-faz="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"></path><circle cx="15.5" cy="7" r="2.4"></circle><circle cx="8.5" cy="17" r="2.4"></circle></svg><span>ajustes<small>direção e som</small></span></button>
+          <button type="button" data-faz="tecnicas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8.5 4.5L12 13 3.5 8.5zM4 12.6l8 4.2 8-4.2M4 16.4l8 4.1 8-4.1"></path></svg><span>12 técnicas<small>ver o filme</small></span></button>
+        </nav>
+      </div>
+    </section>
+
+    <section data-pagina="percursos" hidden>
+      <header class="cabeca"><button type="button" class="volta" data-faz="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar</button><h2 tabindex="-1" data-foco>escolha o percurso</h2></header>
       <div class="rolagem">
-        <h1 class="so-leitor" tabindex="-1" data-foco>rali bravo: escolha o veículo e o percurso</h1>
-        <fieldset class="veiculos" data-frota="inicio"><legend class="so-leitor">veículo</legend></fieldset>
+        <fieldset class="veiculos" data-frota="percursos"><legend class="so-leitor">veículo</legend></fieldset>
         <fieldset class="abas" id="mapas"><legend class="so-leitor">mapa</legend></fieldset>
         <p id="mapa-frase" class="apoio"></p>
         <fieldset id="percursos"><legend class="so-leitor">percurso</legend></fieldset>
@@ -79,19 +95,24 @@ de mão</button>
       </div>
       <div class="rodape" id="pe">
         <button type="button" class="principal" id="largar" data-faz="start"><span id="largar-texto">largar</span></button>
-        <nav class="atalhos" aria-label="mais opções">
-          <button type="button" data-faz="garagem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20V9.2L12 4.5l8.5 4.7V20M7.5 20v-7h9v7M7.5 16.5h9"></path></svg>garagem</button>
-          <button type="button" data-faz="tecnicas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8.5 4.5L12 13 3.5 8.5zM4 12.6l8 4.2 8-4.2M4 16.4l8 4.1 8-4.1"></path></svg>12 técnicas</button>
-          <button type="button" data-faz="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"></path><circle cx="15.5" cy="7" r="2.4"></circle><circle cx="8.5" cy="17" r="2.4"></circle></svg>ajustes</button>
-        </nav>
         <p id="preparo" class="so-leitor" role="status"></p>
+      </div>
+    </section>
+
+    <section data-pagina="trofeus" hidden>
+      <header class="cabeca"><button type="button" class="volta" data-faz="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar</button><h2 tabindex="-1" data-foco>troféus</h2></header>
+      <div class="rolagem">
+        <div class="titulo"><h3>taças</h3><p id="tacas-quantas"></p></div>
+        <div id="estante"></div>
+        <div class="titulo"><h3>conquistas</h3><p id="feitos-quantos"></p></div>
+        <ul id="feitos"></ul>
       </div>
     </section>
 
     <section data-pagina="garagem" hidden>
       <form id="form-garagem">
+        <header class="cabeca"><button type="button" class="volta" data-faz="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar</button><h2 tabindex="-1" data-foco>garagem</h2></header>
         <div class="rolagem">
-          <h2 tabindex="-1" data-foco data-veiculo="your">seu carro</h2>
           <fieldset class="veiculos" data-frota="garagem"><legend class="so-leitor">veículo</legend></fieldset>
           <p class="apoio" data-veiculo="line" aria-live="polite"></p>
           <fieldset id="pinturas"><legend>pintura</legend></fieldset>
@@ -105,8 +126,8 @@ de mão</button>
     </section>
 
     <section data-pagina="tecnicas" hidden>
+      <header class="cabeca"><button type="button" class="volta" data-faz="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar</button><h2 tabindex="-1" data-foco>12 técnicas</h2></header>
       <div class="rolagem">
-        <h2 tabindex="-1" data-foco>as 12 técnicas</h2>
         <p class="apoio">cada uma deixa o jogo um pouco mais real. ligue e desligue para ver a diferença: a mudança sai <span data-veiculo="from">do carro</span> como uma onda verde.</p>
         <div class="tecnicas-acoes">
           <button type="button" class="secundario" data-faz="film">mostrar uma por uma</button>
@@ -115,12 +136,11 @@ de mão</button>
         </div>
         <ul id="lista-tecnicas"></ul>
       </div>
-      <div class="rodape"><button type="button" class="principal" data-faz="voltar">voltar</button></div>
     </section>
 
     <section data-pagina="ajustes" hidden>
+      <header class="cabeca"><button type="button" class="volta" data-faz="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar</button><h2 tabindex="-1" data-foco>ajustes</h2></header>
       <div class="rolagem">
-        <h2 tabindex="-1" data-foco>ajustes</h2>
         <fieldset class="linha-escolha"><legend>direção no toque</legend><div class="segmento">
           <label><input type="radio" name="steer" value="arrastar" data-ajuste="steer"><span>arrastar o dedo</span></label>
           <label><input type="radio" name="steer" value="setas" data-ajuste="steer"><span>setas</span></label>
@@ -161,10 +181,10 @@ de mão</button>
           </dl>
         </div>
       </div>
-      <div class="rodape"><button type="button" class="principal" data-faz="voltar">voltar</button></div>
     </section>
 
     <section data-pagina="pausa" hidden>
+      <header class="cabeca"><button type="button" class="volta" data-faz="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar ao menu</button></header>
       <div class="rolagem">
         <h2 tabindex="-1" data-foco>pausa</h2>
         <button type="button" class="principal" data-faz="resume">continuar</button>
@@ -180,9 +200,13 @@ de mão</button>
     </section>
 
     <section data-pagina="fim" hidden>
+      <header class="cabeca"><button type="button" class="volta" data-faz="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar ao menu</button></header>
       <div class="rolagem">
-        <h2 id="fim-lugar" tabindex="-1" data-foco></h2>
-        <p class="fim-tempo"><b id="fim-tempo"></b><span id="fim-nota"></span></p>
+        <div class="fim-topo">
+          <span id="fim-taca"></span>
+          <div><h2 id="fim-lugar" tabindex="-1" data-foco></h2><p class="fim-tempo"><b id="fim-tempo"></b><span id="fim-nota"></span></p></div>
+        </div>
+        <ul id="fim-feitos" aria-label="conquistas desta corrida"></ul>
         <table><caption id="fim-onde"></caption><tbody id="fim-tabela"></tbody></table>
       </div>
       <div class="rodape">
@@ -195,6 +219,7 @@ de mão</button>
     </section>
 
     <section data-pagina="erro" hidden>
+      <header class="cabeca"><button type="button" class="volta" data-faz="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar ao menu</button></header>
       <div class="rolagem">
         <h2 id="erro-titulo" tabindex="-1" data-foco></h2>
         <p id="erro-texto" class="apoio"></p>

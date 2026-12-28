@@ -1,0 +1,54 @@
+/** desenhos das taças e o selo de cada conquista, em traço, no mesmo jeito do resto do caderno. */
+import { svg } from './svg.js';
+
+const METAL = { 1: 'ouro', 2: 'prata', 3: 'bronze' };
+/** como cada colocação é dita. */
+export const TACA = { 1: 'taça de ouro', 2: 'taça de prata', 3: 'taça de bronze' };
+
+/** a taça de uma colocação. sem colocação de pódio, fica só o contorno do lugar vago. */
+export function taca(place, cls = 'taca') {
+  const metal = METAL[place];
+  const el = svg('svg', { viewBox: '0 0 48 48', class: `${cls} ${metal ?? 'vaga'}`, 'aria-hidden': 'true' });
+  svg('path', { class: 'alca', d: 'M14 11H7.5v2.5A7.5 7.5 0 0 0 15 21M34 11h6.5v2.5A7.5 7.5 0 0 1 33 21' }, el);
+  svg('path', { class: 'corpo', d: 'M13.5 6.5h21V17a10.5 10.5 0 0 1-21 0zM21.5 27h5v7h-5zM16 34h16v7.5H16z' }, el);
+  if (!metal) return el;
+  svg('path', { class: 'luz', d: 'M18 10.5V17a6.4 6.4 0 0 0 1.7 4.4' }, el);
+  svg('text', { x: 24, y: 20.6, 'text-anchor': 'middle' }, el).textContent = String(place);
+  return el;
+}
+
+const SELOS = {
+  chegada: 'M5.5 21V4M5.5 5H18l-2.8 4L18 13H5.5',
+  podio: 'M3 20v-6h6M9 20V8h6v12M15 11h6v9M2 20h20',
+  vitoria: 'M4.5 19h15M4 15.5L3 7l5 4 4-6.5L16 11l5-4-1 8.5z',
+  frota: 'M11.6 12.4L4 20M6.6 17.4l2.6 2.6M9 15l2 2M19.5 8.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0z',
+  limpa: 'M12 3l7.5 3v5.2c0 4.8-3.1 7.9-7.5 9.8-4.4-1.9-7.5-5-7.5-9.8V6zM8.6 11.8l2.5 2.5 4.6-5',
+  voo: 'M3 20h7.5l3-5M14.5 11.5c1.4-3.4 3.6-5 6.5-5M17.6 3.4L21 6.5l-3 3.4M3 15h3M3 10h5',
+  veloz: 'M4.6 18a9 9 0 1 1 14.8 0M12 13.5l4.4-5.2M12 6.8v.1M6.6 12.6h.1M17.4 12.6h.1',
+  virada: 'M12 19V5M6 10.5L12 4.5l6 6M5 21h14',
+  ponta: 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4M12 9v6',
+  triz: 'M20 13.5a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM12 9v4.5l3 2M9.5 2.5h5M12 2.5v3',
+  noite: 'M19.6 14.6A8.2 8.2 0 1 1 9.8 4.4a6.6 6.6 0 0 0 9.8 10.2zM17 4v3M15.5 5.5h3',
+  dentro: 'M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  braco: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0zM14.4 12a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0zM12 14.4v6.1M9.7 11.2L3.9 9.6M14.3 11.2l5.8-1.6',
+  campeao: 'M12 3.4l2.6 5.5 6 .8-4.4 4.2 1.1 6L12 17l-5.3 2.9 1.1-6-4.4-4.2 6-.8z',
+  queda: 'M4 20.5h16M6 16.5c0-6 4-9.5 10-9.5M12.6 3.5L16.2 7l-3.6 3.5',
+  filme: 'M3.5 10h17v10h-17zM3.5 10l1.3-5.6 16 1.2L20.5 10M9.3 4.8L8 10M14.8 5.2L13.5 10',
+  desvios: 'M5 21c0-6 5-5 7.5-9s0-6.5 5-7.5M14 3l4 1.2L16.6 8M4 5.5l4.5 4.5M8.5 5.5L4 10',
+  travessias: 'M3 9c3-3 6 3 9 0s6-3 9 0M3 15.5c3-3 6 3 9 0s6-3 9 0',
+  placas: 'M8.5 21L12 10M5.2 3.6l14.4 4L18 13.2l-14.4-4z',
+  estrada: 'M7 21l3-17.5M17 21L14 3.5M12 5v2M12 10.5V13M12 16.5v3.5',
+  recordes: 'M3 17.5l6-6 4 4 8-9M15 6.5h6v6',
+  serra: 'M2.5 19.5L9.5 6l4 7.2L16 9.8l5.5 9.7zM7.2 10.6l2.2 1.6 2.2-1.6',
+  mata: 'M5 19.5C4 9.5 10 4.5 20 4.5c0 10-5 16-15 15zM5 19.5c3-5.5 6-8.5 10-10.5',
+  chapada: 'M2.5 19.5h19M4.5 19.5l2-9.5h6.5l1 4h4.5l1 5.5M9 10l-.4 4',
+  estante: 'M8 4h8v5a4 4 0 0 1-8 0zM8 5.5H4.5v1.2A3.3 3.3 0 0 0 8 10M16 5.5h3.5v1.2A3.3 3.3 0 0 1 16 10M12 13v4M3 20h18M9 17h6v3H9z',
+  ouro: 'M17.5 15a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0zM8.6 10.6L5.5 3h5L12 7l1.5-4h5l-3.1 7.6M12 12.6v4.8M10.7 13.7l1.3-1.1',
+};
+
+/** o selo redondo da conquista. */
+export function selo(id) {
+  const el = svg('svg', { viewBox: '0 0 24 24', class: 'selo', 'aria-hidden': 'true' });
+  svg('path', { d: SELOS[id] }, el);
+  return el;
+}

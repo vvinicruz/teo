@@ -1,16 +1,10 @@
 /** o painel por cima da corrida: posição, barra de 12 traços e velocidade como no vídeo, mais mini-mapa e avisos do navegador. */
 import { clock } from './guarda.js';
 import { RIVAL_PAINTS } from './gfx/garage.js';
+import { selo } from './selos.js';
+import { svg } from './svg.js';
 import { sketch } from './track.js';
 import { clamp } from './util.js';
-
-const NS = 'http://www.w3.org/2000/svg';
-export const svg = (tag, attrs = {}, parent = null) => {
-  const el = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  parent?.append(el);
-  return el;
-};
 
 /** encaixa o traçado num quadrado de lado `size`. */
 export function fitRoute(route, size, pad) {
@@ -57,9 +51,13 @@ const HAZARD = {
 };
 
 export class Painel {
-  constructor(root) {
+  constructor(root, prize) {
     const $ = (id) => root.querySelector(`#${id}`);
     this.root = root;
+    this.prize = prize;
+    /** conquistas esperando a vez de aparecer. */
+    this.queue = [];
+    this.showing = false;
     this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica') };
     this.segs = Array.from({ length: 12 }, () => {
       const i = document.createElement('i');
@@ -84,6 +82,7 @@ export class Painel {
   route(route) {
     const { map } = this.el;
     map.replaceChildren();
+    this.slow = 0;
     const fit = fitRoute(route, 72, 7);
     this.fit = fit;
     svg('path', { d: fit.d, class: 'fundo' }, map);
@@ -98,6 +97,7 @@ export class Painel {
     this.root.dataset.modo = mode ?? '';
     this.root.hidden = !mode;
     this.was = {};
+    this.slow = 0;
     this.el.big.dataset.n = '';
     this.el.big.textContent = '';
     this.el.toast.removeAttribute('data-on');
@@ -196,6 +196,27 @@ export class Painel {
     toast.setAttribute('data-on', '');
     clearTimeout(this.toastT);
     this.toastT = setTimeout(() => toast.removeAttribute('data-on'), long ? 3400 : 1700);
+  }
+
+  /** conquista nova: entra pelo canto, uma de cada vez, sem parar a corrida. */
+  award(c) {
+    this.queue.push(c);
+    if (!this.showing) this.nextAward();
+  }
+
+  nextAward() {
+    const c = this.queue.shift();
+    this.showing = !!c;
+    if (!c) return;
+    const { prize } = this;
+    const text = document.createElement('p');
+    text.append(Object.assign(document.createElement('span'), { textContent: 'conquista' }), Object.assign(document.createElement('strong'), { textContent: c.name }));
+    prize.replaceChildren(selo(c.id), text);
+    prize.setAttribute('data-on', '');
+    setTimeout(() => {
+      prize.removeAttribute('data-on');
+      setTimeout(() => this.nextAward(), 260);
+    }, 2900);
   }
 
   /** legenda grande do filme, com a linha apontando para onde a técnica aparece. */

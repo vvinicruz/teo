@@ -6,7 +6,7 @@ import { Flora } from './flora.js';
 import { Props } from './props.js';
 import { buildMountains, buildRibbon, buildTerrain, groundMaterials } from './ground.js';
 import { STILL_FS } from './glsl.js';
-import { makeTextures } from './textures.js';
+import { makeTextures, retire } from './textures.js';
 import { SKIES } from './sky.js';
 
 /** cor média do chão de cada mapa: é a luz que rebate de baixo para cima. */
@@ -39,8 +39,7 @@ export class Stage {
     yield [0.16, 'espalhando as árvores'];
     this.world = populate(track, view.q.trees);
     yield [0.3, map.id === 'serra' ? 'cobrindo tudo de neve' : map.id === 'mata' ? 'molhando o barro' : 'levantando a poeira'];
-    const tex = makeTextures(view.renderer, view.quad, mapIndex, view.q.tex, view.aniso);
-    this.tex = tex;
+    const tex = this.skins(mapIndex);
     const own = { ...view.own };
     for (const k of ['side', 'road', 'rock']) {
       own[`u${k[0].toUpperCase()}${k.slice(1)}`] = { value: tex[k].texture };
@@ -83,6 +82,16 @@ export class Stage {
     };
     view.mover = (q) => this.props.move(q);
     yield [0.96, 'chamando a torcida'];
+  }
+
+  /** as texturas do chão são do mapa, não do percurso: só refaz quando o mapa muda. */
+  skins(mapIndex) {
+    const { view } = this;
+    if (view.skins?.mapIndex !== mapIndex) {
+      for (const t of Object.values(view.skins?.tex ?? {})) t.dispose();
+      view.skins = { mapIndex, tex: makeTextures(view.renderer, view.quad, mapIndex, view.q.tex, view.aniso) };
+    }
+    return view.skins.tex;
   }
 
   /** devolve as placas derrubadas neste quadro. */
@@ -128,9 +137,7 @@ export class Stage {
       g.traverse((o) => o.geometry?.dispose());
       g.removeFromParent();
     }
-    if (this.ground) for (const m of Object.values(this.ground)) m.dispose();
-    for (const t of Object.values(this.tex ?? {})) t.dispose();
-    for (const m of this.trash) m.dispose();
+    retire(this.view.renderer, [...Object.values(this.ground ?? {}), ...this.trash]);
     this.view.caster = null;
     this.view.mover = null;
   }

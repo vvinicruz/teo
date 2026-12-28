@@ -363,6 +363,12 @@ export class Quad {
     this.cam = new THREE.Camera();
   }
 
+  /** a cena já com este material, para compilar antes de precisar dele. */
+  with(material) {
+    this.mesh.material = material;
+    return this.scene;
+  }
+
   draw(renderer, material, target) {
     this.mesh.material = material;
     renderer.setRenderTarget(target);
@@ -381,6 +387,32 @@ export const fsMat = (fragmentShader, uniforms = {}, extra = {}) => new THREE.Sh
   glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader, uniforms,
   depthTest: false, depthWrite: false, ...extra,
 });
+
+const codes = new Map();
+const codeOf = (text) => {
+  if (!codes.has(text)) codes.set(text, codes.size);
+  return codes.get(text);
+};
+const kept = new WeakMap();
+
+/**
+ * aposenta materiais que saíram de cena. o primeiro de cada código fica guardado, oco, só para o programa compilado
+ * continuar valendo: voltar a um mapa já visto não compila nada de novo.
+ */
+export function retire(renderer, mats) {
+  if (!kept.has(renderer)) kept.set(renderer, new Set());
+  const seen = kept.get(renderer);
+  for (const m of mats) {
+    const id = `${codeOf(m.vertexShader)}/${codeOf(m.fragmentShader)}/${m.side}/${m.blending}/${m.transparent}/${JSON.stringify(m.defines ?? null)}`;
+    if (seen.has(id)) {
+      m.dispose();
+      continue;
+    }
+    seen.add(id);
+    // sem as entradas ele não segura textura nem malha na memória
+    for (const k of Object.keys(m.uniforms)) delete m.uniforms[k];
+  }
+}
 
 function target(w, h, type, filter, wrapS = THREE.RepeatWrapping) {
   return new THREE.WebGLRenderTarget(w, h, {
@@ -422,9 +454,7 @@ export function makeTextures(renderer, quad, mapIndex, size, aniso) {
     out[name] = C;
     out[`${name}N`] = N;
   }
-  hm.dispose();
-  cm.dispose();
-  nm.dispose();
+  retire(renderer, [hm, cm, nm]);
   return out;
 }
 

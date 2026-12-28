@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { TAU, clamp, lerp, rng } from '../util.js';
 import { BASE, DEPTH_FS, HEAD, LIGHT, OUT, PACK, SKY, STILL_FS, VS_COMMON } from './glsl.js';
 import { Mesher, NEAR_FS, NEAR_VS, bough, frond, leafCard } from './flora.js';
-import { ROCK_M } from './textures.js';
+import { ROCK_M, retire } from './textures.js';
 
 const norm = (a) => {
   const l = Math.hypot(...a) || 1;
@@ -1029,7 +1029,7 @@ export class Props {
 
   dispose() {
     for (const g of [this.group, this.shade, this.rest, this.back]) g.removeFromParent();
-    for (const m of this.mats) m.dispose();
+    retire(this.view.renderer, new Set(this.mats));
     for (const g of [...this.geos, ...this.sets]) g.dispose();
     this.text.dispose();
   }

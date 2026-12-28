@@ -169,6 +169,10 @@ export const HAZARDS = {
   vau: { label: 'rio na pista', block: false },
 };
 
+/** céus em que se corre de farol aceso, no escuro. */
+const NIGHTS = ['aurora', 'luar'];
+export const isNight = (route) => NIGHTS.includes(route.sky);
+
 export const findRoute = (mapId, routeId) => {
   const map = MAPS.find((m) => m.id === mapId) ?? MAPS[0];
   const route = map.routes.find((r) => r.id === routeId) ?? map.routes[0];
