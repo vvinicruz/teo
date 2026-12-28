@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 
 const caixa = new Map();
-globalThis.localStorage = { getItem: (k) => caixa.get(k) ?? null, setItem: (k, v) => caixa.set(k, String(v)) };
+globalThis.localStorage = { getItem: (k) => caixa.get(k) ?? null, setItem: (k, v) => caixa.set(k, String(v)), removeItem: (k) => caixa.delete(k) };
 const { DEFAULTS, Guarda } = await import('../js/guarda.js');
 const KEY = 'rali:v1';
 const abre = (dados) => {
@@ -61,10 +61,57 @@ const casos = {
     assert.deepEqual(abre().data.sharp, { leve: 1, media: 0.71, alta: 0.64 });
     assert.deepEqual(abre({ sharp: { leve: 0, media: 7, alta: 'x', outra: 0.5 } }).data.sharp, DEFAULTS.sharp);
   },
+  'só quem nunca jogou nem escolheu a qualidade tem a placa medida': () => {
+    const pronto = (dados) => abre(dados).data.tuned;
+    caixa.clear();
+    assert.equal(new Guarda().data.tuned, false);
+    assert.equal(pronto({ quality: 'media', sharp: { media: 0.8 } }), false);
+    assert.equal(pronto({ quality: 'leve' }), true);
+    assert.equal(pronto({ quality: 'alta' }), true);
+    assert.equal(pronto({ best: { 'serra/lago': { time: 100, position: 3 } } }), true);
+    assert.equal(pronto({ tuned: true }), true);
+    assert.equal(pronto({ tuned: 'sim', quality: 'turbo' }), false);
+  },
+  'a medida da placa escolhe a qualidade, e nunca aumenta a nitidez que já tinha baixado': () => {
+    const g = abre({ sharp: { leve: 0.7, media: 0.9 } });
+    g.tune({ quality: 'leve', sharp: 1 });
+    assert.deepEqual([g.data.tuned, g.data.quality, g.data.sharp], [true, 'leve', { leve: 0.7, media: 0.9, alta: 1 }]);
+    g.tune({ quality: 'leve', sharp: 0.5 });
+    const outra = abre();
+    assert.deepEqual([outra.data.tuned, outra.data.quality, outra.data.sharp.leve], [true, 'leve', 0.5]);
+  },
+  'depois que a placa cai, volta na leve. se já era leve, na menor nitidez': () => {
+    const g = abre({ quality: 'alta', best: { 'mata/rio': { time: 98.4, position: 2 } }, cash: 900 });
+    g.ease();
+    assert.deepEqual([g.data.quality, g.data.sharp], ['leve', { leve: 1, media: 1, alta: 1 }]);
+    g.ease();
+    assert.deepEqual([g.data.quality, g.data.sharp], ['leve', { leve: 0.5, media: 1, alta: 1 }]);
+    // o resto não muda
+    assert.deepEqual([abre().best('mata', 'rio'), abre().data.cash], [{ time: 98.4, position: 2 }, 900]);
+  },
+  'página derrubada enquanto abria: a próxima vem mais leve, uma vez só. se terminou de abrir, nada muda': () => {
+    const g = abre({ quality: 'media', best: { 'mata/rio': { time: 98.4, position: 2 } } });
+    g.opening(true);
+    g.opening(false);
+    assert.equal(abre().data.quality, 'media');
+    g.opening(true);
+    assert.equal(abre().data.quality, 'leve');
+    assert.deepEqual([abre().data.quality, abre().data.sharp.leve], ['leve', 1]);
+    g.opening(true);
+    assert.equal(abre().data.sharp.leve, 0.5);
+    assert.deepEqual(abre().best('mata', 'rio'), { time: 98.4, position: 2 });
+  },
   'navegador sem armazenamento: vale enquanto a página estiver aberta': () => {
     const certo = globalThis.localStorage;
-    globalThis.localStorage = { getItem() { throw new Error('bloqueado'); }, setItem() { throw new Error('bloqueado'); } };
+    const nao = () => {
+      throw new Error('bloqueado');
+    };
+    globalThis.localStorage = { getItem: nao, setItem: nao, removeItem: nao };
     const g = new Guarda();
+    g.opening(true);
+    g.opening(false);
+    g.ease();
+    assert.equal(g.data.quality, 'leve');
     g.set({ vehicle: 'moto' });
     g.record('chapada', 'poeira', 88, 1);
     assert.equal(g.best('chapada', 'poeira').time, 88);

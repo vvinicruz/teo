@@ -294,29 +294,25 @@ out vec2 vUv;
 void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 
-const PICK = /* glsl */ `
-uniform int uKind;
-Mat pick(vec2 uv) {
-  if (uKind == 0) return side(uv);
-  if (uKind == 1) return road(vec2((uv.x - 0.5) * ${ROAD_W.toFixed(1)}, uv.y * ${ROAD_L.toFixed(1)}));
-  return rock(uv);
+/** a conta de um piso é cara: sai uma vez só, com o relevo e a cor juntos. `call` = a função do piso. */
+const SURFACE_FS = (map, call) => /* glsl */ `
+#define MAP ${map}
+precision highp float; precision highp int;
+in vec2 vUv;
+layout(location = 0) out vec4 oH;
+layout(location = 1) out vec4 oC;
+${BASE}${TILE_NOISE}${SURFACES}
+void main() {
+  Mat m = ${call};
+  oH = vec4(m.h, m.rough, m.mask, 1.0);
+  oC = vec4(sqrt(sat(m.alb)), m.mask);
 }
 `;
 
-const HEIGHT_FS = (map) => /* glsl */ `
-#define MAP ${map}
-precision highp float; precision highp int;
-in vec2 vUv; out vec4 o;
-${BASE}${TILE_NOISE}${SURFACES}${PICK}
-void main() { Mat m = pick(vUv); o = vec4(m.h, m.rough, m.mask, 1.0); }
-`;
-
-const COLOR_FS = (map) => /* glsl */ `
-#define MAP ${map}
-precision highp float; precision highp int;
-in vec2 vUv; out vec4 o;
-${BASE}${TILE_NOISE}${SURFACES}${PICK}
-void main() { Mat m = pick(vUv); o = vec4(sqrt(sat(m.alb)), m.mask); }
+const COPY_FS = /* glsl */ `
+precision highp float;
+uniform sampler2D uSrc; out vec4 o;
+void main() { o = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); }
 `;
 
 const NORMAL_FS = /* glsl */ `
@@ -414,54 +410,65 @@ export function retire(renderer, mats) {
   }
 }
 
-function target(w, h, type, filter, wrapS = THREE.RepeatWrapping) {
+function target(w, h, type, filter, wrapS = THREE.RepeatWrapping, count = 1) {
   return new THREE.WebGLRenderTarget(w, h, {
-    type, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: true,
+    count, type, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: true,
     minFilter: filter, magFilter: THREE.LinearFilter, wrapS, wrapT: THREE.RepeatWrapping,
   });
 }
 
-/** monta todas as texturas de um mapa. `size` = 1024 (alto) ou 512 (leve). */
-export function makeTextures(renderer, quad, mapIndex, size, aniso) {
-  const hm = fsMat(HEIGHT_FS(mapIndex), { uKind: { value: 0 } });
-  const cm = fsMat(COLOR_FS(mapIndex), { uKind: { value: 0 } });
+/**
+ * monta em `out` todas as texturas de um mapa, uma por vez. `size` = 1024 (alto) ou 512 (leve).
+ * é um gerador: devolve a fração pronta depois de cada uma.
+ */
+export async function * makeTextures(vez, quad, mapIndex, size, aniso, out) {
   const nm = fsMat(NORMAL_FS, {
     uH: { value: null }, uPx: { value: new THREE.Vector2() }, uMeters: { value: new THREE.Vector2() }, uCav: { value: 14 },
   });
-  const out = {};
+  const cm = fsMat(COPY_FS, { uSrc: { value: null } });
   const kinds = [
-    ['side', 0, size, size, SIDE_M, SIDE_M, 16],
-    ['road', 1, size, size * 2, ROAD_W, ROAD_L, 22],
-    ['rock', 2, size, size, ROCK_M, ROCK_M, 5],
+    ['side', 'side(vUv)', size, size, SIDE_M, SIDE_M, 16],
+    ['road', `road(vec2((vUv.x - 0.5) * ${ROAD_W.toFixed(1)}, vUv.y * ${ROAD_L.toFixed(1)}))`, size, size * 2, ROAD_W, ROAD_L, 22],
+    ['rock', 'rock(vUv)', size, size, ROCK_M, ROCK_M, 5],
   ];
-  for (const [name, kind, w, h, mx, my, cav] of kinds) {
+  let done = 0;
+  for (const [name, call, w, h, mx, my, cav] of kinds) {
     const wrap = name === 'road' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-    const H = target(w, h, THREE.HalfFloatType, THREE.LinearMipmapLinearFilter, wrap);
-    hm.uniforms.uKind.value = kind;
-    quad.draw(renderer, hm, H);
-    const C = target(w, h, THREE.UnsignedByteType, THREE.LinearMipmapLinearFilter, wrap);
-    C.texture.anisotropy = aniso;
-    cm.uniforms.uKind.value = kind;
-    quad.draw(renderer, cm, C);
-    const N = target(w, h, THREE.UnsignedByteType, THREE.LinearMipmapLinearFilter, wrap);
-    N.texture.anisotropy = aniso;
-    nm.uniforms.uH.value = H.texture;
-    nm.uniforms.uPx.value.set(1 / w, 1 / h);
-    nm.uniforms.uMeters.value.set(mx, my);
-    nm.uniforms.uCav.value = cav;
-    quad.draw(renderer, nm, N);
-    H.dispose();
-    out[name] = C;
-    out[`${name}N`] = N;
+    const skin = (k) => {
+      out[k] = target(w, h, THREE.UnsignedByteType, THREE.LinearMipmapLinearFilter, wrap);
+      out[k].texture.anisotropy = aniso;
+      return out[k];
+    };
+    const raw = target(w, h, THREE.HalfFloatType, THREE.LinearMipmapLinearFilter, wrap, 2);
+    const [height, color] = raw.textures;
+    color.type = THREE.UnsignedByteType;
+    color.generateMipmaps = false;
+    color.minFilter = THREE.NearestFilter;
+    color.magFilter = THREE.NearestFilter;
+    const sm = fsMat(SURFACE_FS(mapIndex, call));
+    try {
+      await vez.pintar(quad, sm, raw);
+      yield (done + 0.6) / 3;
+      cm.uniforms.uSrc.value = color;
+      await vez.pintar(quad, cm, skin(name));
+      nm.uniforms.uH.value = height;
+      nm.uniforms.uPx.value.set(1 / w, 1 / h);
+      nm.uniforms.uMeters.value.set(mx, my);
+      nm.uniforms.uCav.value = cav;
+      await vez.pintar(quad, nm, skin(`${name}N`));
+    } finally {
+      raw.dispose();
+      retire(vez.renderer, [sm]);
+    }
+    yield ++done / 3;
   }
-  retire(renderer, [hm, cm, nm]);
-  return out;
+  retire(vez.renderer, [nm, cm]);
 }
 
-export function makeNoise(renderer, quad) {
+export async function makeNoise(vez, quad) {
   const t = target(256, 256, THREE.UnsignedByteType, THREE.LinearMipmapLinearFilter);
   const m = fsMat(NOISE_FS);
-  quad.draw(renderer, m, t);
+  await vez.pintar(quad, m, t);
   m.dispose();
   return t;
 }

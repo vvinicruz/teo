@@ -3,10 +3,12 @@ import { Caixa } from './caixa.js';
 import { Campeonato } from './campeonato.js';
 import { Controles } from './controles.js';
 import { Guarda } from './guarda.js';
+import { liberou } from './gfx/placa.js';
 import { Jogo } from './jogo.js';
 import { Menu } from './menu.js';
 import { Painel } from './painel.js';
 import { findRoute } from './routes.js';
+import { navegador, resumo, socorro } from './socorro.js';
 import { Som } from './som.js';
 import { VEICULOS } from './veiculos.js';
 
@@ -23,6 +25,7 @@ function start(saved) {
   let waiting = null; // o que fazer assim que o percurso ficar pronto
   let desk = null; // em que página a pessoa pediu para largar
   let broken = false; // deu erro e nada está sendo montado
+  let peep = null; // de tempos em tempos vê se o navegador já libera o 3d
   let teachT = 0;
   let mute = null;
 
@@ -33,6 +36,7 @@ function start(saved) {
       menu.progress(f, text, !!waiting);
       if (f === 0) delete body.dataset.vivo;
     },
+    opened: () => frame(),
     live() {
       body.dataset.vivo = '';
       frame();
@@ -46,9 +50,29 @@ function start(saved) {
       waiting = null;
       trouble('não deu para montar este percurso', 'pode ter faltado memória no aparelho. feche outras abas e tente de novo, ou escolha a qualidade leve nos ajustes.', 'tentar de novo');
     },
-    lost() {
+    /** a placa de vídeo caiu. `again` = ninguém estava correndo: reabre sozinho, e quem já tinha pedido para largar continua na vez. */
+    lost(again, heavy) {
+      if (again) {
+        ui.progress(0, 'abrindo de novo, mais leve');
+        seen(() => setTimeout(() => jogo.view || broken || revive(), 900));
+        return;
+      }
       waiting = null;
-      trouble('a imagem foi interrompida', 'o aparelho desligou os gráficos para poupar memória. seus tempos estão guardados.', 'voltar ao jogo');
+      trouble('a imagem foi interrompida', `o aparelho desligou os gráficos${heavy ? '' : ' para poupar memória'}. seus tempos estão guardados.${heavy ? ' o jogo volta na qualidade leve, e dá para mudar isso nos ajustes.' : ''}`, 'voltar ao jogo');
+    },
+    /** o 3d não abriu. `said` = o que o navegador respondeu, ou o erro do próprio jogo. */
+    blind(why, said) {
+      if (why === 'falhou') console.error(said);
+      waiting = null;
+      const { title, text, steps, button } = socorro(why, navigator.userAgent);
+      trouble(title, text, button, steps, `${why} · ${navegador(navigator.userAgent, true)} · ${resumo(said?.message ?? said)}`);
+      if (why !== 'bloqueado') return;
+      // o bloqueio vence sozinho em uns dois minutos
+      peep = setInterval(() => {
+        if (document.hidden || !liberou()) return;
+        if (menu.page === 'erro') menu.go('percursos');
+        revive();
+      }, 7000);
     },
     count(n) {
       painel.count(n);
@@ -151,6 +175,7 @@ function start(saved) {
     change(key) {
       if (key === 'volume') som.setVolume(data.volume);
       else if (key === 'quality') {
+        guarda.set({ tuned: true });
         // o cenário é montado de novo, então a corrida em andamento termina aqui
         if (jogo.state !== 'menu') {
           painel.show(null);
@@ -280,15 +305,17 @@ function start(saved) {
   }
 
   /** monta tudo do zero no percurso escolhido: troca de qualidade ou volta depois de um erro. */
-  async function revive() {
+  function revive() {
     broken = false;
+    clearInterval(peep);
     photo(data.map, data.route);
-    if (!jogo.view) return open();
-    try {
-      return await jogo.rebuild();
-    } catch (error) {
-      return blind(error);
-    }
+    return jogo.rebuild();
+  }
+
+  /** assim que a pessoa estiver olhando para a página. */
+  function seen(fn) {
+    if (!document.hidden) return fn();
+    return document.addEventListener('visibilitychange', () => seen(fn), { once: true });
   }
 
   function race(mode = data.mode) {
@@ -343,11 +370,16 @@ function start(saved) {
     menu.sync('camera');
   });
 
-  function trouble(title, text, button) {
+  /** `steps` = o que fazer, um por linha; `detail` = uma linha técnica, para quem for ajudar por foto. */
+  function trouble(title, text, button, steps = [], detail = '') {
     broken = true;
+    clearInterval(peep);
     $('erro-titulo').textContent = title;
     $('erro-texto').textContent = text;
     $('erro-botao').textContent = button;
+    $('erro-passos').replaceChildren(...steps.map((s) => Object.assign(document.createElement('li'), { textContent: s })));
+    $('erro-passos').hidden = !steps.length;
+    $('erro-detalhe').textContent = detail;
     painel.show(null);
     delete body.dataset.vivo;
     menu.go('erro');
@@ -382,23 +414,6 @@ function start(saved) {
     jogo.camera.free = { x: (x0 + x1) / w - 1, y: 1 - (y0 + y1) / h, w: Math.max(0.2, (x1 - x0) / w), h: Math.max(0.2, (y1 - y0) / h) };
   }
 
-  function blind(error) {
-    console.error(error);
-    waiting = null;
-    trouble('este navegador não abriu o 3d', 'o jogo usa webgl 2. atualize o navegador ou tente em outro aparelho.', 'tentar de novo');
-  }
-
-  function open() {
-    try {
-      jogo.open();
-    } catch (error) {
-      blind(error);
-      return;
-    }
-    frame();
-    jogo.load(data.map, data.route);
-  }
-
   new ResizeObserver(() => {
     jogo.resize();
     frame();
@@ -407,7 +422,14 @@ function start(saved) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && jogo.state === 'corrida') pause();
     som.hush(document.hidden);
+    // página que saiu da frente pode ser fechada pelo aparelho a qualquer hora: isso não é sinal de peso
+    if (document.hidden) guarda.opening(false);
+    else {
+      jogo.back = performance.now();
+      if (!jogo.live && !broken) guarda.opening(true);
+    }
   });
+  window.addEventListener('pagehide', () => guarda.opening(false));
   // quando o aparelho corta o som, quase sempre só um toque ou uma tecla tem permissão de religar
   for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) {
     window.addEventListener(type, () => {
@@ -422,7 +444,7 @@ function start(saved) {
   photo(data.map, data.route);
   menu.go('inicio', true);
   const type = Promise.all([document.fonts.load('800 100px Archivo', 'BRAVO 88'), document.fonts.load('600 20px Figtree')]);
-  Promise.race([type, new Promise((ok) => setTimeout(ok, 2500))]).catch(() => {}).then(open);
+  Promise.race([type, new Promise((ok) => setTimeout(ok, 2500))]).catch(() => {}).then(() => jogo.open());
 
   window.claude?.hot?.snapshot?.(() => ({ map: data.map, route: data.route, level: data.level }));
 }

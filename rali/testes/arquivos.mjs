@@ -31,6 +31,10 @@ check(!only(asked, used).length, 'nenhum módulo pedido à toa', only(asked, use
 const own = new Set(['js', 'js/gfx'].flatMap((d) => readdirSync(join(raiz, d)).filter((f) => f.endsWith('.js')).map((f) => `${d}/${f}`)));
 check(!only(own, used).length, 'nenhum módulo esquecido na pasta', only(own, used));
 
+/** o safari só entende estes dois trechos do ios 16.4 em diante, e um deles já impede o jogo de começar num iphone mais velho. */
+const strict = [...used].filter((f) => /\bstatic\s*\{|\(\?<[=!]/.test(readFileSync(join(raiz, f), 'utf8')));
+check(!strict.length, 'o safari do ios 15 consegue ler tudo', strict);
+
 const refs = [...pagina.matchAll(/(?:href|src|srcset)="([^"#:]+)"/g)].map((m) => m[1]);
 const lost = refs.filter((f) => !existsSync(join(raiz, f)));
 check(!lost.length, 'todo arquivo citado na página existe', lost);

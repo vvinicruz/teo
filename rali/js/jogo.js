@@ -12,6 +12,7 @@ import { acrobacia } from './gfx/acrobacia.js';
 import { GHOST, Garage, PAINTS, RIVAL_PAINTS } from './gfx/garage.js';
 import { P, Particles } from './gfx/particles.js';
 import { GUST } from './gfx/sky.js';
+import { PAROU, Quedas, Vez, abrir, comecar, medir } from './gfx/placa.js';
 import { Stage } from './gfx/stage.js';
 import { View } from './gfx/view.js';
 import { Manobras } from './manobras.js';
@@ -39,6 +40,9 @@ const breathe = () => new Promise((ok) => {
 });
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+/** quadro que demora mais do que isto, em ms e já na menor nitidez: a placa é fraca demais para arriscar uma imagem maior. */
+const SLOW = 90;
+
 /** para onde vão as cores do fantasma. */
 const PALE = new THREE.Color('#ffffff');
 /** o motor de um rival que não está na pista. */
@@ -47,7 +51,7 @@ const SILENCE = { dist: 1e4, side: 0, rpm: 1000, throttle: 0, doppler: 1 };
 const DIRT = { serra: [0.16, 0.62], mata: [0.12, 0.85], chapada: [0.1, 0.7] };
 
 export class Jogo {
-  /** `ui` recebe os avisos: progress, live, failed, lost, count, message, award, trick, frame, finish, results, table, film, filmEnd. */
+  /** `ui` recebe os avisos: progress, opened, live, failed, lost, blind, count, message, award, trick, frame, finish, results, table, film, filmEnd. */
   constructor({ canvas, guarda, caixa, copa, som, controles, ui }) {
     this.canvas = canvas;
     this.guarda = guarda;
@@ -65,6 +69,9 @@ export class Jogo {
     this.trial = null;
     this.live = false;
     this.job = 0;
+    this.quedas = new Quedas();
+    /** quando a página voltou a aparecer pela última vez. */
+    this.back = -1e9;
     this.time = 0;
     this.acc = 0;
     this.last = 0;
@@ -95,44 +102,102 @@ export class Jogo {
 
   // ------------------------------------------------------------------ carregamento
 
-  /** abre o motor gráfico. lança erro se o aparelho não tiver webgl 2. */
-  open() {
-    const { quality, sharp } = this.guarda.data;
-    // começa na nitidez que este aparelho aguentou da última vez
-    this.view = new View(this.canvas, quality, sharp[quality]);
-    this.fx.attach(this.view);
-    this.camera = new Camera(this.view.camera, THREE.Vector3);
-    const { canvas } = this;
-    canvas.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault();
-      // ao trocar a qualidade, o aviso do motor antigo só chega depois que o novo já abriu
-      if (canvas !== this.canvas) return;
-      this.live = false;
-      this.job++;
-      this.key = null;
-      this.ui.lost();
-    });
-    this.resize();
+  /** abre o motor gráfico e monta o percurso escolhido. devolve uma promessa que vira `true` quando dá para correr. */
+  async open() {
+    const { guarda } = this;
+    const job = ++this.job;
+    const stale = () => job !== this.job;
+    this.live = false;
+    this.key = null;
+    this.view = null;
+    const fell = this.quedas.recent() > 0;
+    this.report(0, fell ? 'abrindo de novo, mais leve' : 'ligando a placa de vídeo');
+    guarda.opening(true);
+    try {
+      const got = await abrir(this.canvas, () => this.fresh(), { fell, check: () => {
+        if (stale()) throw PAROU;
+      } });
+      if (!got.gl) {
+        guarda.opening(false);
+        this.ui.blind(got.why, got.said);
+        return false;
+      }
+      this.gl = got.gl;
+      const { canvas } = this;
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        this.fall(canvas);
+      });
+      if (!guarda.data.tuned) await this.measure(stale);
+      const { quality, sharp } = guarda.data;
+      // começa na nitidez que este aparelho aguentou da última vez
+      const view = new View(canvas, got.gl, quality, sharp[quality]);
+      await view.prepare(new Vez(view.renderer, stale));
+      this.view = view;
+      this.fx.attach(view);
+      this.camera = new Camera(view.camera, THREE.Vector3);
+      this.resize();
+      this.ui.opened();
+    } catch (error) {
+      // com a placa caída quem responde é o aviso dela
+      if (error === PAROU || stale() || this.gl?.isContextLost()) return false;
+      guarda.opening(false);
+      this.ui.blind('falhou', error);
+      return false;
+    }
+    const { map, route } = guarda.data;
+    return this.load(map, route);
+  }
+
+  /** primeira vez neste aparelho: mede a placa e escolhe por onde começar. */
+  async measure(stale) {
+    const { ms, name } = await medir(this.gl);
+    if (stale()) throw PAROU;
+    const { width, height } = window.screen;
+    const phone = /iPhone|iPod|Android.*Mobile/.test(navigator.userAgent);
+    this.guarda.tune(comecar({ ms, name, memory: navigator.deviceMemory, phone, width, height, dpr: window.devicePixelRatio }));
+  }
+
+  /** a tela antiga não abre mais nada: põe outra igual no lugar. */
+  fresh() {
+    const next = this.canvas.cloneNode(false);
+    this.canvas.replaceWith(next);
+    this.canvas = next;
+    return next;
+  }
+
+  /** a placa de vídeo caiu, ou o aparelho a recolheu. */
+  fall(canvas) {
+    // ao trocar a qualidade, o aviso do motor antigo só chega depois que o novo já abriu
+    if (canvas !== this.canvas) return;
+    const { heavy, again } = this.quedas.nova({ hidden: document.hidden, back: performance.now() - this.back, idle: this.state === 'menu' });
+    this.live = false;
+    this.job++;
+    this.key = null;
+    // nada mais é montado nesta: até reabrir, é como se o motor ainda não existisse
+    this.drop();
+    this.quit();
+    this.view?.renderer.dispose();
+    this.view = null;
+    this.guarda.opening(false);
+    if (heavy) this.guarda.ease();
+    this.ui.lost(again, heavy);
   }
 
   /** recria tudo do zero: troca de qualidade ou volta depois de o aparelho derrubar os gráficos. */
-  async rebuild() {
+  rebuild() {
     this.job++;
     this.live = false;
     this.drop();
     try {
-      this.view.renderer.dispose();
-      this.view.renderer.forceContextLoss();
+      this.view?.renderer.dispose();
+      this.gl?.getExtension('WEBGL_lose_context')?.loseContext();
     } catch {
       // contexto já perdido
     }
-    const fresh = this.canvas.cloneNode(false);
-    this.canvas.replaceWith(fresh);
-    this.canvas = fresh;
-    this.key = null;
-    this.open();
-    const { map, route } = this.guarda.data;
-    return this.load(map, route);
+    this.gl = null;
+    this.fresh();
+    return this.open();
   }
 
   resize() {
@@ -218,15 +283,17 @@ export class Jogo {
   /** monta um percurso aos poucos. devolve uma promessa que vira `true` quando dá para correr. */
   load(mapId, routeId, delay = 0) {
     const key = `${mapId}/${routeId}`;
-    if (key === this.key) return this.ready;
+    // enquanto o motor abre não há onde montar: no fim, `open` monta o percurso que estiver escolhido
+    if (key === this.key || !this.view) return this.ready;
     this.key = key;
     this.live = false;
     this.state = 'menu';
     const job = ++this.job;
     this.report(0, 'abrindo o mapa');
     this.ready = this.build(job, mapId, routeId, delay).catch((error) => {
-      if (job !== this.job) return false;
+      if (job !== this.job || this.gl.isContextLost()) return false;
       this.key = null;
+      this.guarda.opening(false);
       this.ui.failed(error);
       return false;
     });
@@ -239,46 +306,58 @@ export class Jogo {
   }
 
   async build(job, mapId, routeId, delay) {
-    const stale = () => job !== this.job;
     if (delay) await wait(delay);
-    if (stale()) return false;
-    this.drop();
-    await breathe();
-    if (stale()) return false;
-    const { view } = this;
-    const { map, route } = findRoute(mapId, routeId);
-    const track = buildTrack(map, route);
-    const stage = new Stage(view, track);
-    this.stage = stage;
-    for (const [f, text] of stage.build()) {
-      this.report(0.04 + f * 0.7, text);
+    if (job !== this.job) return false;
+    const { view, guarda } = this;
+    const vez = new Vez(view.renderer, () => job !== this.job);
+    const pause = async () => {
       await breathe();
-      if (stale()) {
-        if (this.stage === stage) this.stage = null;
-        stage.dispose();
-        return false;
+      vez.check();
+    };
+    let stage = null;
+    try {
+      guarda.opening(true);
+      this.drop();
+      await pause();
+      const { map, route } = findRoute(mapId, routeId);
+      const track = buildTrack(map, route);
+      stage = new Stage(view, track);
+      this.stage = stage;
+      for await (const [f, text] of stage.build(vez)) {
+        this.report(0.03 + f * 0.5, text);
+        await pause();
       }
+      this.track = track;
+      this.report(0.54, this.kind.prep);
+      await pause();
+      this.particles = new Particles(view, map.id, route.sky, { heads: !!view.light.preset.night });
+      this.copilot = new Copiloto(track);
+      this.enter(this.fleet());
+      this.report(0.58, 'acertando a luz');
+      await pause();
+      await this.warm(vez);
+      // a pessoa pode ter trocado de veículo enquanto o cenário era montado
+      while (this.garage.type !== this.kind.id) {
+        await this.trade(vez);
+        vez.check();
+      }
+      this.som.setScene({ map: map.id, sky: route.sky });
+    } catch (error) {
+      if (error !== PAROU) throw error;
+      // pediram outro percurso no meio deste, que já pode ter jogado este fora
+      if (stage && this.stage === stage) {
+        this.stage = null;
+        stage.dispose();
+      }
+      return false;
     }
-    this.track = track;
-    this.report(0.76, this.kind.prep);
-    await breathe();
-    if (stale()) return false;
-    this.particles = new Particles(view, map.id, route.sky, { heads: !!view.light.preset.night });
-    this.copilot = new Copiloto(track);
-    this.enter(this.fleet());
-    this.report(0.84, 'acertando a luz');
-    await breathe();
-    if (stale()) return false;
-    await this.warm(stale);
-    if (stale()) return false;
-    // a pessoa pode ter trocado de veículo enquanto o cenário era montado
-    while (this.garage.type !== this.kind.id) if (!(await this.trade(stale)) && stale()) return false;
-    this.som.setScene({ map: map.id, sky: route.sky });
     this.report(1, 'pronto');
     this.live = true;
     this.refit();
     this.view.first = true;
     this.quiet = 1.2;
+    // passou dos primeiros segundos: esta abertura deu certo
+    wait(4000).then(() => job === this.job && guarda.opening(false));
     this.ui.live();
     return true;
   }
@@ -303,22 +382,22 @@ export class Jogo {
   }
 
   /** prepara o veículo escolhido e troca. o antigo fica na tela até o novo poder aparecer sem engasgar. */
-  async trade(stale) {
+  async trade(vez) {
     const { view } = this;
     const next = this.fleet();
     next.show(false);
-    view.renderer.setRenderTarget(view.post.main);
-    const sets = [[next.group, view.camera, view.main], [next.back, view.camera, view.mirrored], [next.shade, view.c0.cam, view.casters]];
-    for (const set of sets) {
-      await Promise.race([view.renderer.compileAsync(...set).catch(() => {}), wait(5000)]);
-      if (stale()) break;
+    let ok = false;
+    try {
+      const target = view.post.main;
+      await vez.montar(next.group, view.camera, { target, scene: view.main });
+      await vez.montar(next.back, view.camera, { target, scene: view.mirrored });
+      await vez.montar(next.shade, view.c0.cam, { target, scene: view.casters });
+      ok = next.type === this.kind.id;
+    } catch (error) {
+      if (error !== PAROU) throw error;
     }
-    if (stale() || next.type !== this.kind.id) {
-      next.dispose();
-      return false;
-    }
-    this.enter(next);
-    return true;
+    if (ok) this.enter(next);
+    else next.dispose();
   }
 
   /** a pessoa escolheu outro veículo no menu. o percurso continua o mesmo, só a garagem muda. */
@@ -331,32 +410,29 @@ export class Jogo {
     await breathe();
     if (stale()) return;
     if (this.garage.type === this.kind.id) this.refit();
-    else await this.trade(stale);
+    else await this.trade(new Vez(this.view.renderer, stale));
   }
 
-  /** compila os shaders antes de mostrar qualquer coisa, para o jogo não engasgar na primeira curva. */
-  async warm(stale) {
+  /** monta os programas antes de mostrar qualquer coisa, para o jogo não engasgar na primeira curva. */
+  async warm(vez) {
     const { view } = this;
-    const { renderer } = view;
     view.first = true;
-    renderer.setRenderTarget(view.post.main);
-    const scenes = [[view.main, view.camera], [view.mirrored, view.camera], [view.still, view.c0.lens], [view.casters, view.c0.cam]];
-    if (view.overlay) scenes.push([view.overlay, view.camera]);
-    // a cópia da sombra só trabalha quando o carro anda: pronta aqui, não engasga a largada
-    scenes.push([view.quad.with(view.roll), view.quad.cam]);
-    for (let i = 0; i < scenes.length; i++) {
-      await Promise.race([renderer.compileAsync(...scenes[i]).catch(() => {}), wait(9000)]);
-      if (stale()) return;
-      this.report(0.86 + 0.1 * ((i + 1) / scenes.length), 'acertando a luz');
-      await breathe();
-      if (stale()) return;
-    }
+    await view.warm(vez, (f) => this.report(0.58 + 0.38 * f, 'acertando a luz'));
     this.camera.snap();
+    // os primeiros quadros inteiros saem na menor nitidez. se a placa der conta deles, vai para a de sempre
+    const { scale } = view;
+    view.scale = view.reg.min;
+    view.apply();
+    let ms = 0;
     for (let i = 0; i < 2; i++) {
       this.draw(1 / 60, 0);
-      await breathe();
-      if (stale()) return;
+      ms = await vez.folga();
     }
+    if (ms > SLOW) return;
+    view.scale = scale;
+    view.apply();
+    this.draw(1 / 60, 0);
+    await vez.folga();
   }
 
   /** carros parados na largada. `solo` = treino: só o seu. */

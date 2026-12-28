@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { PACK } from './glsl.js';
 import { Quad, fsMat, makeNoise } from './textures.js';
 import { SKY_BG_FS, SKY_BG_VS, Sky } from './sky.js';
-import { Post } from './post.js';
+import { Post, lean } from './post.js';
 import { Trails } from './trails.js';
 import { Regulador } from '../ritmo.js';
 import { clamp } from '../util.js';
@@ -208,22 +208,21 @@ const P0 = new THREE.Vector3();
 const P1 = new THREE.Vector3();
 
 export class View {
-  constructor(canvas, quality = 'media', sharp = 1) {
+  /** `gl` = o webgl já aberto por `abrir`. antes de usar, chame `prepare`. */
+  constructor(canvas, gl, quality = 'media', sharp = 1) {
     this.canvas = canvas;
     this.q = QUALITY[quality];
     this.level = quality;
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+    renderer.setClearColor(0, 1);
     renderer.autoClear = false;
     renderer.info.autoReset = false;
     this.renderer = renderer;
     this.aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     this.quad = new Quad();
     this.G = sharedUniforms();
-    this.noise = makeNoise(renderer, this.quad);
-    this.G.uNoise.value = this.noise.texture;
     this.sky = new Sky(renderer, this.quad, this.q.dome);
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.25, 9000);
-    this.post = new Post(renderer, this.quad, this.G, this.q);
     this.trails = new Trails(renderer);
     this.main = new THREE.Scene();
     /** o que faz sombra: `still` fica parado, `casters` se mexe. */
@@ -268,9 +267,35 @@ export class View {
     this.fxOn = new Array(12).fill(1);
   }
 
+  /** o que a placa precisa responder antes de a visão servir para alguma coisa. */
+  async prepare(vez) {
+    const { renderer, quad, G, q } = this;
+    this.noise = await makeNoise(vez, quad);
+    G.uNoise.value = this.noise.texture;
+    this.post = new Post(renderer, quad, G, q, await lean(vez, quad));
+  }
+
+  /** monta e estreia, um por vez, todos os programas de um quadro. `tell` recebe a fração pronta. */
+  async warm(vez, tell) {
+    const { post, quad, trails, c0 } = this;
+    const scenes = [[this.main, this.camera, post.main], [this.mirrored, this.camera, this.mirrorRt], [this.still, c0.lens, c0.still], [this.casters, c0.cam, c0.rt]];
+    if (this.overlay) scenes.push([this.overlay, this.camera, post.hdr]);
+    let done = 0;
+    const step = (f) => tell((done + f) / (scenes.length * 2 + 1));
+    for (const [scene, camera, target] of scenes) {
+      await vez.montar(scene, camera, { target, tell: step });
+      done++;
+      await vez.estrear(scene, camera, target, step);
+      done++;
+    }
+    // a cópia da sombra e as marcas de pneu só trabalham quando o carro anda: prontas aqui, não engasgam a largada
+    for (const [material, target] of [...post.steps, [this.roll, c0.rt]]) await vez.montar(quad.with(material), quad.cam, { target });
+    for (const b of [trails.ink, trails.wipe]) await vez.montar(b.s, trails.cam, { target: trails.rt });
+  }
+
   /** prepara luz, céu e névoa de um percurso. */
-  setLight(name, albedo, seed, baseY) {
-    const L = this.sky.build(name, albedo, seed);
+  async setLight(vez, name, albedo, seed, baseY) {
+    const L = await this.sky.build(vez, name, albedo, seed);
     const { G, q } = this;
     this.light = L;
     const p = L.preset;

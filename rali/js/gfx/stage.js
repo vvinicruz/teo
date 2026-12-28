@@ -27,8 +27,8 @@ export class Stage {
     this.trash = [];
   }
 
-  /** gerador: cada `yield` devolve [fração pronta, o que está sendo feito]. */
-  * build() {
+  /** gerador: cada `yield` devolve [fração pronta, o que está sendo feito]. o que vai para a placa de vídeo passa pela `vez`. */
+  async * build(vez) {
     const { view, track } = this;
     const { map, route } = track;
     const mapIndex = MAPS.indexOf(map);
@@ -36,11 +36,13 @@ export class Stage {
     const heads = !!preset.night;
     const gale = !!preset.gale;
     yield [0.04, 'acendendo o céu'];
-    view.setLight(route.sky, ALBEDO[map.id], route.seed, track.y[track.startS] - 2);
+    await view.setLight(vez, route.sky, ALBEDO[map.id], route.seed, track.y[track.startS] - 2);
     yield [0.16, 'espalhando as árvores'];
     this.world = populate(track, view.q.trees);
-    yield [0.3, map.id === 'serra' ? 'cobrindo tudo de neve' : map.id === 'mata' ? 'molhando o barro' : 'levantando a poeira'];
-    const tex = this.skins(mapIndex);
+    const wash = map.id === 'serra' ? 'cobrindo tudo de neve' : map.id === 'mata' ? 'molhando o barro' : 'levantando a poeira';
+    yield [0.22, wash];
+    for await (const f of this.skins(mapIndex, vez)) yield [0.22 + f * 0.2, wash];
+    const { tex } = view.skins;
     const own = { ...view.own };
     for (const k of ['side', 'road', 'rock']) {
       own[`u${k[0].toUpperCase()}${k.slice(1)}`] = { value: tex[k].texture };
@@ -76,6 +78,7 @@ export class Stage {
     }
     yield [0.76, 'plantando a mata'];
     this.flora = new Flora(view, map.id, mapIndex, this.world, { heads });
+    await this.flora.bake(vez);
     yield [0.9, 'espalhando obstáculos'];
     this.props = new Props(view, map.id, mapIndex, track, this.world, tex, this.flora, { heads });
     view.caster = (q) => {
@@ -87,13 +90,19 @@ export class Stage {
   }
 
   /** as texturas do chão são do mapa, não do percurso: só refaz quando o mapa muda. */
-  skins(mapIndex) {
+  async * skins(mapIndex, vez) {
     const { view } = this;
-    if (view.skins?.mapIndex !== mapIndex) {
-      for (const t of Object.values(view.skins?.tex ?? {})) t.dispose();
-      view.skins = { mapIndex, tex: makeTextures(view.renderer, view.quad, mapIndex, view.q.tex, view.aniso) };
+    if (view.skins?.mapIndex === mapIndex) return;
+    for (const t of Object.values(view.skins?.tex ?? {})) t.dispose();
+    view.skins = null;
+    const tex = {};
+    try {
+      yield * makeTextures(vez, view.quad, mapIndex, view.q.tex, view.aniso, tex);
+      view.skins = { mapIndex, tex };
+    } finally {
+      // parou no meio: o que já estava pronto não fica esquecido na memória
+      if (!view.skins) for (const t of Object.values(tex)) t.dispose();
     }
-    return view.skins.tex;
   }
 
   /** devolve as placas derrubadas neste quadro. */

@@ -263,7 +263,7 @@ export class Sky {
   }
 
   /** fabrica o céu do percurso e devolve toda a luz que sai dele. `albedo` = cor média do chão. */
-  build(name, albedo, seed = 0) {
+  async build(vez, name, albedo, seed = 0) {
     const p = SKIES[name];
     const az = (p.sun[0] * Math.PI) / 180;
     const el = (p.sun[1] * Math.PI) / 180;
@@ -282,8 +282,9 @@ export class Sky {
     u.uSeed.value = seed * 0.37;
     u.uGlow.value.set(p.glow[0], p.glow[1]);
     u.uCloud.value.set(...p.cloud);
-    this.quad.draw(this.renderer, this.mat, this.dome);
-    this.quad.draw(this.renderer, this.probeMat, this.probe);
+    await vez.pintar(this.quad, this.mat, this.dome);
+    await vez.pintar(this.quad, this.probeMat, this.probe);
+    // a placa já terminou: ler agora não faz a página esperar por ela
     const data = new Uint8Array(64 * 32 * 4);
     this.renderer.readRenderTargetPixels(this.probe, 0, 0, 64, 32, data);
     this.renderer.setRenderTarget(null);

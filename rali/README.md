@@ -10,7 +10,7 @@ jogo de rali em 3d para o navegador do celular (em pé) e do computador. você e
 npx serve rali        # na raiz do repositório; abra o endereço que aparecer
 ```
 
-precisa ser por um servidor (o navegador não carrega os módulos abrindo o arquivo direto) e de um navegador com webgl 2.
+precisa ser por um servidor (o navegador não carrega os módulos abrindo o arquivo direto) e de um navegador com webgl 2: chrome 93, ou ios 15.4 no iphone, em diante.
 
 | | celular | teclado |
 | --- | --- | --- |
@@ -109,6 +109,16 @@ a meta é 60 quadros por segundo:
 
 para conferir no aparelho, ligue "mostrar quadros por segundo" nos ajustes: o número aparece embaixo do tempo da corrida, junto da nitidez em uso.
 
+## como o jogo abre sem derrubar a placa de vídeo
+
+placa que recebe trabalho demais de uma vez, ou fica sem memória, é desligada pelo navegador. depois de duas quedas seguidas, o chrome nega o 3d para o site por uns dois minutos. por isso:
+
+- `js/gfx/placa.js` entrega um trabalho por vez: monta poucos programas juntos, pinta as texturas em faixas e só segue quando a placa termina. o que for novo na abertura passa pela `Vez` dela, nunca direto;
+- na primeira vez em cada aparelho, uma conta curta mede a placa e escolhe se começa na qualidade média ou na leve;
+- se a placa cai no menu, o jogo reabre sozinho, mais leve. no meio da corrida, ele avisa e volta pelo botão. página derrubada durante a abertura também volta mais leve na visita seguinte;
+- `js/socorro.js` diz por que o 3d não abriu e o que fazer em cada navegador. a linha miúda embaixo do botão é o motivo técnico: é ela que ajuda quando alguém manda foto da tela;
+- navegador velho demais para ler os módulos cai no aviso escrito dentro do próprio `index.html`.
+
 ## as 12 técnicas do vídeo
 
 dá para ligar e desligar cada uma dentro do jogo, em "12 técnicas", ou ver o filme que mostra uma por vez.
@@ -144,7 +154,8 @@ dá para ligar e desligar cada uma dentro do jogo, em "12 técnicas", ou ver o f
 - `js/gfx/garage.js`: monta os quatro da corrida; `car.js`, `truck.js`, `bike.js` e `rider.js` são as formas de fábrica, feitas de `sculpt.js`, `parts.js`, `wheel.js` e `paint.js`; `dobra.js` transforma cada uma nos outros modelos
 - `js/gfx/acrobacia.js`: empinar, deitar no ar e soltar as mãos
 - `js/ritmo.js`: os 60 quadros por segundo
-- `js/gfx/`: tudo que é desenho. `view.js` tem as três qualidades (leve, média e alta)
+- `js/gfx/`: tudo que é desenho. `view.js` tem as três qualidades (leve, média e alta), e `placa.js` conversa com a placa de vídeo
+- `js/socorro.js`: o que dizer quando o 3d não abre
 
 os tempos, o fantasma, o dinheiro, a garagem, os campeonatos, as conquistas e os ajustes ficam guardados só no aparelho de quem joga (`js/guarda.js`).
 
@@ -167,6 +178,7 @@ node rali/testes/guarda.mjs                       # tempos e ajustes guardados, 
 node rali/testes/arquivos.mjs                     # a lista de módulos da página está em dia e nenhum percurso ficou sem retrato
 node rali/testes/ritmo.mjs                        # no mínimo 60 quadros em telas de 60 hz ou mais, e a nitidez certa para cada aparelho
 node rali/testes/som.mjs                          # o som volta sozinho quando o aparelho corta, congela ou trava
+node rali/testes/placa.mjs                        # a abertura em pedaços, o que fazer em cada queda da placa e o que dizer quando o 3d não abre
 ```
 
 sem dizer mapa nem veículo, `corridas`, `jogador` e `filme` passam por todos, o que leva alguns minutos.
@@ -179,5 +191,5 @@ node rali/ferramentas/retratos.mjs [mapa] [percurso] [veículo]
 
 ## de terceiros
 
-- [three.js](https://threejs.org) 0.187.0, licença mit (`vendor/three-LICENSE.txt`)
+- [three.js](https://threejs.org) 0.187.0, licença mit (`vendor/three-LICENSE.txt`). seis trechos foram reescritos (`static {}` virou campo `static`) para o safari do ios 15 conseguir ler. ao atualizar a biblioteca, refaça: `testes/arquivos.mjs` acusa se faltar
 - fontes archivo e figtree, licença ofl (`fontes/`)

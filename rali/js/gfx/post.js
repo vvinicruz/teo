@@ -336,8 +336,8 @@ void main() { o = uSend > 0.5 ? vec4(2.0, 0.5, 8.0, 0.0) : vec4(textureLod(uSrc,
  * cor em alto alcance na metade da memória (11 + 11 + 10 bits). nem todo aparelho desenha nesse formato: pinta uma cor
  * conhecida, lê de volta e só usa se ela chegar certa.
  */
-function lean(renderer, quad) {
-  const gl = renderer.getContext();
+export async function lean(vez, quad) {
+  const { renderer, gl } = vez;
   const slim = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat };
   const a = half(4, 4, slim);
   const b = byte(4, 4);
@@ -345,6 +345,7 @@ function lean(renderer, quad) {
     transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
   });
   const seen = new Uint8Array(4);
+  await vez.montar(quad.with(mat), quad.cam, { target: a });
   try {
     renderer.setRenderTarget(a);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
@@ -368,12 +369,12 @@ function lean(renderer, quad) {
 }
 
 export class Post {
-  constructor(renderer, quad, G, q) {
+  /** `kind` = formato das imagens intermediárias, escolhido por `lean`. */
+  constructor(renderer, quad, G, q, kind) {
     this.renderer = renderer;
     this.quad = quad;
     this.G = G;
-    /** formato das imagens intermediárias. */
-    this.kind = lean(renderer, quad);
+    this.kind = kind;
     const defs = { BLOCKERS: 1, TAPS: 1, AO_TAPS: q.ao, VOL_STEPS: q.vol, BLUR_TAPS: q.blur };
     const S = {
       uDepth: { value: null }, uProj: { value: new THREE.Vector4() }, uAux: { value: null }, uInvVP: { value: new THREE.Matrix4() },
@@ -396,6 +397,14 @@ export class Post {
     this.fx = { ao: true, vol: true, blur: true, bloom: true };
     /** desliga de vez a etapa cuja técnica não está em uso, em vez de só esconder o resultado. */
     this.on = { ao: true, vol: true, blur: true };
+  }
+
+  /** cada etapa e onde ela desenha (nulo = na tela), para montar os programas antes do primeiro quadro. */
+  get steps() {
+    return [
+      [this.ao, this.aoA], [this.smooth, this.aoB], [this.vol, this.volA], [this.compose, this.hdr],
+      [this.down, this.pyr[0]], [this.up, this.pyrUp[0]], [this.grade, this.ldr], [this.final, null],
+    ];
   }
 
   resize(w, h) {

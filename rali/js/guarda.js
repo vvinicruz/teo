@@ -12,6 +12,8 @@ import { VEICULOS } from './veiculos.js';
 const KEY = 'rali:v1';
 /** começo do endereço de cada fantasma. */
 const GHOST = 'rali:f:';
+/** existe enquanto o 3d está abrindo. achar isto ao chegar quer dizer que da última vez o aparelho derrubou a página no meio. */
+const OPENING = 'rali:abrindo';
 
 const CHOICES = {
   steer: ['arrastar', 'setas'],
@@ -36,6 +38,8 @@ export const DEFAULTS = {
   vehicle: 'carro', paint: 'limao', name: 'BRAVO', num: '88',
   steer: 'arrastar', sense: 'normal', side: 'direita', auto: true, help: 'completa',
   camera: 'perto', quality: small ? 'leve' : 'media', volume: 0.8, voice: false, fps: false,
+  /** a qualidade já foi escolhida: pela pessoa, pela medida da placa ou porque ela caiu. */
+  tuned: false,
   /** corrida ou treino, e se o fantasma do seu melhor tempo aparece na pista. */
   mode: 'corrida', ghost: true,
   best: {}, taught: false,
@@ -95,6 +99,8 @@ function valid(raw) {
       }
     }
   }
+  // quem mudou a qualidade ou já terminou uma corrida assim está bem servido: não precisa medir a placa
+  out.tuned = raw.tuned === true || (CHOICES.quality.includes(raw.quality) && raw.quality !== 'media') || Object.keys(out.best).length > 0;
   return out;
 }
 
@@ -109,6 +115,38 @@ export class Guarda {
     this.data = valid({ ...raw, ...extra });
     /** fantasmas já lidos ou gravados agora: valem mesmo quando o navegador não deixa guardar. */
     this.ghosts = new Map();
+    let cut = false;
+    try {
+      cut = localStorage.getItem(OPENING) !== null;
+    } catch {
+      // idem
+    }
+    if (cut) {
+      this.opening(false);
+      this.ease();
+    }
+  }
+
+  /** avisa que o 3d está abrindo, ou que já abriu. */
+  opening(on) {
+    try {
+      if (on) localStorage.setItem(OPENING, '1');
+      else localStorage.removeItem(OPENING);
+    } catch {
+      // idem
+    }
+  }
+
+  /** por onde a medida da placa mandou começar. */
+  tune({ quality, sharp }) {
+    const old = this.data.sharp;
+    this.set({ tuned: true, quality, sharp: { ...old, [quality]: Math.min(old[quality], sharp) } });
+  }
+
+  /** a placa não aguentou: a próxima abertura é na qualidade leve e, se já era, na menor nitidez. */
+  ease() {
+    const { quality, sharp } = this.data;
+    this.set({ tuned: true, quality: 'leve', sharp: { ...sharp, leve: quality === 'leve' ? 0.5 : sharp.leve } });
   }
 
   set(patch) {

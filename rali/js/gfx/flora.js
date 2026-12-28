@@ -967,7 +967,9 @@ export class Flora {
     this.mk = mk;
     this.near = 38 * (q.trees > 1 ? 1.35 : q.trees < 1 ? 0.7 : 1);
 
-    this.bake(models);
+    const cw = q.tex >= 1024 ? 256 : 128;
+    this.shot = new THREE.WebGLRenderTarget(cw * 8, cw * 8, { count: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    this.sunShot = new THREE.WebGLRenderTarget(cw * 8, cw * 8, { format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     const shots = { uShotA: { value: this.shot.textures[0] }, uShotB: { value: this.shot.textures[1] }, uFadeD: { value: new THREE.Vector2(this.near - 8, this.near - 2) }, uSolid: { value: 0 } };
     this.solid = shots.uSolid;
 
@@ -1077,15 +1079,12 @@ export class Flora {
     return g;
   }
 
-  /** fotografa cada espécie de 8 ângulos (cor e relevo) e também do ponto de vista do sol. */
-  bake(models) {
-    const { renderer, G, q } = this.view;
-    const cw = q.tex >= 1024 ? 256 : 128;
+  /** fotografa cada espécie de 8 ângulos (cor e relevo) e também do ponto de vista do sol, uma espécie por vez. */
+  async bake(vez) {
+    const { shot, sunShot, models } = this;
+    const { renderer, G } = this.view;
+    const cw = shot.width / 8;
     const ch = cw * 2;
-    this.shot = new THREE.WebGLRenderTarget(cw * 8, ch * 4, {
-      count: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true,
-    });
-    this.sunShot = new THREE.WebGLRenderTarget(cw * 8, ch * 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
     // os dois usam os mesmos valores; o do sol só guarda o recorte da árvore
     const uniforms = { uView: { value: new THREE.Matrix4() }, uBox: { value: new THREE.Vector4() }, uNoise: G.uNoise, uLeaf: this.own.uLeaf };
     const film = (fragmentShader) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: BAKE_VS, fragmentShader, side: THREE.DoubleSide, defines: this.defines, uniforms });
@@ -1099,12 +1098,18 @@ export class Flora {
     const geos = models.map((m) => m.mesh.geometry());
     const sun = G.uSunDir.value;
     const el = Math.asin(sun.y);
-    const pass = (rt, material, light) => {
+    // a profundidade só serve para fotografar: é a mesma para os dois, e a memória dela volta no fim
+    const depth = new THREE.DepthTexture(shot.width, shot.height, THREE.UnsignedIntType);
+    const pass = async (rt, material, light) => {
+      rt.depthTexture = depth;
+      mesh.material = material;
+      mesh.geometry = geos[0];
+      await vez.montar(scene, cam, { target: rt });
       renderer.setRenderTarget(rt);
       renderer.setClearColor(0, 0);
       renderer.clear();
-      mesh.material = material;
-      models.forEach((m, row) => {
+      const mips = rt.textures[0].generateMipmaps;
+      for (const [row, m] of models.entries()) {
         mesh.geometry = geos[row];
         for (let k = 0; k < 8; k++) {
           const a = (k / 8) * TAU;
@@ -1117,16 +1122,28 @@ export class Flora {
           const tall = light ? Y.y + 2 * r : 1.04;
           uniforms.uBox.value.set(0, lo, 2 / m.box, 1 / tall);
           rt.viewport.set(k * cw, row * ch, cw, ch);
+          // as versões menores da imagem só depois da última foto
+          for (const t of rt.textures) t.generateMipmaps = mips && row === models.length - 1 && k === 7;
           renderer.setRenderTarget(rt);
           renderer.render(scene, cam);
         }
-      });
+        await vez.folga();
+      }
       rt.viewport.set(0, 0, rt.width, rt.height);
+      renderer.setRenderTarget(rt);
+      vez.gl.framebufferTexture2D(vez.gl.FRAMEBUFFER, vez.gl.DEPTH_ATTACHMENT, vez.gl.TEXTURE_2D, null, 0);
+      rt.depthTexture = null;
+      rt.depthBuffer = false;
     };
-    pass(this.shot, mat, false);
-    pass(this.sunShot, sunMat, true);
-    renderer.setRenderTarget(null);
-    for (const g of geos) g.dispose();
+    try {
+      await pass(shot, mat, false);
+      await pass(sunShot, sunMat, true);
+    } finally {
+      renderer.setRenderTarget(null);
+      depth.dispose();
+      retire(renderer, [mat, sunMat]);
+      for (const g of geos) g.dispose();
+    }
   }
 
   /** direção da câmera e canteiros à vista, reaproveitados a cada quadro. */

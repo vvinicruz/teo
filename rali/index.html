@@ -16,6 +16,8 @@
 <link rel="modulepreload" href="js/garagem.js">
 <link rel="modulepreload" href="js/provas.js">
 <link rel="modulepreload" href="js/guarda.js">
+<link rel="modulepreload" href="js/socorro.js">
+<link rel="modulepreload" href="js/gfx/placa.js">
 <link rel="modulepreload" href="js/jogo.js">
 <link rel="modulepreload" href="js/menu.js">
 <link rel="modulepreload" href="js/painel.js">
@@ -364,12 +366,31 @@ de mão</button>
       <div class="rolagem">
         <h2 id="erro-titulo" tabindex="-1" data-foco></h2>
         <p id="erro-texto" class="apoio"></p>
+        <ol id="erro-passos" class="passos"></ol>
         <button type="button" class="principal" id="erro-botao" data-faz="retry">tentar de novo</button>
+        <p id="erro-detalhe" class="detalhe"></p>
       </div>
     </section>
   </aside>
   <noscript><p class="sem-js">este jogo precisa de javascript ligado no navegador.</p></noscript>
 </main>
+<script>
+// escrito para navegador velho entender: se ele não consegue ler o jogo, ou a internet cai no meio, a capa não fica parada sem dizer nada
+addEventListener('error', function (e) {
+  var net = !!e.target && e.target.tagName === 'SCRIPT';
+  if (document.getElementById('folha').dataset.aberta || (!net && e.target !== window)) return;
+  var phone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  var say = { titulo: net ? 'o jogo não carregou inteiro' : phone ? 'falta atualizar o iphone' : 'falta atualizar o navegador',
+    texto: net ? 'a internet caiu no meio do caminho.' : phone ? 'o jogo precisa do ios 15.4 ou mais novo. abra ajustes, geral, atualização de software.' : 'o jogo não abre nesta versão. atualize o navegador ou abra em outro aparelho.',
+    detalhe: net ? '' : String(e.message).toLowerCase().slice(0, 160) };
+  for (var k in say) document.getElementById('erro-' + k).textContent = say[k];
+  document.querySelector('[data-pagina=inicio]').hidden = true;
+  var page = document.querySelector('[data-pagina=erro]');
+  page.hidden = false;
+  page.querySelector('.volta').hidden = true;
+  document.getElementById('erro-botao').onclick = function () { location.reload(); };
+}, true);
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
