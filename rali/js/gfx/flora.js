@@ -1086,13 +1086,11 @@ export class Flora {
       count: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true,
     });
     this.sunShot = new THREE.WebGLRenderTarget(cw * 8, ch * 4, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
-    const mat = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, vertexShader: BAKE_VS, fragmentShader: BAKE_FS, side: THREE.DoubleSide, defines: this.defines,
-      uniforms: { uView: { value: new THREE.Matrix4() }, uBox: { value: new THREE.Vector4() }, uNoise: G.uNoise, uLeaf: this.own.uLeaf },
-    });
-    const sunMat = mat.clone();
-    sunMat.uniforms = mat.uniforms;
-    sunMat.fragmentShader = BAKE_FS.replace('layout(location = 1) out vec4 oB;', '').replace('oA = vec4(sqrt(alb), 1.0);', 'oA = vec4(1.0);').replace('oB = vec4(n * 0.5 + 0.5, ao);', '');
+    // os dois usam os mesmos valores; o do sol só guarda o recorte da árvore
+    const uniforms = { uView: { value: new THREE.Matrix4() }, uBox: { value: new THREE.Vector4() }, uNoise: G.uNoise, uLeaf: this.own.uLeaf };
+    const film = (fragmentShader) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: BAKE_VS, fragmentShader, side: THREE.DoubleSide, defines: this.defines, uniforms });
+    const mat = film(BAKE_FS);
+    const sunMat = film(BAKE_FS.replace('layout(location = 1) out vec4 oB;', '').replace('oA = vec4(sqrt(alb), 1.0);', 'oA = vec4(1.0);').replace('oB = vec4(n * 0.5 + 0.5, ao);', ''));
     const scene = new THREE.Scene();
     const mesh = new THREE.Mesh(undefined, mat);
     mesh.frustumCulled = false;
@@ -1113,11 +1111,11 @@ export class Flora {
           const f = light ? new THREE.Vector3(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el)) : new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
           const X = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), f).normalize();
           const Y = new THREE.Vector3().crossVectors(f, X).normalize();
-          mat.uniforms.uView.value.set(X.x, X.y, X.z, 0, Y.x, Y.y, Y.z, 0, -f.x, -f.y, -f.z, 0, 0, 0, 0, 1);
+          uniforms.uView.value.set(X.x, X.y, X.z, 0, Y.x, Y.y, Y.z, 0, -f.x, -f.y, -f.z, 0, 0, 0, 0, 1);
           const r = light ? m.box * 0.5 * sun.y : 0;
           const lo = light ? -r : -0.03;
           const tall = light ? Y.y + 2 * r : 1.04;
-          mat.uniforms.uBox.value.set(0, lo, 2 / m.box, 1 / tall);
+          uniforms.uBox.value.set(0, lo, 2 / m.box, 1 / tall);
           rt.viewport.set(k * cw, row * ch, cw, ch);
           renderer.setRenderTarget(rt);
           renderer.render(scene, cam);
