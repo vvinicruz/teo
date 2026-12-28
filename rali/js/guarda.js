@@ -23,6 +23,8 @@ export const DEFAULTS = {
   steer: 'arrastar', sense: 'normal', side: 'direita', auto: true, help: true,
   camera: 'perto', quality: small ? 'leve' : 'media', volume: 0.8, voice: false,
   best: {}, taught: false,
+  /** nitidez que o aparelho aguentou em cada qualidade, de 0 a 1. */
+  sharp: { leve: 1, media: 1, alta: 1 },
 };
 
 /** cada veículo tem os seus tempos. os do carro ficam no endereço antigo, para quem já jogava não perder nada. */
@@ -33,7 +35,7 @@ export const cleanName = (text) => String(text ?? '').normalize('NFC').toUpperCa
 export const cleanNumber = (text) => String(text ?? '').replace(/\D/g, '').slice(0, 2);
 
 function valid(raw) {
-  const out = { ...DEFAULTS, best: {} };
+  const out = { ...DEFAULTS, best: {}, sharp: { ...DEFAULTS.sharp } };
   if (!raw || typeof raw !== 'object') return out;
   const map = MAPS.find((m) => m.id === raw.map);
   if (map) {
@@ -43,6 +45,7 @@ function valid(raw) {
   if ([0, 1, 2].includes(raw.level)) out.level = raw.level;
   for (const [k, list] of Object.entries(CHOICES)) if (list.includes(raw[k])) out[k] = raw[k];
   for (const k of ['auto', 'help', 'voice', 'taught']) if (typeof raw[k] === 'boolean') out[k] = raw[k];
+  for (const k of CHOICES.quality) if (raw.sharp?.[k] >= 0.2 && raw.sharp[k] <= 1) out.sharp[k] = raw.sharp[k];
   if (Number.isFinite(raw.volume)) out.volume = Math.min(1, Math.max(0, raw.volume));
   if (typeof raw.name === 'string') out.name = cleanName(raw.name).trim() || DEFAULTS.name;
   if (typeof raw.num === 'string') out.num = cleanNumber(raw.num) || DEFAULTS.num;

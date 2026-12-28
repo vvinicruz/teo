@@ -51,6 +51,7 @@ function hull(p, line, m, { n = 12, sides = 14, pow = 0.62 } = {}) {
 function buildBike(cell) {
   const few = cell > 0.024;
   const p = new Parts();
+  p.plain = cell > 0.045;
   const ring = few ? 12 : 26;
   const cano = { sides: few ? 5 : 8, seg: few ? 3 : 5 };
   const fio = { sides: few ? 3 : 5, seg: few ? 2 : 5 };
@@ -396,7 +397,13 @@ const MID = TOP - W;
 
 const RODA = {
   airy: true,
-  build: () => {
+  build: (slim) => {
+    if (slim) {
+      return turned({
+        wide: W, sides: 18, prof: [[0.236, -0.03, 2], [0.252, -0.04, 2], [MID, -W, 0], [TOP + 0.004, -0.028, 1], [TOP + 0.004, 0.028, 1], [MID, W, 0], [0.252, 0.04, 2], [0.236, 0.03, 2]],
+        faces: [[[0.235, 0.009], [0.0325, 0.031]], [[0.235, -0.009], [0.0325, -0.031]]],
+      });
+    }
     const lugs = [];
     const n = 20;
     const on = (a) => [MID + Math.cos(a) * W, Math.sin(a) * W];
@@ -450,7 +457,7 @@ const RODA = {
 export const MOTINHA = {
   hide: OCULTO,
   build: buildBike,
-  cells: [0.0175, 0.021, 0.034],
+  cells: [0.0175, 0.021, 0.034, 0.055],
   bones: OSSOS,
   rig: Corpo,
   paint: { base: '    alb = uColA;\n', more: MORE, dirt: { low: '0.95, 0.25', rear: '-0.3, -1.0', tall: '1.25, 0.45' } },

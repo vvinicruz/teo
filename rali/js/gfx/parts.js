@@ -12,6 +12,8 @@ export class Parts {
     /** osso de cada vértice, só usado por quem se mexe: [osso, outro osso, peso do outro]. */
     this.rig = [];
     this.bone = [0, 0, 0];
+    /** peças simples: caixa sem quina arredondada e tubo de poucos lados, para o que só aparece longe ou em sombra. */
+    this.plain = false;
   }
 
   /** daqui em diante as peças ficam presas a este osso. */
@@ -44,6 +46,23 @@ export class Parts {
       for (const s of [-1, 1]) {
         const a = (axis + 1) % 3;
         const d = (axis + 2) % 3;
+        if (this.plain) {
+          const n = [0, 0, 0];
+          n[axis] = s;
+          const ids = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => {
+            const v = [0, 0, 0];
+            v[axis] = s * h[axis];
+            v[a] = p * (h[a] - b * 0.3);
+            v[d] = q * (h[d] - b * 0.3);
+            const pos = turn(v);
+            const u = axis === 2 ? (s * v[0]) / h[0] : axis === 1 ? v[0] / h[0] : v[2] / h[2];
+            const w = axis === 2 ? v[1] / h[1] : axis === 1 ? v[2] / h[2] : v[1] / h[1];
+            return this.v([pos[0] + c[0], pos[1] + c[1], pos[2] + c[2]], turn(n), u * 0.5 + 0.5, w * 0.5 + 0.5, m + (axis === 2 ? (s < 0 ? 0.25 : 0.5) : 0), ao);
+          });
+          if (s > 0) this.idx.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]);
+          else this.idx.push(ids[0], ids[2], ids[1], ids[0], ids[3], ids[2]);
+          continue;
+        }
         const ga = [-h[a], -(h[a] - b), h[a] - b, h[a]];
         const gd = [-h[d], -(h[d] - b), h[d] - b, h[d]];
         const ids = [];
@@ -75,8 +94,9 @@ export class Parts {
   }
 
   /** peça torneada em volta de um eixo z local que aponta para `dir` (frente ou trás). */
-  lathe(c, prof, sides, m, dir = 1, tilt = 0) {
+  lathe(c, prof, full, m, dir = 1, tilt = 0) {
     const n = prof.length;
+    const sides = this.plain ? Math.min(full, 10) : full;
     const rows = [];
     for (let i = 0; i < n; i++) {
       const a = prof[Math.max(0, i - 1)];
@@ -105,8 +125,9 @@ export class Parts {
   }
 
   /** peça torneada em volta do eixo x: disco de freio, coroa, tampa do motor. `dir` = 1 aponta para a esquerda. */
-  round(c, prof, sides, m, dir = 1) {
+  round(c, prof, full, m, dir = 1) {
     const n = prof.length;
+    const sides = this.plain ? Math.min(full, 9) : full;
     const R = Math.max(...prof.map((q) => q[0]));
     const rows = prof.map((q, i) => {
       const a = prof[Math.max(0, i - 1)];
@@ -130,7 +151,8 @@ export class Parts {
     }
   }
 
-  tube(a, b, ra, rb, m, sides = 8) {
+  tube(a, b, ra, rb, m, full = 8) {
+    const sides = this.plain ? 4 : full;
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const l = Math.hypot(...d);
     const t = d.map((v) => v / l);
@@ -149,6 +171,11 @@ export class Parts {
 
   /** farol redondo: caneca preta e lente canelada. `back` fecha o fundo dos que ficam soltos no ar. */
   lamp(x, y, z, r, tilt = 0.02, sides = 26, back = false) {
+    if (this.plain) {
+      this.lathe([x, y, z], [...(back ? [[0.0001, -0.125]] : []), [r * 0.6, -0.11, r], [r * 1.07, 0.01], [r * 0.955, 0.024]], sides, 1, 1, tilt);
+      this.lathe([x, y, z], [[r * 0.965, 0.022, r], [0.0001, 0.05]], sides, 4, 1, tilt);
+      return;
+    }
     if (back) this.lathe([x, y, z], [[0.0001, -0.125], [r * 0.4, -0.12], [r * 0.6, -0.11]], sides, 1, 1, tilt);
     this.lathe([x, y, z], [[r * 0.6, -0.11, r], [r * 0.98, -0.07], [r * 1.06, 0.0], [r * 1.08, 0.028], [r * 1.0, 0.036], [r * 0.955, 0.024]], sides, 1, 1, tilt);
     this.lathe([x, y, z], [[r * 0.965, 0.022, r], [r * 0.8, 0.036], [r * 0.45, 0.048], [0.0001, 0.052]], sides, 4, 1, tilt);

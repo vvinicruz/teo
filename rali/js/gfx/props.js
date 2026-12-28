@@ -1,8 +1,8 @@
 /** objetos do percurso: obstáculos, arcos de largada e chegada, placas de curva, casas e torcida. */
 import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { TAU, clamp, lerp, rng } from '../util.js';
-import { BASE, HEAD, LIGHT, OUT, SKY, VS_COMMON } from './glsl.js';
-import { DEPTH_FS, Mesher, NEAR_FS, NEAR_VS, bough, frond, leafCard } from './flora.js';
+import { BASE, DEPTH_FS, HEAD, LIGHT, OUT, PACK, SKY, STILL_FS, VS_COMMON } from './glsl.js';
+import { Mesher, NEAR_FS, NEAR_VS, bough, frond, leafCard } from './flora.js';
 import { ROCK_M } from './textures.js';
 
 const norm = (a) => {
@@ -121,10 +121,14 @@ const CAST_ONE_FS = /* glsl */ `
 precision highp float;
 in vec2 vUv2; in vec4 vExt; out vec4 o;
 uniform sampler2D uLeaf;
+${PACK}
 void main() {
   if (vExt.x > 0.5 && vExt.x < 1.5 && texture(uLeaf, vUv2).a < 0.4) discard;
-  float d = gl_FragCoord.z * 255.0;
-  o = vec4(floor(d) / 255.0, fract(d), 0.0, 1.0);
+#ifdef STILL
+  o = pack3(gl_FragCoord.z);
+#else
+  o = pack2(gl_FragCoord.z);
+#endif
 }
 `;
 
@@ -224,7 +228,7 @@ void main() {
   alb = mix(alb, vec3(0.55, 0.32, 0.19), smoothstep(0.55, 0.95, N0.y + (n - 0.5) * 0.4) * 0.5);
 #endif
   alb = mix(flatC, alb, FXV(FX_RUIDO));
-  float sh = sunShadow(vP, N0);
+  float sh = sunShadow(vP, N0, -0.4);
   Surf sf = Surf(alb, rough, 0.0, N, ao, sss, vec3(1.0, 0.66, 0.52), 0.04, 0.15 * sss);
   vec3 col = shade(sf, vP, V, sh);
 #ifdef HEADS
@@ -499,7 +503,7 @@ void main() {
   if (k < 10.0) alb = mix(alb, vec3(0.5, 0.29, 0.17), smoothstep(0.35, 1.0, n1 * 0.8 + max(N0.y, 0.0) * 0.4) * 0.35 * dn);
 #endif
   sss = max(sss, thin);
-  float sh = sunShadow(vP, N0);
+  float sh = sunShadow(vP, N0, -0.4);
   Surf sf = Surf(alb, rough, 0.0, N, min(ao, 1.0), sss, mix(vec3(1.0, 0.66, 0.52), alb * 1.4, step(0.01, thin)), f0, thin);
   vec3 col = shade(sf, vP, V, sh) + emit;
 #ifdef HEADS
@@ -655,13 +659,17 @@ export class Props {
     const { G, own, q } = view;
     const defines = { MAP: mapIndex, BLOCKERS: q.blockers, TAPS: q.taps, ...(heads ? { HEADS: 1 } : {}) };
     this.group = new THREE.Group();
+    /** sombra de quem se mexe (`shade`) e do que fica parado (`rest`). */
     this.shade = new THREE.Group();
+    this.rest = new THREE.Group();
     this.back = new THREE.Group();
     view.main.add(this.group);
     view.casters.add(this.shade);
+    view.still.add(this.rest);
     view.mirrored.add(this.back);
     this.mats = [];
     this.geos = [];
+    this.sets = [];
     const night = heads || view.light.sun.y < 0.3;
     this.text = textAtlas();
     const glow = { value: night ? (view.light.preset.night ? 1.5 : 2.6) : 0.35 };
@@ -704,9 +712,15 @@ export class Props {
         entry = { h, u, L, R, at: new THREE.Vector3(h.root.x, h.root.y, h.root.z) };
       }
       const mesh = pose(new THREE.Mesh(geo, mk(NEAR_VS, NEAR_FS, u, { defines: { ONE: 1 }, side: THREE.DoubleSide })));
-      const cast = pose(new THREE.Mesh(geo, mk(NEAR_VS, CAST_ONE_FS, u, { defines: { ONE: 1 }, side: THREE.DoubleSide })));
+      const still = h.type !== 'cai';
+      const cast = pose(new THREE.Mesh(geo, mk(NEAR_VS, CAST_ONE_FS, u, { defines: { ONE: 1, ...(still ? { STILL: 1 } : {}) }, side: THREE.DoubleSide })));
       this.group.add(mesh);
-      this.shade.add(cast);
+      (still ? this.rest : this.shade).add(cast);
+      entry.still = still;
+      // bola em volta da árvore inteira, da raiz à ponta
+      const [p, q] = h.type === 'toras' ? [h.logs[0].a, h.logs[h.logs.length - 1].b] : [h.root, h.tip];
+      entry.mid = new THREE.Vector3((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2);
+      entry.reach = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (still ? 0.6 : 1.1) + 3;
       entry.mesh = mesh;
       entry.cast = cast;
       this.trees.push(entry);
@@ -717,6 +731,7 @@ export class Props {
     const uRock = { uRock: { value: tex.rock.texture }, uRockN: { value: tex.rockN.texture }, uWet: own.uWet };
     const rockMat = mk(ROCK_VS, ROCK_FS, uRock);
     const rockCast = mk(ROCK_VS, DEPTH_FS, {});
+    const rockStill = mk(ROCK_VS, STILL_FS, {});
     const list = world.rocks.map((k) => ({ ...k, ground: k.y - k.r * 0.12 }));
     this.rolling = [];
     for (const h of track.hazards) {
@@ -733,10 +748,21 @@ export class Props {
       k.shape = Math.floor(t() * 3);
     }
     this.rocks = list;
-    this.rockSets = [0, 1, 2].map((i) => {
-      const set = this.instanced(keep(boulder(i + 1, 3)), 90, rockMat, rockCast, ['iA', 'iQ', 'iB']);
-      return set;
-    });
+    const names = ['iA', 'iQ', 'iB'];
+    this.rockSets = [];
+    this.rockFar = [];
+    this.rockRest = [];
+    this.rockRoll = [];
+    for (let i = 0; i < 3; i++) {
+      const base = keep(boulder(i + 1, 2));
+      this.rockSets.push(this.instanced(keep(boulder(i + 1, 3)), 60, rockMat, null, names));
+      this.rockFar.push(this.instanced(base, 90, rockMat, null, names));
+      // as paradas entram no mapa parado; as que rolam, no de cada quadro
+      const mine = list.filter((k) => k.shape === i);
+      const roll = this.rolling.filter((k) => k.item.shape === i).length;
+      this.rockRest.push({ ...this.sown(base, Math.max(1, mine.length - roll), rockStill, this.rest, names), list: mine.filter((k) => !this.rolling.some((r) => r.item === k)) });
+      if (roll) this.rockRoll.push({ ...this.sown(base, roll, rockCast, this.shade, names), list: this.rolling.filter((k) => k.item.shape === i).map((k) => k.item) });
+    }
 
     // --- placas de curva
     this.signs = world.decor.signs.map((k) => ({ ...k, fall: 0, going: 0 }));
@@ -747,13 +773,13 @@ export class Props {
 
     // --- arcos, bandeiras, fitas e casas: peças fixas
     const paint = mk(PAINT_VS, PAINT_FS, uText, { defines: { INST: 0 } });
-    const paintCast = mk(PAINT_VS, DEPTH_FS, uText, { defines: { INST: 0 }, side: THREE.DoubleSide });
+    const paintCast = mk(PAINT_VS, STILL_FS, uText, { defines: { INST: 0 }, side: THREE.DoubleSide });
     const fixed = (kit) => {
       if (!kit.idx.length) return;
       const geo = keep(kit.geometry());
       geo.computeBoundingSphere();
       this.group.add(pose(new THREE.Mesh(geo, paint), true));
-      this.shade.add(pose(new THREE.Mesh(geo, paintCast), true));
+      this.rest.add(pose(new THREE.Mesh(geo, paintCast), true));
       this.back.add(pose(new THREE.Mesh(geo, paint), true));
     };
     const p = {};
@@ -807,39 +833,85 @@ export class Props {
     this.frame = 0;
   }
 
+  /** muitas cópias de uma malha, cada uma com os seus números. */
+  sown(base, cap, material, parent, names) {
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = base.index;
+    for (const [k, a] of Object.entries(base.attributes)) geo.setAttribute(k, a);
+    const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * names.length * 4), names.length * 4, 1).setUsage(THREE.DynamicDrawUsage);
+    names.forEach((n, i) => geo.setAttribute(n, new THREE.InterleavedBufferAttribute(buf, 4, i * 4)));
+    geo.instanceCount = 0;
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    parent.add(mesh);
+    this.sets.push(geo);
+    return { geo, buf, mesh, cap, n: 0, w: names.length * 4 };
+  }
+
+  /** o mesmo, com a sombra ao lado quando ela se mexe junto. */
   instanced(base, cap, material, castMaterial, names) {
-    const make = (mat, parent) => {
-      const geo = new THREE.InstancedBufferGeometry();
-      geo.index = base.index;
-      for (const [k, a] of Object.entries(base.attributes)) geo.setAttribute(k, a);
-      const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * names.length * 4), names.length * 4, 1).setUsage(THREE.DynamicDrawUsage);
-      names.forEach((n, i) => geo.setAttribute(n, new THREE.InterleavedBufferAttribute(buf, 4, i * 4)));
-      geo.instanceCount = 0;
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.frustumCulled = false;
-      mesh.matrixAutoUpdate = false;
-      parent.add(mesh);
-      return { geo, buf, mesh };
-    };
-    const main = make(material, this.group);
-    const cast = new THREE.Mesh(main.geo, castMaterial);
+    const set = this.sown(base, cap, material, this.group, names);
+    if (!castMaterial) return set;
+    const cast = new THREE.Mesh(set.geo, castMaterial);
     cast.frustumCulled = false;
     cast.matrixAutoUpdate = false;
     this.shade.add(cast);
-    return { ...main, cast, cap, n: 0, w: names.length * 4 };
+    return { ...set, cast };
   }
 
-  put(set, ...v) {
+  put(set, a, b, c, d, e, f, g, h, i = 0, j = 0) {
     if (set.n >= set.cap) return;
-    set.buf.array.set(v, set.n * set.w);
+    const v = set.buf.array;
+    const o = set.n * set.w;
+    v[o] = a;
+    v[o + 1] = b;
+    v[o + 2] = c;
+    v[o + 3] = d;
+    v[o + 4] = e;
+    v[o + 5] = f;
+    v[o + 6] = g;
+    v[o + 7] = h;
+    if (set.w > 8) {
+      v[o + 8] = i;
+      v[o + 9] = j;
+    }
     set.n++;
   }
 
   flush(set) {
     set.geo.instanceCount = set.n;
     set.mesh.visible = set.n > 0;
-    set.cast.visible = set.n > 0;
+    if (set.cast) set.cast.visible = set.n > 0;
+    if (!set.n) return;
+    set.buf.clearUpdateRanges();
+    set.buf.addUpdateRange(0, set.n * set.w);
     set.buf.needsUpdate = true;
+  }
+
+  sow(set, k) {
+    this.put(set, k.x, k.y, k.z, k.r, k.q.x, k.q.y, k.q.z, k.q.w, k.ground, k.seed);
+  }
+
+  /** quem faz sombra dentro do pedaço `q`: pedras em `sets`, árvores conforme `still`. */
+  pick(q, sets, still) {
+    const { view } = this;
+    for (const t of this.trees) if (t.still === still) t.cast.visible = view.falls(q, t.mid.x, t.mid.y, t.mid.z, t.reach);
+    for (const s of sets) {
+      s.n = 0;
+      for (const k of s.list) if (view.falls(q, k.x, k.y, k.z, k.r * 1.6)) this.sow(s, k);
+      this.flush(s);
+    }
+  }
+
+  /** sombra do que fica parado, para o mapa que só é refeito aos poucos. */
+  cast(q) {
+    this.pick(q, this.rockRest, true);
+  }
+
+  /** sombra do que se mexe, todo quadro. */
+  move(q) {
+    this.pick(q, this.rockRoll, false);
   }
 
   /** gira a árvore do ângulo em pé até deitada, sempre apoiada na raiz. */
@@ -868,7 +940,6 @@ export class Props {
     for (const t of this.trees) {
       const near = t.at.distanceToSquared(e) < 260 * 260;
       t.mesh.visible = near;
-      t.cast.visible = near;
       if (!near) continue;
       if (t.h.type === 'cai' && (t.h.angle !== t.angle || t.live)) {
         t.live = t.h.angle !== t.angle;
@@ -890,7 +961,7 @@ export class Props {
       k.last = { x: w.x, y: w.y, z: w.z };
     }
     if (this.frame % 6 === 1 || this.rolling.some((k) => k.h.state === 'movendo')) {
-      for (const s of this.rockSets) s.n = 0;
+      for (const s of [...this.rockSets, ...this.rockFar]) s.n = 0;
       const seen = [];
       for (const k of this.rocks) {
         const d = (k.x - e.x) ** 2 + (k.z - e.z) ** 2;
@@ -898,8 +969,8 @@ export class Props {
         if (d < far * far) seen.push([d, k]);
       }
       seen.sort((a, b) => a[0] - b[0]);
-      for (const [, k] of seen) this.put(this.rockSets[k.shape], k.x, k.y, k.z, k.r, k.q.x, k.q.y, k.q.z, k.q.w, k.ground, k.seed, 0, 0);
-      for (const s of this.rockSets) this.flush(s);
+      for (const [d, k] of seen) this.sow((d < (k.r * 24) ** 2 ? this.rockSets : this.rockFar)[k.shape], k);
+      for (const s of [...this.rockSets, ...this.rockFar]) this.flush(s);
     }
     // placas
     const set = this.signSet;
@@ -957,10 +1028,9 @@ export class Props {
   }
 
   dispose() {
-    for (const g of [this.group, this.shade, this.back]) g.removeFromParent();
+    for (const g of [this.group, this.shade, this.rest, this.back]) g.removeFromParent();
     for (const m of this.mats) m.dispose();
-    for (const g of this.geos) g.dispose();
-    for (const s of [...this.rockSets, this.signSet, this.crowd]) s.geo.dispose();
+    for (const g of [...this.geos, ...this.sets]) g.dispose();
     this.text.dispose();
   }
 }

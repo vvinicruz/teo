@@ -23,6 +23,11 @@ void main() {
   o = vec4(inside, inside * tread, rim, 1.0) * vF;
 }
 `;
+/** cantos do pedaço que está sendo desenhado: reaproveitados, porque são dezenas por quadro. */
+const U = [0, 0, 0, 0];
+const V = [0, 0, 0, 0];
+const FAN = [0, 1, 2, 0, 2, 3];
+
 const WIPE_FS = 'precision highp float;\nin vec2 vT; in float vF; out vec4 o;\nvoid main() { o = vec4(0.0); }';
 
 export class Trails {
@@ -42,7 +47,7 @@ export class Trails {
       m.frustumCulled = false;
       const s = new THREE.Scene();
       s.add(m);
-      return { g, s, n: 0 };
+      return { g, s, n: 0, pos: g.getAttribute('position').array, uv: g.getAttribute('aUv').array, force: g.getAttribute('aForce').array };
     };
     const mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: FS, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
@@ -72,32 +77,47 @@ export class Trails {
     const l = Math.hypot(dx, dz) || 1;
     dx /= l;
     dz /= l;
-    const c = [
-      [ax - dz * half, az + dx * half, -1, t0, f0], [ax + dz * half, az - dx * half, 1, t0, f0],
-      [bx + dz * half, bz - dx * half, 1, t1, f1], [bx - dz * half, bz + dx * half, -1, t1, f1],
-    ].map((q) => [q[0] / SPAN, q[1] / SPAN, q[2], q[3], q[4]]);
-    const minU = Math.min(...c.map((q) => q[0]));
-    const minV = Math.min(...c.map((q) => q[1]));
-    const maxU = Math.max(...c.map((q) => q[0]));
-    const maxV = Math.max(...c.map((q) => q[1]));
-    for (let u = Math.floor(minU); u <= Math.floor(maxU); u++) {
-      for (let v = Math.floor(minV); v <= Math.floor(maxV); v++) this.push(b, c.map((q) => [q[0] - u, q[1] - v, q[2], q[3], q[4]]));
+    U[0] = (ax - dz * half) / SPAN;
+    U[1] = (ax + dz * half) / SPAN;
+    U[2] = (bx + dz * half) / SPAN;
+    U[3] = (bx - dz * half) / SPAN;
+    V[0] = (az + dx * half) / SPAN;
+    V[1] = (az - dx * half) / SPAN;
+    V[2] = (bz - dx * half) / SPAN;
+    V[3] = (bz + dx * half) / SPAN;
+    this.tile(b, 1, t0, t1, f0, f1);
+  }
+
+  /** o quadrilátero de U e V, repetido em cada ladrilho da textura que ele toca. `wide` = 0 para apagar. */
+  tile(b, wide, t0, t1, f0, f1) {
+    const u1 = Math.floor(Math.max(U[0], U[1], U[2], U[3]));
+    const v1 = Math.floor(Math.max(V[0], V[1], V[2], V[3]));
+    const v0 = Math.floor(Math.min(V[0], V[1], V[2], V[3]));
+    const { pos, uv, force } = b;
+    for (let u = Math.floor(Math.min(U[0], U[1], U[2], U[3])); u <= u1; u++) {
+      for (let v = v0; v <= v1; v++) {
+        if ((b.n + 1) * 6 > force.length) return;
+        let i = b.n * 6;
+        for (let q = 0; q < 6; q++, i++) {
+          const k = FAN[q];
+          pos[i * 3] = U[k] - u;
+          pos[i * 3 + 1] = V[k] - v;
+          uv[i * 2] = k === 0 || k === 3 ? -wide : wide;
+          uv[i * 2 + 1] = k < 2 ? t0 : t1;
+          force[i] = k < 2 ? f0 : f1;
+        }
+        b.n++;
+      }
     }
   }
 
-  push(b, c) {
-    const pos = b.g.getAttribute('position');
-    if ((b.n + 1) * 6 > pos.count) return;
-    const uv = b.g.getAttribute('aUv');
-    const fo = b.g.getAttribute('aForce');
-    let i = b.n * 6;
-    for (const k of [0, 1, 2, 0, 2, 3]) {
-      pos.setXYZ(i, c[k][0], c[k][1], 0);
-      uv.setXY(i, c[k][2], c[k][3]);
-      fo.setX(i, c[k][4]);
-      i++;
-    }
-    b.n++;
+  /** apaga uma faixa que acabou de entrar na área gravada. */
+  strip(x0, z0, x1, z1) {
+    U[0] = U[3] = x0 / SPAN;
+    U[1] = U[2] = x1 / SPAN;
+    V[0] = V[1] = z0 / SPAN;
+    V[2] = V[3] = z1 / SPAN;
+    this.tile(this.wipe, 0, 0, 0, 0, 0);
   }
 
   flush(b) {
@@ -127,21 +147,10 @@ export class Trails {
     }
     // apaga a faixa nova que entrou na área
     const H = SPAN / 2;
-    const strip = (x0, z0, x1, z1) => {
-      const ua = x0 / SPAN;
-      const ub = x1 / SPAN;
-      const va = z0 / SPAN;
-      const vb = z1 / SPAN;
-      for (let u = Math.floor(ua); u <= Math.floor(ub); u++) {
-        for (let v = Math.floor(va); v <= Math.floor(vb); v++) {
-          this.push(this.wipe, [[ua - u, va - v, 0, 0, 0], [ub - u, va - v, 0, 0, 0], [ub - u, vb - v, 0, 0, 0], [ua - u, vb - v, 0, 0, 0]]);
-        }
-      }
-    };
-    if (cx > this.cx) strip(this.cx + H, cz - H, cx + H, cz + H);
-    if (cx < this.cx) strip(cx - H, cz - H, this.cx - H, cz + H);
-    if (cz > this.cz) strip(cx - H, this.cz + H, cx + H, cz + H);
-    if (cz < this.cz) strip(cx - H, cz - H, cx + H, this.cz - H);
+    if (cx > this.cx) this.strip(this.cx + H, cz - H, cx + H, cz + H);
+    if (cx < this.cx) this.strip(cx - H, cz - H, this.cx - H, cz + H);
+    if (cz > this.cz) this.strip(cx - H, this.cz + H, cx + H, cz + H);
+    if (cz < this.cz) this.strip(cx - H, cz - H, cx + H, this.cz - H);
     this.cx = cx;
     this.cz = cz;
     this.info.x = cx;

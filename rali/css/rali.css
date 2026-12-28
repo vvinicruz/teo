@@ -93,7 +93,7 @@ body:not([data-tela='inicio']) .marca { opacity: 0; }
 #aviso::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--lima); transform: scaleX(var(--perto, 0)); transform-origin: left; }
 #aviso[data-tipo='perigo']::after { background: var(--alerta); }
 
-#recado { position: absolute; top: calc(var(--topo) + 138px); left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 10px; background: rgb(16 21 15 / .62); text-shadow: none; font-size: 15px; white-space: nowrap; opacity: 0; transition: opacity .2s; }
+#recado { position: absolute; top: calc(var(--topo) + 138px); left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 10px; background: rgb(16 21 15 / .62); text-shadow: none; font-size: 15px; line-height: 1.3; width: max-content; max-width: min(420px, calc(100% - 28px)); text-align: center; text-wrap: balance; opacity: 0; transition: opacity .2s; }
 #recado[data-on] { opacity: 1; }
 
 #conta { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font: 880 min(34vw, 190px)/1 var(--titulo); font-stretch: 118%; letter-spacing: -.05em; text-shadow: 0 6px 40px rgb(14 20 28 / .4); opacity: 0; }

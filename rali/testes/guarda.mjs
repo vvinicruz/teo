@@ -48,6 +48,13 @@ const casos = {
     assert.deepEqual([g.data.vehicle, g.data.map, g.data.route], ['carro', DEFAULTS.map, DEFAULTS.route]);
     assert.deepEqual(g.data.best, { 'mata/rio/moto': { time: 99, position: 4 } });
   },
+  'a nitidez que o aparelho aguentou volta na próxima vez, e valor estranho é ignorado': () => {
+    const g = abre({ sharp: { media: 0.71 } });
+    assert.deepEqual(g.data.sharp, { leve: 1, media: 0.71, alta: 1 });
+    g.set({ sharp: { ...g.data.sharp, alta: 0.64 } });
+    assert.deepEqual(abre().data.sharp, { leve: 1, media: 0.71, alta: 0.64 });
+    assert.deepEqual(abre({ sharp: { leve: 0, media: 7, alta: 'x', outra: 0.5 } }).data.sharp, DEFAULTS.sharp);
+  },
   'navegador sem armazenamento: vale enquanto a página estiver aberta': () => {
     const certo = globalThis.localStorage;
     globalThis.localStorage = { getItem() { throw new Error('bloqueado'); }, setItem() { throw new Error('bloqueado'); } };

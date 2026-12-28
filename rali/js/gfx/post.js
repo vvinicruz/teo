@@ -13,20 +13,25 @@ float linz(float d) { return uProj.x * uProj.y / (uProj.y - d * (uProj.y - uProj
 vec3 viewPos(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * uProj.zw * z, -z); }
 `;
 
+/** a distância vai junto com a oclusão, em dois bytes: quem suaviza depois não precisa buscar em outra textura. */
 const AO_FS = /* glsl */ `
 ${HEADER}
 layout(location = 0) out vec4 o;
 ${BASE}${DEPTH}
+vec4 pack(float ao, float z) {
+  float k = clamp(log2(z) * 0.0625 + 0.15, 0.0, 0.9999) * 255.0;
+  return vec4(ao, floor(k) / 255.0, fract(k), 1.0);
+}
 uniform sampler2D uAux;
 uniform vec2 uPx;
 void main() {
   float d = textureLod(uDepth, vUv, 0.0).r;
-  if (d >= 0.99999) { o = vec4(1.0); return; }
   float z = linz(d);
+  if (d >= 0.99999) { o = pack(1.0, z); return; }
   vec3 P = viewPos(vUv, z);
   vec3 N = octDec(textureLod(uAux, vUv, 0.0).rg);
   float fade = 1.0 - smoothstep(60.0, 130.0, z);
-  if (fade <= 0.0) { o = vec4(1.0, fract(z * 0.05), 0.0, 1.0); return; }
+  if (fade <= 0.0) { o = pack(1.0, z); return; }
   float R = mix(0.55, 1.6, smoothstep(4.0, 40.0, z));
   float rp = min(R / (z * uProj.w) * 0.5, 0.16);
   float phi = ign(gl_FragCoord.xy) * TAU;
@@ -43,26 +48,29 @@ void main() {
     s += w * max(vn, 0.0) / (sqrt(vv) + 0.02);
   }
   float ao = clamp(1.0 - s * 2.9 / float(AO_TAPS), 0.0, 1.0);
-  o = vec4(mix(1.0, ao, fade), fract(z * 0.05), 0.0, 1.0);
+  o = pack(mix(1.0, ao, fade), z);
 }
 `;
 
-/** desfoque pequeno que respeita as bordas dos objetos. */
+/** desfoque pequeno que respeita as bordas dos objetos. o pontilhado dos passes se cancela em blocos de 3 por 3. */
 const SMOOTH_FS = /* glsl */ `
 ${HEADER}
 layout(location = 0) out vec4 o;
-${DEPTH}
-uniform sampler2D uSrc; uniform vec2 uPx; uniform float uTol;
+uniform sampler2D uSrc;
+uniform vec2 uTol; // tolerância, 1 = a distância está em dois bytes
+float far(vec4 t) { return uTol.y > 0.5 ? exp2((t.g + t.b / 255.0 - 0.15) * 16.0) : t.a; }
 void main() {
-  float z = linz(textureLod(uDepth, vUv, 0.0).r);
-  vec4 s = vec4(0.0); float w = 0.0;
-  for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
-    vec2 uv = vUv + (vec2(x, y) + 0.5) * uPx;
-    float q = linz(textureLod(uDepth, uv, 0.0).r);
-    float k = 1.0 / (0.02 + abs(q - z) / (z * uTol));
-    s += textureLod(uSrc, uv, 0.0) * k; w += k;
+  ivec2 c = ivec2(gl_FragCoord.xy), top = textureSize(uSrc, 0) - 1;
+  vec4 m = texelFetch(uSrc, c, 0);
+  float z = far(m);
+  vec3 s = m.rgb * 12.0; float w = 12.0;
+  for (int i = 0; i < 9; i++) {
+    if (i == 4) continue;
+    vec4 t = texelFetch(uSrc, clamp(c + ivec2(i % 3, i / 3) - 1, ivec2(0), top), 0);
+    float k = 1.0 / (0.08 + abs(far(t) - z) / (z * uTol.x));
+    s += t.rgb * k; w += k;
   }
-  o = s / w;
+  o = vec4(s / w, 1.0);
 }
 `;
 
@@ -125,7 +133,7 @@ void main() {
     }
     sum += vec3(1.0, 0.86, 0.62) * s * uVol.w * uHeadP[j].w * smoothstep(-0.3, 0.75, face);
   }
-  o = vec4(sum, 1.0);
+  o = vec4(sum, z);
 }
 `;
 
@@ -164,37 +172,74 @@ void main() {
     float line = exp(-pow((r - uWave.w) / w, 2.0)) + 0.16 * smoothstep(uWave.w - w * 14.0, uWave.w, r) * step(r, uWave.w);
     col = mix(col, vec3(0.25, 1.9, 0.5), sat(line) * 0.85);
   }
-  o = vec4(max(col, vec3(0.0)), d < 0.99999 ? 1.0 : 0.0);
+  // a cor em 11 bits tem degraus finos: um chiado do tamanho do degrau some com eles no céu
+  col *= 1.0 + (ign(gl_FragCoord.xy) - 0.5) * vec3(0.0156, 0.0156, 0.0312);
+  o = vec4(max(col, vec3(0.0)), 1.0);
 }
 `;
 
-const BLUR_FS = /* glsl */ `
+/** encolhe a imagem para o brilho. o primeiro passo vai direto a um quarto: quatro leituras cobrem os 16 pontos. */
+const DOWN_FS = /* glsl */ `
+${HEADER}
+layout(location = 0) out vec4 o;
+uniform sampler2D uSrc; uniform vec2 uPx; uniform float uFirst;
+vec3 S(float x, float y) { return min(textureLod(uSrc, vUv + vec2(x, y) * uPx, 0.0).rgb, vec3(40.0)); }
+void main() {
+  vec3 c = S(-1.0, -1.0) + S(1.0, -1.0) + S(-1.0, 1.0) + S(1.0, 1.0);
+  if (uFirst > 0.5) c *= 0.25;
+  else c = S(0.0, 0.0) * 0.25 + c * 0.125 + (S(-2.0, 0.0) + S(2.0, 0.0) + S(0.0, -2.0) + S(0.0, 2.0)) * 0.0625;
+  o = vec4(c, 1.0);
+}
+`;
+const UP_FS = /* glsl */ `
+${HEADER}
+layout(location = 0) out vec4 o;
+uniform sampler2D uSrc, uAdd; uniform vec2 uPx; uniform float uKeep;
+vec3 S(float x, float y) { return textureLod(uSrc, vUv + vec2(x, y) * uPx, 0.0).rgb; }
+void main() {
+  vec3 c = S(0.0, 0.0) * 0.25 + (S(-1.0, 0.0) + S(1.0, 0.0) + S(0.0, -1.0) + S(0.0, 1.0)) * 0.125
+    + (S(-1.0, -1.0) + S(1.0, -1.0) + S(-1.0, 1.0) + S(1.0, 1.0)) * 0.0625;
+  o = vec4(textureLod(uAdd, vUv, 0.0).rgb * uKeep + c, 1.0);
+}
+`;
+
+/** desfoque de movimento e cor num passe só. */
+const GRADE_FS = /* glsl */ `
 ${HEADER}
 layout(location = 0) out vec4 o;
 ${BASE}${DEPTH}
-uniform sampler2D uSrc, uAux;
-uniform vec4 uBlur; // obturador, limite, radial, 0
+uniform sampler2D uSrc, uBloom, uNoise, uAux;
+uniform vec4 uBlur;    // obturador, limite, leituras por altura de tela, 0
+uniform vec4 uGrade;   // exposição, saturação, contraste, brilho
+uniform vec3 uShade, uLight;
+uniform vec4 uLens;    // vinheta, grão, tempo, gotas
+uniform float uFxA[12]; uniform float uFxB[12]; uniform vec4 uWave;
+uniform float uFade;
+vec3 film(vec3 x) { return sat((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)); }
 vec2 vel(vec2 uv) {
   vec2 e = textureLod(uAux, uv, 0.0).ba * 2.0 - 1.0;
   e *= step(vec2(0.012), abs(e));
   return sign(e) * e * e * 0.2;
 }
-void main() {
-  vec2 v0 = vel(vUv);
-  // busca nos vizinhos a velocidade maior: a borda do que passa rápido também borra
+// cor de um ponto borrada no sentido em que ele anda; ca = quanto o vermelho e o azul se separam na borda da lente
+vec3 smear(vec2 at, vec2 ca) {
+  vec3 c = vec3(textureLod(uSrc, at - ca, 0.0).r, textureLod(uSrc, at, 0.0).g, textureLod(uSrc, at + ca, 0.0).b);
+  if (uBlur.x <= 0.0) return c;
+  vec2 v0 = vel(at);
   vec2 v = v0 * uBlur.x;
   float l = length(v * vec2(uProj.z / uProj.w, 1.0));
   v *= min(1.0, uBlur.y / max(l, 1e-5));
   l = min(l, uBlur.y);
-  vec4 c = textureLod(uSrc, vUv, 0.0);
-  if (l < 0.0012) { o = c; return; }
-  float z0 = linz(textureLod(uDepth, vUv, 0.0).r);
+  if (l < 0.0012) return c;
+  float z0 = linz(textureLod(uDepth, at, 0.0).r);
   float jit = ign(gl_FragCoord.xy) - 0.5;
-  vec3 sum = c.rgb; float w = 1.0;
+  vec3 sum = c; float w = 1.0;
   float m0 = length(v0) + 1e-5;
-  for (int i = 0; i < BLUR_TAPS; i++) {
-    float t = (float(i) + 0.5 + jit) / float(BLUR_TAPS) - 0.5;
-    vec2 uv = vUv + v * t;
+  // rastro curto precisa de poucas leituras
+  int n = clamp(int(l * uBlur.z), 3, BLUR_TAPS);
+  for (int i = 0; i < n; i++) {
+    float t = (float(i) + 0.5 + jit) / float(n) - 0.5;
+    vec2 uv = at + v * t;
     if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;
     float zs = linz(textureLod(uDepth, uv, 0.0).r);
     // o que está na frente e parado (o carro) não escorre para dentro do borrão
@@ -203,48 +248,8 @@ void main() {
     float k = max(same, behind);
     sum += min(textureLod(uSrc, uv, 0.0).rgb, vec3(30.0)) * k; w += k;
   }
-  o = vec4(sum / w, 1.0);
+  return sum / w;
 }
-`;
-
-const DOWN_FS = /* glsl */ `
-${HEADER}
-layout(location = 0) out vec4 o;
-uniform sampler2D uSrc; uniform vec2 uPx; uniform float uCut;
-vec3 S(float x, float y) { return min(textureLod(uSrc, vUv + vec2(x, y) * uPx, 0.0).rgb, vec3(40.0)); }
-void main() {
-  vec3 c = S(0.0, 0.0) * 0.25 + (S(-1.0, -1.0) + S(1.0, -1.0) + S(-1.0, 1.0) + S(1.0, 1.0)) * 0.125
-    + (S(-2.0, 0.0) + S(2.0, 0.0) + S(0.0, -2.0) + S(0.0, 2.0)) * 0.0625;
-  if (uCut > 0.0) {
-    float l = max(max(c.r, c.g), c.b);
-    c *= smoothstep(uCut * 0.6, uCut * 1.8, l);
-  }
-  o = vec4(c, 1.0);
-}
-`;
-const UP_FS = /* glsl */ `
-${HEADER}
-layout(location = 0) out vec4 o;
-uniform sampler2D uSrc, uAdd; uniform vec2 uPx; uniform float uMix;
-vec3 S(float x, float y) { return textureLod(uSrc, vUv + vec2(x, y) * uPx, 0.0).rgb; }
-void main() {
-  vec3 c = S(0.0, 0.0) * 0.25 + (S(-1.0, 0.0) + S(1.0, 0.0) + S(0.0, -1.0) + S(0.0, 1.0)) * 0.125
-    + (S(-1.0, -1.0) + S(1.0, -1.0) + S(-1.0, 1.0) + S(1.0, 1.0)) * 0.0625;
-  o = vec4(textureLod(uAdd, vUv, 0.0).rgb + c * uMix, 1.0);
-}
-`;
-
-const GRADE_FS = /* glsl */ `
-${HEADER}
-layout(location = 0) out vec4 o;
-${BASE}${DEPTH}
-uniform sampler2D uSrc, uBloom, uNoise;
-uniform vec4 uGrade;   // exposição, saturação, contraste, brilho
-uniform vec3 uShade, uLight;
-uniform vec4 uLens;    // vinheta, grão, tempo, gotas
-uniform float uFxA[12]; uniform float uFxB[12]; uniform vec4 uWave;
-uniform float uFade;
-vec3 film(vec3 x) { return sat((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)); }
 void main() {
   float on = uWave.w < 0.0 ? uFxB[FX_COR] : mix(uFxA[FX_COR], uFxB[FX_COR], sat(uWave.w / 90.0));
   vec2 uv = vUv;
@@ -261,8 +266,7 @@ void main() {
     float size = 0.13 * h * smoothstep(1.0, 0.75, life) * step(0.62, h);
     if (size > 0.002) uv += off * (1.0 - smoothstep(size * 0.35, size, r)) * 0.055 * uLens.w;
   }
-  float ca = 0.0016 * on * dot(c, c) * 4.0;
-  vec3 col = vec3(textureLod(uSrc, uv - c * ca, 0.0).r, textureLod(uSrc, uv, 0.0).g, textureLod(uSrc, uv + c * ca, 0.0).b);
+  vec3 col = smear(uv, c * 0.0016 * on * dot(c, c) * 4.0);
   vec3 bloom = textureLod(uBloom, uv, 0.0).rgb * 0.2;
   // sem a correção de cor a imagem sai crua, só com o topo dobrado de leve para não estourar
   vec3 r0 = col * uGrade.x * 0.34;
@@ -323,13 +327,53 @@ const byte = (w, h, extra = {}) => new THREE.WebGLRenderTarget(Math.max(1, w), M
   depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...extra,
 });
 
-const LEVELS = 5;
+const LEVELS = 4;
+
+const PROBE_FS = `${HEADER}layout(location = 0) out vec4 o; uniform sampler2D uSrc; uniform float uSend;
+void main() { o = uSend > 0.5 ? vec4(2.0, 0.5, 8.0, 0.0) : vec4(textureLod(uSrc, vUv, 0.0).rgb / 16.0, 1.0); }`;
+
+/**
+ * cor em alto alcance na metade da memória (11 + 11 + 10 bits). nem todo aparelho desenha nesse formato: pinta uma cor
+ * conhecida, lê de volta e só usa se ela chegar certa.
+ */
+function lean(renderer, quad) {
+  const gl = renderer.getContext();
+  const slim = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat };
+  const a = half(4, 4, slim);
+  const b = byte(4, 4);
+  const mat = fsMat(PROBE_FS, { uSrc: { value: null }, uSend: { value: 1 } }, {
+    transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+  });
+  const seen = new Uint8Array(4);
+  try {
+    renderer.setRenderTarget(a);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+      renderer.setClearColor(0, 0);
+      renderer.clear(true, false, false);
+      quad.draw(renderer, mat, a);
+      mat.uniforms.uSend.value = 0;
+      mat.uniforms.uSrc.value = a.texture;
+      renderer.setRenderTarget(b);
+      renderer.clear(true, false, false);
+      quad.draw(renderer, mat, b);
+      gl.readPixels(1, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, seen);
+    }
+  } catch {
+    seen.fill(0);
+  }
+  renderer.setRenderTarget(null);
+  for (const k of [a, b, mat]) k.dispose();
+  const ok = [32, 8, 128].every((v, i) => Math.abs(seen[i] - v) < 4);
+  return ok ? slim : {};
+}
 
 export class Post {
   constructor(renderer, quad, G, q) {
     this.renderer = renderer;
     this.quad = quad;
     this.G = G;
+    /** formato das imagens intermediárias. */
+    this.kind = lean(renderer, quad);
     const defs = { BLOCKERS: 1, TAPS: 1, AO_TAPS: q.ao, VOL_STEPS: q.vol, BLUR_TAPS: q.blur };
     const S = {
       uDepth: { value: null }, uProj: { value: new THREE.Vector4() }, uAux: { value: null }, uInvVP: { value: new THREE.Matrix4() },
@@ -337,16 +381,16 @@ export class Post {
     };
     this.S = S;
     const mk = (fs, own) => fsMat(fs, { ...G, ...S, ...own }, { defines: defs });
-    this.ao = mk(AO_FS, { uPx: { value: new THREE.Vector2() } });
-    this.smooth = mk(SMOOTH_FS, { uSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uTol: { value: 0.06 } });
+    this.ao = mk(AO_FS, {});
+    this.smooth = mk(SMOOTH_FS, { uSrc: { value: null }, uTol: { value: new THREE.Vector2() } });
     this.vol = mk(VOL_FS, { uVol: { value: new THREE.Vector4(1, 1, 110, 0) } });
     this.compose = mk(COMPOSE_FS, { uColor: { value: null }, uAo: { value: null }, uVolT: { value: null }, uVolOn: { value: 1 } });
-    this.blur = mk(BLUR_FS, { uSrc: { value: null }, uBlur: { value: new THREE.Vector4(1, 0.05, 0, 0) } });
-    this.down = mk(DOWN_FS, { uSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uCut: { value: 0 } });
-    this.up = mk(UP_FS, { uSrc: { value: null }, uAdd: { value: null }, uPx: { value: new THREE.Vector2() }, uMix: { value: 0.8 } });
+    this.down = mk(DOWN_FS, { uSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
+    this.up = mk(UP_FS, { uSrc: { value: null }, uAdd: { value: null }, uPx: { value: new THREE.Vector2() }, uKeep: { value: 1 } });
     this.grade = mk(GRADE_FS, {
       uSrc: { value: null }, uBloom: { value: null }, uGrade: { value: new THREE.Vector4(1, 1, 1, 0.2) }, uShade: { value: new THREE.Vector3(1, 1, 1) },
       uLight: { value: new THREE.Vector3(1, 1, 1) }, uLens: { value: new THREE.Vector4(0.35, 0.03, 0, 0) }, uFade: { value: 1 },
+      uBlur: { value: new THREE.Vector4(0, 0.055, 0, 0) },
     });
     this.final = mk(FINAL_FS, { uSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uSharp: { value: 0.35 } });
     this.fx = { ao: true, vol: true, blur: true, bloom: true };
@@ -376,15 +420,14 @@ export class Post {
     this.aoB = byte(hw, hh);
     this.volA = half(Math.ceil(w / 4), Math.ceil(h / 4));
     this.volB = half(Math.ceil(w / 4), Math.ceil(h / 4));
-    this.hdr = half(w, h);
-    this.hdr2 = half(w, h);
+    this.hdr = half(w, h, this.kind);
     this.pyr = [];
     this.pyrUp = [];
-    let bw = hw;
-    let bh = hh;
+    let bw = Math.ceil(w / 4);
+    let bh = Math.ceil(h / 4);
     for (let i = 0; i < LEVELS; i++) {
-      this.pyr.push(half(bw, bh));
-      this.pyrUp.push(i < LEVELS - 1 ? half(bw, bh) : null);
+      this.pyr.push(half(bw, bh, this.kind));
+      this.pyrUp.push(i < LEVELS - 1 ? half(bw, bh, this.kind) : null);
       bw = Math.max(2, Math.ceil(bw / 2));
       bh = Math.max(2, Math.ceil(bh / 2));
     }
@@ -394,7 +437,7 @@ export class Post {
   }
 
   dispose() {
-    for (const k of ['main', 'aoA', 'aoB', 'volA', 'volB', 'hdr', 'hdr2', 'ldr']) this[k]?.dispose();
+    for (const k of ['main', 'aoA', 'aoB', 'volA', 'volB', 'hdr', 'ldr']) this[k]?.dispose();
     this.main?.depthTexture?.dispose();
     for (const t of [...(this.pyr ?? []), ...(this.pyrUp ?? [])]) t?.dispose();
   }
@@ -410,11 +453,10 @@ export class Post {
     const u = this.compose.uniforms;
     const vol = this.fx.vol && this.on.vol;
     if (this.fx.ao && this.on.ao) {
-      quad.draw(renderer, this.ao, this.aoA);
+      quad.fill(renderer, this.ao, this.aoA);
       this.smooth.uniforms.uSrc.value = this.aoA.texture;
-      this.smooth.uniforms.uPx.value.set(1 / this.aoA.width, 1 / this.aoA.height);
-      this.smooth.uniforms.uTol.value = 0.03;
-      quad.draw(renderer, this.smooth, this.aoB);
+      this.smooth.uniforms.uTol.value.set(0.03, 1);
+      quad.fill(renderer, this.smooth, this.aoB);
       u.uAo.value = this.aoB.texture;
     } else {
       renderer.setRenderTarget(this.aoB);
@@ -423,35 +465,30 @@ export class Post {
       u.uAo.value = this.aoB.texture;
     }
     if (vol) {
-      quad.draw(renderer, this.vol, this.volA);
+      quad.fill(renderer, this.vol, this.volA);
       this.smooth.uniforms.uSrc.value = this.volA.texture;
-      this.smooth.uniforms.uPx.value.set(1 / this.volA.width, 1 / this.volA.height);
-      this.smooth.uniforms.uTol.value = 0.25;
-      quad.draw(renderer, this.smooth, this.volB);
+      this.smooth.uniforms.uTol.value.set(0.25, 0);
+      quad.fill(renderer, this.smooth, this.volB);
     }
     u.uVolOn.value = vol ? 1 : 0;
     u.uVolT.value = this.volB.texture;
     u.uColor.value = this.main.textures[0];
-    quad.draw(renderer, this.compose, this.hdr);
+    quad.fill(renderer, this.compose, this.hdr);
     return this.hdr;
   }
 
   /** desfoque, brilho, cor e saída para a tela. */
   finish(screen) {
     const { renderer, quad } = this;
-    let src = this.hdr;
-    if (this.fx.blur && this.on.blur) {
-      this.blur.uniforms.uSrc.value = src.texture;
-      quad.draw(renderer, this.blur, this.hdr2);
-      src = this.hdr2;
-    }
+    const src = this.hdr;
+    if (!(this.fx.blur && this.on.blur)) this.grade.uniforms.uBlur.value.x = 0;
     if (this.fx.bloom) {
       let from = src;
       for (let i = 0; i < LEVELS; i++) {
         this.down.uniforms.uSrc.value = from.texture;
         this.down.uniforms.uPx.value.set(1 / from.width, 1 / from.height);
-        this.down.uniforms.uCut.value = 0;
-        quad.draw(renderer, this.down, this.pyr[i]);
+        this.down.uniforms.uFirst.value = i ? 0 : 1;
+        quad.fill(renderer, this.down, this.pyr[i]);
         from = this.pyr[i];
       }
       let up = this.pyr[LEVELS - 1];
@@ -459,16 +496,17 @@ export class Post {
         this.up.uniforms.uSrc.value = up.texture;
         this.up.uniforms.uPx.value.set(1 / up.width, 1 / up.height);
         this.up.uniforms.uAdd.value = this.pyr[i].texture;
-        this.up.uniforms.uMix.value = 1;
-        quad.draw(renderer, this.up, this.pyrUp[i]);
+        // a primeira imagem vale por duas: é a que segura o halo fino em volta das luzes
+        this.up.uniforms.uKeep.value = i ? 1 : 2;
+        quad.fill(renderer, this.up, this.pyrUp[i]);
         up = this.pyrUp[i];
       }
       this.grade.uniforms.uBloom.value = up.texture;
     }
     this.grade.uniforms.uSrc.value = src.texture;
-    quad.draw(renderer, this.grade, this.ldr);
+    quad.fill(renderer, this.grade, this.ldr);
     this.final.uniforms.uSrc.value = this.ldr.texture;
     this.final.uniforms.uPx.value.set(1 / this.ldr.width, 1 / this.ldr.height);
-    quad.draw(renderer, this.final, screen);
+    quad.fill(renderer, this.final, screen);
   }
 }

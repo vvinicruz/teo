@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { clamp, damp, lerp, smooth } from '../util.js';
 import { MOTINHA } from './bike.js';
 import { CARRO } from './car.js';
-import { DEPTH_FS } from './flora.js';
+import { DEPTH_FS } from './glsl.js';
 import { BODY_DEPTH_VS, BODY_VS, bodyFS } from './paint.js';
 import { CAMINHONETE } from './truck.js';
 import { RODA_CARRO, WHEEL_DEPTH_VS, WHEEL_VS, wheelFS } from './wheel.js';
@@ -26,12 +26,15 @@ const MODELS = { carro: { ...CARRO, wheel: RODA_CARRO }, caminhonete: CAMINHONET
 /** malhas já esculpidas nesta visita: trocar de veículo ou de percurso não esculpe de novo. */
 const SHAPES = new Map();
 
-/** esculpe (uma vez só) as malhas de um veículo: a fina do jogador, a leve dos rivais e das sombras, e a roda. */
+/**
+ * esculpe (uma vez só) as malhas de um veículo: `fine` para ver de perto, `coarse` para a corrida, `light` para a
+ * sombra, o espelho e quem está longe; e a roda inteira e a simples.
+ */
 function shapes(id, fine) {
   const key = `${id}/${fine}`;
   if (!SHAPES.has(key)) {
     const { build, cells, wheel } = MODELS[id];
-    SHAPES.set(key, { fine: build(fine ? cells[0] : cells[1]), coarse: build(cells[2]), wheel: wheel.build() });
+    SHAPES.set(key, { fine: build(fine ? cells[0] : cells[1]), coarse: build(cells[2]), light: build(cells[3]), wheel: wheel.build(false), slim: wheel.build(true) });
   }
   return SHAPES.get(key);
 }
@@ -66,10 +69,13 @@ function textAtlas(name, number) {
   const t = new THREE.CanvasTexture(c);
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.anisotropy = 8;
+  t.anisotropy = 4;
   t.colorSpace = THREE.NoColorSpace;
   return t;
 }
+
+/** daqui para longe, em metros, o rival troca para a malha simples. */
+const AFAR = 17;
 
 const DIRT = { serra: [0.8, 0.84, 0.9], mata: [0.2, 0.092, 0.046], chapada: [0.5, 0.28, 0.16] };
 
@@ -107,13 +113,13 @@ export class Garage {
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
       this.group.add(mesh);
-      const twin = new THREE.Mesh(shape.coarse, mat);
+      const twin = new THREE.Mesh(shape.light, mat);
       twin.frustumCulled = false;
       this.back.add(twin);
       const dm = new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { uModel: u.uModel, ...(rig ? { uBone: u.uBone } : {}) }, defines: bones, fragmentShader: DEPTH_FS, vertexShader: BODY_DEPTH_VS,
       });
-      const cast = new THREE.Mesh(shape.coarse, dm);
+      const cast = new THREE.Mesh(shape.light, dm);
       cast.frustumCulled = false;
       this.shade.add(cast);
       const car = {
@@ -124,42 +130,43 @@ export class Garage {
       return car;
     });
     const count = looks.length * pairs;
-    const wg = new THREE.InstancedBufferGeometry();
-    wg.index = shape.wheel.index;
-    for (const [k, a] of Object.entries(shape.wheel.attributes)) wg.setAttribute(k, a);
-    this.wm = new THREE.InstancedBufferAttribute(new Float32Array(count * 16), 16).setUsage(THREE.DynamicDrawUsage);
-    this.wp = new THREE.InstancedBufferAttribute(new Float32Array(count * 16), 16).setUsage(THREE.DynamicDrawUsage);
-    this.wc = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
-    wg.setAttribute('iM', this.wm);
-    wg.setAttribute('iPrev', this.wp);
-    wg.setAttribute('iC', this.wc);
-    wg.instanceCount = count;
+    const wheels = (base) => {
+      const geo = new THREE.InstancedBufferGeometry();
+      geo.index = base.index;
+      for (const [k, a] of Object.entries(base.attributes)) geo.setAttribute(k, a);
+      for (const [k, n] of [['iM', 16], ['iPrev', 16], ['iC', 4]]) geo.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(count * n), n).setUsage(THREE.DynamicDrawUsage));
+      geo.instanceCount = count;
+      return geo;
+    };
+    const wheel = (geo, material, parent) => {
+      const m = new THREE.Mesh(geo, material);
+      m.frustumCulled = false;
+      parent.add(m);
+      return m;
+    };
+    const twinOf = (geo) => {
+      const g = new THREE.InstancedBufferGeometry();
+      g.index = geo.index;
+      for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a);
+      g.instanceCount = count;
+      return g;
+    };
+    // roda inteira para quem está perto. a simples guarda todas, com as de longe na frente da fila
+    this.whole = wheels(shape.wheel);
+    this.slim = wheels(shape.slim);
     this.wheelDirt = { value: 0.2 };
     const wmat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: WHEEL_VS, fragmentShader: wheelFS(model.wheel), defines, uniforms: { ...G, uDirt: this.wheelDirt, uDirtCol: this.dirt }, side: THREE.DoubleSide,
     });
-    this.wheels = new THREE.Mesh(wg, wmat);
-    this.wheels.frustumCulled = false;
-    this.group.add(this.wheels);
-    const wback = new THREE.Mesh(wg, wmat);
-    wback.frustumCulled = false;
-    this.back.add(wback);
+    this.wheels = wheel(this.whole, wmat, this.group);
+    this.wheelsFar = wheel(this.slim, wmat, this.group);
+    this.wheelTwin = wheel(twinOf(this.slim), wmat, this.back);
     const wdm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, fragmentShader: DEPTH_FS, vertexShader: WHEEL_DEPTH_VS });
-    let sg = wg;
-    if (model.wheel.airy) {
-      // o sol passa entre os raios: a sombra leva só o pneu e o aro
-      sg = new THREE.InstancedBufferGeometry();
-      sg.index = wg.index;
-      sg.setAttribute('position', wg.attributes.position);
-      sg.setAttribute('iM', this.wm);
-      sg.instanceCount = count;
-      sg.setDrawRange(0, shape.wheel.userData.solid);
-    }
-    this.wheelCast = new THREE.Mesh(sg, wdm);
-    this.wheelCast.frustumCulled = false;
-    this.shade.add(this.wheelCast);
+    this.wheelCast = wheel(twinOf(this.slim), wdm, this.shade);
+    // o sol passa entre os raios da moto: a sombra leva só o pneu e o aro
+    if (model.wheel.airy) this.wheelCast.geometry.setDrawRange(0, shape.slim.userData.solid);
     this.show(true);
-    this.tmp = { e: new THREE.Euler(0, 0, 0, 'YXZ'), q: new THREE.Quaternion(), p: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), m: new THREE.Matrix4(), m2: new THREE.Matrix4() };
+    this.tmp = { v: new THREE.Vector3(), e: new THREE.Euler(0, 0, 0, 'YXZ'), q: new THREE.Quaternion(), p: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), m: new THREE.Matrix4(), m2: new THREE.Matrix4() };
   }
 
   /** esconde os quatro enquanto os shaders deles ainda estão sendo preparados. */
@@ -193,21 +200,40 @@ export class Garage {
     return p.set(p.x + c.x, p.y + c.y, p.z + c.z);
   }
 
+  /** põe na fila `slot` a roda que está em tmp.m, com a posição de antes em tmp.m2. */
+  roll(geo, slot, rim, spin) {
+    const { iM, iPrev, iC } = geo.attributes;
+    iM.array.set(this.tmp.m.elements, slot * 16);
+    iPrev.array.set(this.tmp.m2.elements, slot * 16);
+    const o = slot * 4;
+    iC.array[o] = rim.x;
+    iC.array[o + 1] = rim.y;
+    iC.array[o + 2] = rim.z;
+    iC.array[o + 3] = spin;
+  }
+
   /**
    * copia a física para o desenho. `ghost` = transparência do jogador logo depois de voltar para a pista,
-   * `inside` = a câmera está no capacete dele.
+   * `inside` = a câmera está no capacete dele, `close` = a cena é para olhar o veículo de perto.
    */
-  update(poses, dt, { lamps = 1, ghost = 0, inside = false } = {}) {
+  update(poses, dt, { lamps = 1, ghost = 0, inside = false, close: showy = false } = {}) {
     const eye = this.view.camera.position;
-    const { e, q, p, one, m, m2 } = this.tmp;
+    const { shape, whole, slim } = this;
+    const { v, e, q, p, one, m, m2 } = this.tmp;
     const { G, light } = this.view;
     const { model, kind } = this;
     const [close, clear] = model.near ?? [2.6, 4.6];
     const tyre = kind.spec.wheel;
     if (model.hide) this.cars[0].u.uBlind.value = inside ? 1 : 0;
+    let nearby = 0;
+    let away = 0;
+    const total = this.cars.length * this.cars[0].wheels.length;
     poses.forEach((c, i) => {
       const k = this.cars[i];
       const u = k.u;
+      const far = Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z);
+      const simple = far > AFAR;
+      k.mesh.geometry = simple ? shape.light : i === 0 && (showy || far < 5) ? shape.fine : shape.coarse;
       u.uPrevModel.value.copy(u.uModel.value);
       // a primeira pose vale já no primeiro quadro, sem borrão de quem acabou de aparecer
       if (k.first) k.rig?.update(c, u.uModel.value, dt, true);
@@ -225,16 +251,16 @@ export class Garage {
       u.uDirt.value = c.dirt;
       const M = u.uModel.value;
       k.rig?.update(c, M, dt, k.first);
-      const f = new THREE.Vector3(0, 0, 1).transformDirection(M);
-      const hp = new THREE.Vector3(...model.lamp).applyMatrix4(M);
-      G.uHeadP.value[i].set(hp.x, hp.y, hp.z, lamps);
-      G.uHeadD.value[i].set(f.x, f.y - 0.035, f.z, 0);
-      const tp = new THREE.Vector3(...model.tail).applyMatrix4(M);
-      G.uTail.value[i].set(tp.x, tp.y, tp.z, (0.3 + u.uBrake.value * 0.95) * lamps * (light?.preset.night ? 1 : 0));
+      v.set(0, 0, 1).transformDirection(M);
+      G.uHeadD.value[i].set(v.x, v.y - 0.035, v.z, 0);
+      v.fromArray(model.lamp).applyMatrix4(M);
+      // farol de rival longe mal clareia o que se vê daqui: apaga aos poucos e sai da conta
+      G.uHeadP.value[i].set(v.x, v.y, v.z, i ? lamps * (1 - smooth(95, 140, far)) : lamps);
+      v.fromArray(model.tail).applyMatrix4(M);
+      G.uTail.value[i].set(v.x, v.y, v.z, far > 70 ? 0 : (0.3 + u.uBrake.value * 0.95) * lamps * (light?.preset.night ? 1 : 0));
       const n = k.wheels.length;
       for (let w = 0; w < n; w++) {
         const s = c.wheels[w];
-        const slot = i * n + w;
         const W = k.wheels[w];
         W.p.copy(W.m);
         if (k.rig) {
@@ -251,19 +277,23 @@ export class Garage {
         }
         W.m.copy(m);
         if (k.first) W.p.copy(m);
-        this.wm.array.set(m.elements, slot * 16);
         // giro muito rápido viraria serrilhado no desfoque: usa só o deslocamento
         m2.copy(m).setPosition(W.p.elements[12], W.p.elements[13], W.p.elements[14]);
         m2.elements[15] = 1 + see;
-        this.wp.array.set(m2.elements, slot * 16);
-        this.wc.array.set([k.rim.x, k.rim.y, k.rim.z, s.spin], slot * 4);
+        if (simple) this.roll(slim, away++, k.rim, s.spin);
+        else {
+          this.roll(whole, nearby++, k.rim, s.spin);
+          this.roll(slim, total - nearby, k.rim, s.spin);
+        }
       }
       k.first = false;
     });
     this.wheelDirt.value = lerp(0.2, 1, clamp(poses[0].dirt, 0, 1));
-    this.wm.needsUpdate = true;
-    this.wp.needsUpdate = true;
-    this.wc.needsUpdate = true;
+    for (const g of [whole, slim]) for (const k of ['iM', 'iPrev', 'iC']) g.attributes[k].needsUpdate = true;
+    whole.instanceCount = nearby;
+    slim.instanceCount = away;
+    this.wheels.visible = nearby > 0;
+    this.wheelsFar.visible = away > 0;
   }
 
   dispose() {
@@ -273,10 +303,10 @@ export class Garage {
       c.dm.dispose();
       c.text.dispose();
     }
-    this.wheels.geometry.dispose();
-    this.wheels.material.dispose();
-    this.wheelCast.geometry.dispose();
-    this.wheelCast.material.dispose();
+    for (const w of [this.wheels, this.wheelsFar, this.wheelTwin, this.wheelCast]) {
+      w.geometry.dispose();
+      w.material.dispose();
+    }
     for (const k of ['uHeadP', 'uHeadD', 'uTail']) this.view.G[k].value.forEach((v) => v.set(0, 0, 0, 0));
   }
 }

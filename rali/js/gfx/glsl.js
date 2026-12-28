@@ -38,6 +38,16 @@ vec3 octDec(vec2 e) {
 }
 `;
 
+/** profundidade guardada em cor: dois bytes no mapa de sombra de cada quadro, três no mapa parado, que cobre o percurso inteiro. */
+export const PACK = /* glsl */ `
+vec4 pack2(float z) { float a = z * 255.0; return vec4(floor(a) / 255.0, fract(a), 0.0, 1.0); }
+vec4 pack3(float z) { float a = z * 255.0, b = fract(a) * 255.0; return vec4(floor(a) / 255.0, floor(b) / 255.0, fract(b), 1.0); }
+`;
+/** sombra de quem se mexe, desenhada todo quadro. */
+export const DEPTH_FS = `precision highp float;\nout vec4 o;${PACK}void main() { o = pack2(gl_FragCoord.z); }`;
+/** sombra do que fica parado, desenhada uma vez só. */
+export const STILL_FS = `precision highp float;\nout vec4 o;${PACK}void main() { o = pack3(gl_FragCoord.z); }`;
+
 /** ruído que se repete sem emenda, usado para fabricar todas as texturas na hora. */
 export const TILE_NOISE = /* glsl */ `
 uint uh(uvec2 q) {
@@ -145,11 +155,11 @@ vec3 irradiance(vec3 n) {
   return max(c, vec3(0.0));
 }
 
-float shadowMap(sampler2DShadow map, sampler2D dmap, vec3 q, vec4 S, float phi, float bias, vec2 tilt) {
+float shadowMap(sampler2DShadow map, sampler2D dmap, vec3 q, vec4 S, float phi, float bias, vec2 tilt, const int seek, const int taps) {
   // o plano do chão entra na conta (tilt), então sol rasante não risca o piso com sombra falsa
   float zb = 0.0, nb = 0.0;
-  for (int i = 0; i < BLOCKERS; i++) {
-    vec2 m = vogel(i, float(BLOCKERS), phi) * 1.15;
+  for (int i = 0; i < seek; i++) {
+    vec2 m = vogel(i, float(seek), phi) * 1.15;
     vec2 e = textureLod(dmap, q.xy + m * S.xy, 0.0).rg;
     float z = e.x + e.y / 255.0 - dot(m, tilt) / S.z;
     if (z < q.z - bias * 2.0) { zb += z; nb += 1.0; }
@@ -159,15 +169,19 @@ float shadowMap(sampler2DShadow map, sampler2D dmap, vec3 q, vec4 S, float phi, 
   float dist = (q.z - zb / nb) * S.z;
   float rad = clamp(dist * uSoft, S.w * 1.1, 1.15);
   float s = 0.0;
-  for (int i = 0; i < TAPS; i++) {
-    vec2 m = vogel(i, float(TAPS), phi) * rad;
+  // de fora para dentro: no miolo da sombra as quatro primeiras já saem tapadas e o resto não muda nada
+  for (int i = taps - 1; i >= 0; i--) {
+    vec2 m = vogel(i, float(taps), phi) * rad;
     s += textureLod(map, vec3(q.xy + m * S.xy, q.z - bias + dot(m, tilt) / S.z), 0.0);
+    if (i == taps - 4 && s < 0.004 && nb > float(seek) - 0.5) return 0.0;
   }
-  return s / float(TAPS);
+  return s / float(taps);
 }
 
-/** 1 = sol pleno, 0 = sombra. */
-float sunShadow(vec3 P, vec3 N) {
+/** 1 = sol pleno, 0 = sombra. quem está de costas para o sol já está na própria sombra. */
+float sunShadow(vec3 P, vec3 N, float back) {
+  if (dot(N, uSunDir) < back) return mix(1.0, 0.0, FXV(FX_SOMBRAS));
+
   float on = FXV(FX_SOMBRAS);
   if (on < 0.004) return 1.0;
   float phi = ign(PIXEL) * TAU;
@@ -182,9 +196,9 @@ float sunShadow(vec3 P, vec3 N) {
     vec3 r = (uShadowM1 * vec4(P + N * uShadowS1.w * (0.5 + 0.8 * graze), 1.0)).xyz;
     vec2 f = abs(r.xy - 0.5);
     float outer = 1.0 - smoothstep(0.43, 0.49, max(f.x, f.y));
-    if (outer > 0.0 && r.z < 1.0 && r.z > 0.0) s = mix(1.0, shadowMap(uShadow1, uShadowD1, r, uShadowS1, phi, 0.0009, tilt), outer);
+    if (outer > 0.0 && r.z < 1.0 && r.z > 0.0) s = mix(1.0, shadowMap(uShadow1, uShadowD1, r, uShadowS1, phi, 0.0009, tilt, (BLOCKERS + 1) / 2, (TAPS + 1) / 2), outer);
   }
-  if (inner > 0.0 && q.z < 1.0 && q.z > 0.0) s = mix(s, shadowMap(uShadow0, uShadowD0, q, uShadowS0, phi, 0.00022, tilt), inner);
+  if (inner > 0.0 && q.z < 1.0 && q.z > 0.0) s = mix(s, shadowMap(uShadow0, uShadowD0, q, uShadowS0, phi, 0.00022, tilt, BLOCKERS, TAPS), inner);
   return mix(1.0, s, on);
 }
 
@@ -214,9 +228,10 @@ float gFrac = 0.0;
 vec4 gMirror = vec4(0.0); // reflexo plano (cor, peso), preenchido por água e gelo
 
 vec3 envSpec(vec3 R, float rough) {
-  vec3 sky = skyTex(vec3(R.x, max(R.y, 0.012), R.z), rough * 6.5);
+  float a = atan(R.z, R.x);
+  vec3 sky = textureLod(uSky, vec2(a / TAU + 0.5, sqrt(asin(clamp(R.y, 0.012, 1.0)) / (PI * 0.5)) * 0.996 + 0.002), rough * 6.5).rgb;
   // faixa escura da mata no horizonte: dá estrutura ao reflexo na lataria
-  float az = texture(uNoise, vec2(atan(R.z, R.x) * 1.9, 0.37)).g;
+  float az = textureLod(uNoise, vec2(a * 1.9, 0.37), rough * 7.0).g;
   float line = uTreeline * (0.06 + 0.2 * az);
   float w = 0.03 + rough * 0.35;
   sky = mix(sky * vec3(0.16, 0.18, 0.2), sky, smoothstep(line - w, line + w, R.y));
@@ -269,7 +284,16 @@ vec3 shade(Surf s, vec3 P, vec3 V, float sh) {
     vec4 rr = r * c0 + c1;
     float a004 = min(rr.x * rr.x, exp2(-9.28 * nv)) * rr.x + rr.y;
     vec2 ab = vec2(-1.04, 1.04) * a004 + rr.zw;
-    vec3 env = mix(vec3(0.42, 0.52, 0.57) * uFlat, envSpec(reflect(-V, s.n), r), hdr);
+    vec3 R = reflect(-V, s.n);
+#ifdef MATTE
+    // folha, casca e pedra refletem um céu tão borrado que a luz média do lado já serve
+    vec3 env = irradiance(R);
+#else
+    float dull = smoothstep(0.5, 0.62, r);
+    vec3 env = dull < 1.0 ? envSpec(R, r) : vec3(0.0);
+    if (dull > 0.0) env = mix(env, irradiance(R), dull);
+#endif
+    env = mix(vec3(0.42, 0.52, 0.57) * uFlat, env, hdr);
     env = mix(env, gMirror.rgb, gMirror.a);
     float so = sat(pow(nv + ao, exp2(-12.0 * r - 1.0)) - 1.0 + ao);
     ambient += env * (F0 * ab.x + ab.y) * so * gl;
@@ -322,8 +346,8 @@ vec3 headlights(vec3 P, vec3 N, vec3 V, vec3 alb, float rough) {
     if (uHeadP[i].w > 0.001) {
       vec3 v = uHeadP[i].xyz - P;
       float r = length(v);
-      if (r < 130.0) {
-        vec3 l = v / r;
+      vec3 l = v / r;
+      if (r < 130.0 && dot(l, uHeadD[i].xyz) < 0.0) {
         float e = headCone(P, i);
         // o que está de frente para o farol, como o para-choque do carro à frente, não pode estourar
         float nl = sat(dot(N, l) * 0.9 + 0.12);

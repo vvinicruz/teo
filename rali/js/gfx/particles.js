@@ -246,6 +246,16 @@ class Pool {
 
 const rnd = (a, b) => a + (b - a) * Math.random();
 
+/** tamanho final e vida do que a roda levanta, do menor ao maior. */
+const PADRAO = [0.7, 1.5];
+const VIDA = [0.45, 1.0];
+const AGUA = [0.8, 1.7];
+const GOTA = [0.35, 0.75];
+const GELO = [0.4, 0.9];
+const BARRO = [0.5, 1.1];
+const POEIRA = [1.1, 2.7];
+const NUVEM = [0.8, 1.9];
+
 export class Particles {
   constructor(view, mapId, skyName, { heads }) {
     this.view = view;
@@ -341,22 +351,22 @@ export class Particles {
       let puffs = 0;
       let chips = 0;
       let fam = P.CHAO;
-      let s1 = [0.7, 1.5];
-      let life = [0.45, 1.0];
+      let s1 = PADRAO;
+      let life = VIDA;
       let alpha = 0.5;
       let up = 1;
       if (kind === 'agua') {
         fam = P.AGUA;
         puffs = 46 * fast + slide * 2;
         chips = 80 * fast;
-        s1 = [0.8, 1.7];
-        life = [0.35, 0.75];
+        s1 = AGUA;
+        life = GOTA;
         alpha = 0.5;
         up = 2.7;
       } else if (kind === 'gelo') {
         puffs = slide * 2 + fast * 4;
         chips = slide * 6 + fast * 6;
-        s1 = [0.4, 0.9];
+        s1 = GELO;
         alpha = 0.3;
         up = 0.7;
       } else if (mapId === 'serra') {
@@ -367,7 +377,7 @@ export class Particles {
       } else if (mapId === 'mata') {
         puffs = fast * (5 + 8 * off) + slide * 2.4;
         chips = fast * (22 + 20 * off) + slide * 9;
-        s1 = [0.5, 1.1];
+        s1 = BARRO;
         alpha = 0.3;
         if (this.rain) {
           fam = P.AGUA;
@@ -377,31 +387,30 @@ export class Particles {
       } else {
         puffs = fast * (17 + 12 * off) + slide * 4.5 + (kind === 'areia' ? fast * 22 : 0);
         chips = fast * 10 + slide * 4 + (kind === 'areia' ? fast * 30 : 0);
-        s1 = [1.1, 2.7];
-        life = [0.8, 1.9];
+        s1 = POEIRA;
+        life = NUVEM;
         alpha = 0.38;
       }
       const base = i * 8 + w * 2;
       // esquerda = +x local; na moto a roda fica no meio e joga para os dois lados
-      const out = () => h.side || (Math.random() < 0.5 ? 1 : -1);
       up *= spray.up;
       for (let k = this.due(base, puffs * part * spray.puff, dt); k > 0; k--) {
-        const o = out();
+        const o = h.side || (Math.random() < 0.5 ? 1 : -1);
         const outX = cos * o;
         const outZ = -sin * o;
         const t = Math.random() * dt;
         const push = rnd(0.2, 1.4) + slide * 0.16 + fast * 1.1;
         const back = rnd(0.12, 0.55);
-        const s = rnd(...s1) * spray.size;
+        const s = rnd(s1[0], s1[1]) * spray.size;
         this.puff(
           h.x - car.vx * t + rnd(-0.1, 0.1) - sin * 0.2, h.y + 0.1 + Math.random() * 0.12, h.z - car.vz * t + rnd(-0.1, 0.1) - cos * 0.2,
           car.vx * back + outX * push + rnd(-0.5, 0.5), rnd(0.3, 1.5) * up * (0.5 + fast), car.vz * back + outZ * push + rnd(-0.5, 0.5),
-          s * 0.22, s, rnd(...life), alpha * rnd(0.7, 1.1), fam, 2.4, mapId === 'serra' || fam === P.AGUA ? 2.0 : 0.25,
+          s * 0.22, s, rnd(life[0], life[1]), alpha * rnd(0.7, 1.1), fam, 2.4, mapId === 'serra' || fam === P.AGUA ? 2.0 : 0.25,
         );
       }
       const cf = mapId === 'mata' && kind !== 'agua' ? P.CHAO : fam;
       for (let k = this.due(base + 1, chips * part * spray.chip, dt); k > 0; k--) {
-        const o = out();
+        const o = h.side || (Math.random() < 0.5 ? 1 : -1);
         const outX = cos * o;
         const outZ = -sin * o;
         const t = Math.random() * dt;

@@ -121,10 +121,11 @@ export class Painel {
       this.posT = setTimeout(() => delete this.el.pos.dataset.vai, 700);
     }
     this.place = place;
-    this.text('speed', String(Math.round(Math.abs(me.speed) * 3.6)));
+    // número que troca 60 vezes por segundo ninguém lê: onze bastam, e a página descansa
     this.slow -= dt;
     if (this.slow > 0) return;
     this.slow = 0.09;
+    this.text('speed', String(Math.round(Math.abs(me.speed) * 3.6)));
     const { pts } = this.fit;
     for (const dot of this.dots) {
       const c = race.cars[Number(dot.dataset.i)];

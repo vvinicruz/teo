@@ -605,7 +605,7 @@ export function sculptRider(cell) {
     },
     {
       m: ROUPA.LUVA, rig: rigGlove,
-      s: sculpt(gloveSdf(), { x1: MOTO.grip[0] + 0.08, y0: MOTO.grip[1] - 0.07, y1: MOTO.grip[1] + 0.09, z0: wrist[2] - 0.09, z1: MOTO.grip[2] + 0.07, cell: cell > 0.018 ? 0.013 : 0.0085 }),
+      s: sculpt(gloveSdf(), { x1: MOTO.grip[0] + 0.08, y0: MOTO.grip[1] - 0.07, y1: MOTO.grip[1] + 0.09, z0: wrist[2] - 0.09, z1: MOTO.grip[2] + 0.07, cell: cell > 0.045 ? 0.03 : cell > 0.018 ? 0.013 : 0.0085 }),
     },
     { m: ROUPA.CAPACETE, rig: rigHead, s: sculpt(helmetSdf(), { x1: 0.16, y0: CASCO[1] - 0.17, y1: CASCO[1] + 0.17, z0: CASCO[2] - 0.19, z1: CASCO[2] + 0.23, cell: fine }) },
     { m: ROUPA.OCULOS, rig: rigHead, s: sculpt(goggleSdf(), { x1: 0.13, y0: CASCO[1] - 0.07, y1: CASCO[1] + 0.08, z0: CASCO[2] + 0.02, z1: CASCO[2] + 0.17, cell: fine }) },

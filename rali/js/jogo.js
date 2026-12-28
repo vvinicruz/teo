@@ -10,6 +10,7 @@ import { P, Particles } from './gfx/particles.js';
 import { Stage } from './gfx/stage.js';
 import { View } from './gfx/view.js';
 import { Race, STEP } from './race.js';
+import { Compasso } from './ritmo.js';
 import { MAPS, findRoute } from './routes.js';
 import { doppler } from './som.js';
 import { Filme, Tecnicas } from './tecnicas.js';
@@ -51,11 +52,16 @@ export class Jogo {
     this.acc = 0;
     this.last = 0;
     this.carry = 0;
+    this.compasso = new Compasso();
+    /** quando a pessoa mexeu em alguma coisa pela última vez. */
+    this.touched = 0;
     this.poses = Array.from({ length: 4 }, () => ({ wheels: [{}, {}, {}, {}] }));
     this.old = Array.from({ length: 4 }, () => ({ wheels: [{}, {}, {}, {}] }));
     this.dirt = [0, 0, 0, 0];
     this.focus = new THREE.Vector3();
     this.ahead = new THREE.Vector3();
+    this.right = new THREE.Vector3();
+    this.others = [1, 2, 3].map(() => ({}));
     this.tick = this.tick.bind(this);
     this.hits = new Map();
     this.bolt = 5;
@@ -68,8 +74,9 @@ export class Jogo {
 
   /** abre o motor gráfico. lança erro se o aparelho não tiver webgl 2. */
   open() {
-    const { quality } = this.guarda.data;
-    this.view = new View(this.canvas, quality);
+    const { quality, sharp } = this.guarda.data;
+    // começa na nitidez que este aparelho aguentou da última vez
+    this.view = new View(this.canvas, quality, sharp[quality]);
     this.fx.attach(this.view);
     this.camera = new Camera(this.view.camera, THREE.Vector3);
     const { canvas } = this;
@@ -199,7 +206,6 @@ export class Jogo {
     this.report(1, 'pronto');
     this.live = true;
     this.view.first = true;
-    this.view.avg = 16;
     this.quiet = 1.2;
     this.ui.live();
     return true;
@@ -261,7 +267,7 @@ export class Jogo {
     const { renderer } = view;
     view.first = true;
     renderer.setRenderTarget(view.post.main);
-    const scenes = [[view.main, view.camera], [view.mirrored, view.camera], [view.casters, view.c0.cam]];
+    const scenes = [[view.main, view.camera], [view.mirrored, view.camera], [view.still, view.c0.lens], [view.casters, view.c0.cam]];
     if (view.overlay) scenes.push([view.overlay, view.camera]);
     for (let i = 0; i < scenes.length; i++) {
       await Promise.race([renderer.compileAsync(...scenes[i]).catch(() => {}), wait(9000)]);
@@ -329,7 +335,15 @@ export class Jogo {
     this.controles.enable(false);
     this.som.play(false);
     this.camera.turn = undefined;
+    this.keep();
     return true;
+  }
+
+  /** anota a nitidez que o aparelho aguentou, para a próxima corrida já largar lisa. */
+  keep() {
+    const { view, guarda } = this;
+    if (view.locked) return;
+    guarda.set({ sharp: { ...guarda.data.sharp, [view.level]: Math.round(view.scale * 1000) / 1000 } });
   }
 
   resume() {
@@ -601,6 +615,7 @@ export class Jogo {
     const { map, route } = this.track;
     const { kind } = this;
     this.controles.enable(false);
+    this.keep();
     this.som.finish(position === 1);
     this.ending = 0;
     this.camera.turn = undefined;
@@ -634,15 +649,14 @@ export class Jogo {
 
   tick(now) {
     requestAnimationFrame(this.tick);
-    let ms = now - this.last;
+    const gap = now - this.last;
     this.last = now;
     if (!this.live || document.hidden) return;
-    // fora da corrida metade dos quadros basta e poupa bateria
-    this.carry += ms;
+    this.carry += gap;
+    // menu parado há um tempo: metade dos quadros basta e poupa bateria
     const calm = this.state === 'menu' || this.state === 'pausa' || (this.state === 'fim' && this.shown);
-    if (calm && this.carry < 30) return;
-    if (this.controles.kind === 'toque' && this.carry < 15) return;
-    ms = this.carry;
+    if (!this.compasso.call(gap, calm && now - this.touched > 15000 ? 2 : 1)) return;
+    const ms = this.carry;
     this.carry = 0;
     const dt = clamp(ms / 1000, 0.001, 0.1);
     this.time += dt;
@@ -688,7 +702,12 @@ export class Jogo {
     }
     // os primeiros quadros depois de carregar são lentos em qualquer aparelho: não contam para a qualidade
     if (this.quiet > 0) this.quiet -= dt;
-    else if (state === 'corrida' || state === 'filme') this.view.adapt(ms);
+    else if (state === 'corrida' || state === 'filme') this.view.adapt(ms, this.compasso.beat * this.compasso.stride);
+    // o aparelho só entrega 30 mesmo com folga: não é peso do jogo, e a pessoa pode resolver
+    if (this.view.capped && !this.warned && state === 'corrida' && race.state === 'corrida') {
+      this.warned = true;
+      this.ui.message('o aparelho está segurando em 30 quadros. pode ser o modo pouca energia', true);
+    }
     // já baixou a resolução e os efeitos e ainda engasga: só trocando a qualidade
     if (this.view.spent && !this.told && state === 'corrida' && this.guarda.data.quality !== 'leve') {
       this.told = true;
@@ -747,7 +766,7 @@ export class Jogo {
     // parado de frente para a câmera, o farol cheio esconderia o carro: na largada ele acende quando ela passa para trás
     const ready = race.state === 'largada' ? lerp(0.1, 1, smooth(-2.5, -1.3, race.clock)) : 1;
     const lamps = this.state === 'filme' ? 1 : this.state === 'corrida' ? ready : 0.1;
-    garage.update(poses, Math.max(dt, 0.001), { lamps, ghost, inside: this.inside });
+    garage.update(poses, Math.max(dt, 0.001), { lamps, ghost, inside: this.inside, close: this.state !== 'corrida' });
     const down = stage.update(view.camera, race.cars, live);
     for (const k of down) {
       particles.burst(k.x, k.y + 0.5, k.z, 4, race.player.vx * 0.6, race.player.vz * 0.6, P.LASCA);
@@ -784,7 +803,7 @@ export class Jogo {
     const { race, som, poses, view } = this;
     const me = race.player;
     const cam = view.camera;
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    const right = this.right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     let slide = 0;
     let kind = 'pista';
     for (const w of me.wheels) {
@@ -793,15 +812,19 @@ export class Jogo {
     }
     if (kind === 'agua' && this.wasKind !== 'agua' && me.speed > 8) som.splash(clamp(me.speed / 30, 0.2, 1));
     this.wasKind = kind;
+    this.others.forEach((o, i) => {
+      const c = race.cars[i + 1];
+      const dx = c.x - cam.position.x;
+      const dz = c.z - cam.position.z;
+      o.dist = Math.max(1, Math.hypot(dx, dz));
+      o.side = (dx * right.x + dz * right.z) / o.dist;
+      o.rpm = c.rpm;
+      o.throttle = c.throttle;
+      o.doppler = doppler(-((c.vx - me.vx) * dx + (c.vz - me.vz) * dz) / o.dist);
+    });
     som.update(dt, {
       rpm: me.rpm, throttle: me.throttle, boost: me.boost, speed: Math.hypot(me.vx, me.vz), slide, off: poses[0].off ?? 0, kind, air: me.airTime > 0.05,
-      rivals: race.cars.slice(1).map((c) => {
-        const dx = c.x - cam.position.x;
-        const dz = c.z - cam.position.z;
-        const d = Math.max(1, Math.hypot(dx, dz));
-        const closing = -((c.vx - me.vx) * dx + (c.vz - me.vz) * dz) / d;
-        return { dist: d, side: (dx * right.x + dz * right.z) / d, rpm: c.rpm, throttle: c.throttle, doppler: doppler(closing) };
-      }),
+      rivals: this.others,
     });
   }
 }

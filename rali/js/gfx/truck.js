@@ -52,6 +52,7 @@ function buildTruck(cell) {
   const s = sculpt(bodySdf(), { x1: 1.1, y0: 0.5, y1: 1.92, z0: -2.42, z1: 2.42, cell });
   const p = new Parts();
   const few = cell > 0.04;
+  p.plain = cell > 0.06;
   const sides = few ? 14 : 22;
   const pipe = { sides: few ? 6 : 10, seg: few ? 3 : 6 };
   // para-choques de aço, protetor do motor e quebra-mato
@@ -243,7 +244,13 @@ const W = 0.145;
 
 /** roda da caminhonete: aço com oito furos redondos e pneu de lama com cravos no ombro. */
 const RODA = {
-  build: () => {
+  build: (slim) => {
+    if (slim) {
+      return turned({
+        wide: W, sides: 16, prof: [[0.2, -W * 0.85, 2], [0.31, -W * 1.05, 0], [R, -W * 0.8, 1], [R, W * 0.8, 1], [0.31, W * 1.05, 0], [0.202, W * 0.6, 2]],
+        faces: [[[0.202, W * 0.24], [0.068, W * 0.6], [0.0001, W * 0.82]]],
+      });
+    }
     const lugs = [];
     for (let i = 0; i < 24; i++) {
       for (const q of [-1, 1]) lugs.push([((i + (q > 0 ? 0.5 : 0)) / 24) * TAU, q * W * 0.86, R - 0.017, 0.026, 0.02, 0.02, 0]);
@@ -285,7 +292,7 @@ const RODA = {
 
 export const CAMINHONETE = {
   build: buildTruck,
-  cells: [0.032, 0.038, 0.055],
+  cells: [0.032, 0.038, 0.055, 0.075],
   paint: { base: PAINT, more: MORE, dirt: { low: '1.02, 0.42', rear: '-1.55, -2.35', tall: '1.3, 0.6' } },
   wheel: RODA,
   lamp: [0, 0.98, 2.4],

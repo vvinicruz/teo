@@ -4,7 +4,7 @@
  */
 import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { TAU, clamp, lerp, rng } from '../util.js';
-import { BASE, HEAD, LIGHT, OUT, SKY, VS_COMMON } from './glsl.js';
+import { BASE, HEAD, LIGHT, OUT, PACK, SKY, VS_COMMON } from './glsl.js';
 
 /** monta malhas vértice a vértice. ext = (tipo, oclusão, balanço, neve). */
 export class Mesher {
@@ -718,10 +718,83 @@ void main() {
 }
 `;
 
+/** degraus do contorno de cada espécie. */
+const STEPS = 5;
+
+/**
+ * contorno folgado de uma planta, seja qual for o lado de onde se olha: [altura, meia largura] em cada degrau, de 0 a 1.
+ * o retrato de um pinheiro num retângulo tem metade dos pontos vazios, e cada ponto vazio custa quase como um cheio.
+ */
+export function outline(geo, box) {
+  const N = 16;
+  const FINE = 4;
+  const fine = new Float32Array(N * FINE);
+  const p = geo.attributes.position.array;
+  const ix = geo.index?.array;
+  const n = ix ? ix.length : p.length / 3;
+  const at = (i) => [clamp((p[i * 3 + 1] + 0.03) / 1.04, 0, 0.9999), Math.hypot(p[i * 3], p[i * 3 + 2]) / (box * 0.5)];
+  for (let t = 0; t < n; t += 3) {
+    const v = [at(ix ? ix[t] : t), at(ix ? ix[t + 1] : t + 1), at(ix ? ix[t + 2] : t + 2)];
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [v[k], v[(k + 1) % 3]];
+      const m = Math.ceil(Math.abs(a[0] - b[0]) * N * FINE * 2) + 1;
+      for (let i = 0; i <= m; i++) {
+        const c = Math.floor(lerp(a[0], b[0], i / m) * N * FINE);
+        fine[c] = Math.max(fine[c], lerp(a[1], b[1], i / m));
+      }
+    }
+  }
+  const first = fine.findIndex((w) => w > 0);
+  let last = fine.length - 1;
+  while (last > first && !(fine[last] > 0)) last--;
+  // largura pedida em cada nó da grade: a maior das duas fatias vizinhas
+  const lo = first / FINE;
+  const hi = (last + 1) / FINE;
+  const node = Array.from({ length: N * FINE + 1 }, (_, i) => Math.min(1, Math.max(fine[i - 1] ?? 0, fine[i] ?? 0)));
+  const width = (ys) => {
+    let best = null;
+    for (const back of [false, true]) {
+      const w = ys.map(() => 1);
+      for (let turn = 0; turn < 6; turn++) {
+        for (let q = 0; q < STEPS; q++) {
+          const k = back ? STEPS - 1 - q : q;
+          let low = 0;
+          for (const o of [-1, 1]) {
+            const e = ys[k + o];
+            if (e === undefined) continue;
+            const from = Math.ceil(Math.min(e, ys[k]) * FINE);
+            const to = Math.floor(Math.max(e, ys[k]) * FINE);
+            for (let j = from; j <= to; j++) {
+              const t = (j / FINE - e) / (ys[k] - e);
+              if (t > 1e-4) low = Math.max(low, (node[j] - (1 - t) * w[k + o]) / t);
+            }
+          }
+          w[k] = Math.min(w[k], low);
+        }
+      }
+      let area = 0;
+      for (let k = 1; k < STEPS; k++) area += (w[k] + w[k - 1]) * (ys[k] - ys[k - 1]);
+      if (!best || area < best.area) best = { area, w, ys };
+    }
+    return best;
+  };
+  let best = null;
+  const a0 = Math.ceil(lo + 0.5);
+  const a1 = Math.floor(hi - 0.5);
+  for (let a = a0; a <= a1; a++) for (let b = a + 1; b <= a1; b++) for (let c = b + 1; c <= a1; c++) {
+    const r = width([lo, a, b, c, hi]);
+    if (!best || r.area < best.area) best = r;
+  }
+  // folga para o borrão das versões pequenas do retrato
+  const { ys, w } = best;
+  return ys.map((y, k) => [clamp(y / N + (k === 0 ? -0.012 : k === STEPS - 1 ? 0.016 : 0), 0, 1), Math.min(1, w[k] + 0.05)]);
+}
+
 const FAR_VS = /* glsl */ `
 ${VS_COMMON}
 in vec4 iA; in vec4 iB; // x, y, z, altura | rumo, matiz, espécie, semente
 uniform float uBoxes[4];
+uniform vec2 uHull[${4 * STEPS}]; // altura e meia largura em cada degrau, por espécie
 uniform vec2 uFadeD; // distância em que a árvore de verdade vira retrato
 out vec3 vP; out vec2 vT; out float vH; flat out vec4 vIn; flat out vec4 vRow; flat out vec3 vC;
 void main() {
@@ -729,14 +802,18 @@ void main() {
   float dist = length(to.xz);
   vec2 f = to.xz / max(dist, 0.01);
   vec3 right = vec3(f.y, 0.0, -f.x);
-  float w = uBoxes[int(iB.z + 0.5)] * iA.w;
-  vec3 p = iA.xyz + right * position.x * w * 0.5 + vec3(0.0, (position.y * 1.04 - 0.03) * iA.w, 0.0);
+  int kind = int(iB.z + 0.5);
+  float w = uBoxes[kind] * iA.w;
+  // perto, a figura segue o contorno da espécie; longe (z = 0) um retângulo já serve
+  vec2 at = position.xy;
+  if (position.z > 0.5) { vec2 k = uHull[kind * ${STEPS} + int(position.y + 0.5)]; at = vec2(position.x * k.y, k.x); }
+  vec3 p = iA.xyz + right * at.x * w * 0.5 + vec3(0.0, (at.y * 1.04 - 0.03) * iA.w, 0.0);
   // recua o retrato um pouco para o tronco ficar no lugar certo
   float az = atan(f.x, f.y) - iB.x;
   float view = fract(az / 6.2831853 + 1.0) * 8.0;
   vRow = vec4(iB.z, view, 0.0, 0.0);
-  vT = vec2(position.x * 0.5 + 0.5, position.y);
-  vP = p; vH = position.y;
+  vT = vec2(at.x * 0.5 + 0.5, at.y);
+  vP = p; vH = at.y;
   vC = iA.xyz;
   vIn = vec4(iB.x, iB.y, smoothstep(uFadeD.x, uFadeD.y, dist), iB.w);
   place(p, p);
@@ -761,10 +838,10 @@ void main() {
   vec2 size = vec2(textureSize(uShotA, 0));
   float lod = max(0.0, log2(max(length(gx * size), length(gy * size))));
   // longe demais as margens dos retratos se misturam: limita o quanto a imagem encolhe
-  float cap = min(1.0, 16.0 / exp2(lod));
-  vec4 a = textureGrad(uShotA, uv, gx * cap, gy * cap);
-  if (a.a * (1.0 + min(lod, 4.0) * 0.22) < 0.45) discard;
-  vec4 b = textureGrad(uShotB, uv, gx * cap, gy * cap);
+  lod = min(lod, 4.0);
+  vec4 a = textureLod(uShotA, uv, lod);
+  if (a.a * (1.0 + lod * 0.22) < 0.45) discard;
+  vec4 b = textureLod(uShotB, uv, lod);
   fxBegin(vP);
   vec3 alb = a.rgb * a.rgb / max(a.a * a.a, 0.2);
   vec3 ln = b.rgb / max(a.a, 0.3) * 2.0 - 1.0;
@@ -821,19 +898,10 @@ const CAST_FS = /* glsl */ `
 precision highp float;
 in vec2 vT; flat in vec2 vRow; out vec4 o;
 uniform sampler2D uShotS;
-void main() {
+${PACK}void main() {
   vec2 uv = (vec2(mod(vRow.y, 8.0), vRow.x) + clamp(vT, 0.004, 0.996)) * vec2(1.0 / 8.0, 1.0 / 4.0);
   if (textureLod(uShotS, uv, 0.0).r < 0.5) discard;
-  float d = gl_FragCoord.z * 255.0;
-  o = vec4(floor(d) / 255.0, fract(d), 0.0, 1.0);
-}
-`;
-export const DEPTH_FS = /* glsl */ `
-precision highp float;
-out vec4 o;
-void main() {
-  float d = gl_FragCoord.z * 255.0;
-  o = vec4(floor(d) / 255.0, fract(d), 0.0, 1.0);
+  o = pack3(gl_FragCoord.z);
 }
 `;
 
@@ -877,6 +945,8 @@ void main() {
 `;
 
 const CELL = 32;
+/** até aqui, em metros, o retrato da árvore é recortado no contorno dela. */
+const TRIM = 130;
 
 export class Flora {
   constructor(view, mapId, mapIndex, world, { heads }) {
@@ -886,7 +956,7 @@ export class Flora {
     this.leaf = leafAtlas(mapId, q.tex >= 1024 ? 1024 : 512);
     const models = floraModels(mapId);
     this.models = models;
-    const defines = { MAP: mapIndex, BLOCKERS: 1, TAPS: 1, ...(heads ? { HEADS: 1 } : {}) };
+    const defines = { MAP: mapIndex, BLOCKERS: 1, TAPS: 1, MATTE: 1, ...(heads ? { HEADS: 1 } : {}) };
     this.defines = defines;
     const own = { uLeaf: { value: this.leaf }, uBoxes: { value: models.map((m) => m.box) } };
     this.own = own;
@@ -894,7 +964,7 @@ export class Flora {
       glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms: { ...G, ...own, ...more }, defines, side: THREE.DoubleSide, ...extra,
     });
     this.mk = mk;
-    this.near = 46 * (q.trees > 1 ? 1.25 : q.trees < 1 ? 0.7 : 1);
+    this.near = 38 * (q.trees > 1 ? 1.35 : q.trees < 1 ? 0.7 : 1);
 
     this.bake(models);
     const shots = { uShotA: { value: this.shot.textures[0] }, uShotB: { value: this.shot.textures[1] }, uFadeD: { value: new THREE.Vector2(this.near - 8, this.near - 2) }, uSolid: { value: 0 } };
@@ -905,19 +975,36 @@ export class Flora {
     this.nearMat = nearMat;
     this.geos = models.map((m) => m.mesh.geometry());
     this.nearSets = this.geos.map((g) => this.instanced(g, 220, nearMat));
+    const cut = [];
+    for (let k = 0; k < STEPS; k++) cut.push(-1, k, 1, 1, k, 1);
+    const hull = new THREE.BufferGeometry();
+    hull.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cut), 3));
+    hull.setIndex(Array.from({ length: STEPS - 1 }, (_, k) => [k * 2, k * 2 + 1, k * 2 + 3, k * 2, k * 2 + 3, k * 2 + 2]).flat());
     const quad = new THREE.BufferGeometry();
     quad.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
     quad.setIndex([0, 1, 2, 0, 2, 3]);
-    this.farSet = this.instanced(quad, 7000, mk(FAR_VS, FAR_FS, {}, shots));
+    const farMat = mk(FAR_VS, FAR_FS, {}, { ...shots, uHull: { value: models.flatMap((m, k) => outline(this.geos[k], m.box).map((v) => new THREE.Vector2(...v))) } });
+    this.midSet = this.instanced(hull, 2400, farMat);
+    this.farSet = this.instanced(quad, 7000, farMat);
     this.castMat = mk(CAST_VS, CAST_FS, {}, { uShotS: { value: this.sunShot.texture } });
     this.castSet = this.instanced(quad, 5000, this.castMat);
     const tuft = this.tuftGeometry(mapId);
     this.tuftSet = this.instanced(tuft, 2600, mk(TUFT_VS, TUFT_FS));
-    for (const s of [...this.nearSets, this.farSet, this.tuftSet]) view.main.add(s.mesh);
-    view.casters.add(this.castSet.mesh);
-    this.mirrorMesh = new THREE.Mesh(this.farSet.geo, this.farSet.mesh.material);
-    this.mirrorMesh.frustumCulled = false;
-    view.mirrored.add(this.mirrorMesh);
+    // da frente para trás: o que já está desenhado tapa o que vem depois, e o ponto tapado sai de graça
+    for (const s of this.nearSets) s.mesh.renderOrder = 1;
+    this.tuftSet.mesh.renderOrder = 3;
+    this.midSet.mesh.renderOrder = 3;
+    this.farSet.mesh.renderOrder = 4;
+    for (const s of [...this.nearSets, this.midSet, this.farSet, this.tuftSet]) view.main.add(s.mesh);
+    view.still.add(this.castSet.mesh);
+    this.twins = [this.midSet, this.farSet].map((s, k) => {
+      const m = new THREE.Mesh(s.geo, farMat);
+      m.frustumCulled = false;
+      m.matrixAutoUpdate = false;
+      m.renderOrder = 3 + k;
+      view.mirrored.add(m);
+      return m;
+    });
 
     // células de 32 m: só entra na conta o que a câmera pode ver
     this.cells = this.bin(world.trees, true);
@@ -938,7 +1025,16 @@ export class Flora {
       c.ids.push(i);
     });
     const cells = [...map.values()];
-    for (const c of cells) c.data = new Float32Array(c.data);
+    for (const c of cells) {
+      c.data = new Float32Array(c.data);
+      // do pé da árvore mais baixa ao topo da mais alta
+      c.lo = Infinity;
+      c.hi = -Infinity;
+      for (let o = 0; o < c.data.length; o += 8) {
+        c.lo = Math.min(c.lo, c.data[o + 1]);
+        c.hi = Math.max(c.hi, c.data[o + 1] + c.data[o + 3]);
+      }
+    }
     return cells;
   }
 
@@ -1034,6 +1130,10 @@ export class Flora {
     for (const g of geos) g.dispose();
   }
 
+  /** direção da câmera e canteiros à vista, reaproveitados a cada quadro. */
+  look = new THREE.Vector3();
+  seen = [];
+
   put(set, d, o) {
     if (set.n >= set.cap) return;
     const a = set.buf.array;
@@ -1055,7 +1155,7 @@ export class Flora {
   /** escolhe o que aparece neste quadro. */
   update(camera) {
     const e = camera.position;
-    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const f = this.look.set(0, 0, -1).applyQuaternion(camera.quaternion);
     const l = Math.hypot(f.x, f.z) || 1;
     const fx = f.x / l;
     const fz = f.z / l;
@@ -1063,10 +1163,12 @@ export class Flora {
     const sn = Math.sin(half);
     const cs = Math.cos(half);
     for (const s of this.nearSets) s.n = 0;
+    this.midSet.n = 0;
     this.farSet.n = 0;
     this.tuftSet.n = 0;
     const R = CELL * 0.71 + 5;
-    const seen = [];
+    const { seen } = this;
+    seen.length = 0;
     for (const c of this.cells) {
       const dx = c.x - e.x;
       const dz = c.z - e.z;
@@ -1082,24 +1184,24 @@ export class Flora {
     for (const c of seen) {
       const d = c.data;
       const mixed = c.dist < near + CELL;
+      const set = c.dist < TRIM && this.midSet.n + d.length / 8 < this.midSet.cap ? this.midSet : this.farSet;
       for (let o = 0; o < d.length; o += 8) {
         if (mixed) {
           const q = Math.hypot(d[o] - e.x, d[o + 2] - e.z);
           if (q < near) {
-            const v = d[o + 6];
-            const set = this.nearSets[v];
-            if (set.n < set.cap) {
-              const a = set.buf.array;
-              const b = set.n * 8;
+            const real = this.nearSets[d[o + 6]];
+            if (real.n < real.cap) {
+              const a = real.buf.array;
+              const b = real.n * 8;
               for (let k = 0; k < 8; k++) a[b + k] = d[o + k];
               // dissolve enquanto o retrato aparece
               a[b + 6] = clamp((q - (near - 7)) / 7, 0, 1);
-              set.n++;
+              real.n++;
             }
             if (q < near - 9) continue;
           }
         }
-        this.put(this.farSet, d, o);
+        this.put(set, d, o);
       }
     }
     for (const c of this.tuftCells) {
@@ -1110,24 +1212,36 @@ export class Flora {
       for (let o = 0; o < c.data.length; o += 8) this.put(this.tuftSet, c.data, o);
     }
     for (const s of this.nearSets) this.flush(s);
+    this.flush(this.midSet);
     this.flush(this.farSet);
     this.flush(this.tuftSet);
+    this.twins[0].visible = this.midSet.n > 0;
+    this.twins[1].visible = this.farSet.n > 0;
   }
 
-  /** árvores que projetam sombra dentro da área `c` ± (wx, wy) vista do sol. */
-  cast(c, wx, wy) {
+  /** árvores que fazem sombra dentro do pedaço `q` do mapa visto do sol. */
+  cast(q) {
     const { X, Y, light } = this.view;
+    const el = light.sun.y;
     const set = this.castSet;
+    const wide = (this.wide ??= this.models.map((m) => m.box * 0.5));
     set.n = 0;
-    const ca = c.x * X.x + c.z * X.z;
-    const cb = c.dot(Y);
-    const R = CELL * 0.71 + 5;
+    const R = CELL * 0.71 + 6;
     for (const k of this.cells) {
-      const a = k.x * X.x + k.z * X.z - ca;
-      if (Math.abs(a) > wx + R) continue;
-      const b = k.x * Y.x + c.y * Y.y + k.z * Y.z - cb;
-      if (b > wy + R * light.sun.y + 6 || b < -wy - R * light.sun.y - 26) continue;
-      for (let o = 0; o < k.data.length; o += 8) this.put(set, k.data, o);
+      const a = k.x * X.x + k.z * X.z;
+      if (a < q.a0 - R || a > q.a1 + R) continue;
+      const b = k.x * Y.x + k.z * Y.z;
+      if (b + k.hi * Y.y + R * el < q.b0 || b + k.lo * Y.y - R * el > q.b1) continue;
+      const d = k.data;
+      for (let o = 0; o < d.length; o += 8) {
+        const h = d[o + 3];
+        const w = wide[d[o + 6]] * h;
+        const ta = d[o] * X.x + d[o + 2] * X.z;
+        if (ta + w < q.a0 || ta - w > q.a1) continue;
+        const tb = d[o] * Y.x + d[o + 1] * Y.y + d[o + 2] * Y.z;
+        if (tb + Y.y * h + w * el < q.b0 || tb - w * el > q.b1) continue;
+        this.put(set, d, o);
+      }
     }
     this.flush(set);
   }
@@ -1136,27 +1250,32 @@ export class Flora {
   remove(index) {
     for (const c of this.cells) {
       const i = c.ids.indexOf(index);
-      if (i >= 0) {
-        (this.gone ??= []).push([c.data, i * 8 + 3, c.data[i * 8 + 3]]);
-        c.data[i * 8 + 3] = 0.001;
-        return;
-      }
+      if (i < 0) continue;
+      const o = i * 8;
+      const [x, y, z, h] = c.data.subarray(o, o + 4);
+      (this.gone ??= []).push([c.data, o + 3, h]);
+      c.data[o + 3] = 0.001;
+      this.view.redo(x, y, z, h * this.models[c.data[o + 6]].box, h);
+      return;
     }
   }
 
   /** devolve as árvores atropeladas, para recomeçar a corrida. */
   restore() {
-    for (const [data, at, h] of (this.gone ?? []).reverse()) data[at] = h;
+    for (const [data, at, h] of (this.gone ?? []).reverse()) {
+      data[at] = h;
+      this.view.redo(data[at - 3], data[at - 2], data[at - 1], h * this.models[data[at + 3]].box, h);
+    }
     this.gone = [];
   }
 
   dispose() {
-    for (const s of [...this.nearSets, this.farSet, this.castSet, this.tuftSet]) {
+    for (const s of [...this.nearSets, this.midSet, this.farSet, this.castSet, this.tuftSet]) {
       s.mesh.removeFromParent();
       s.geo.dispose();
       s.mesh.material.dispose();
     }
-    this.mirrorMesh.removeFromParent();
+    for (const m of this.twins) m.removeFromParent();
     this.shot.dispose();
     this.sunShot.dispose();
     this.leaf.dispose();

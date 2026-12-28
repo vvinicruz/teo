@@ -151,7 +151,7 @@ ${band}  } else {
   float n = texture(uNoise, vec2(vT.x * 3.0, vM.y * 3.0) * mix(1.0, 0.12, spin)).g;
   float cov = smoothstep(0.52, 0.72, n + (vM.x > 0.5 && vM.x < 1.5 ? -0.03 : vM.x < 1.5 ? 0.02 : -0.08) + uDirt * 0.14) * mix(0.9, 0.55, spin) * FXV(FX_RUIDO);
   alb = mix(alb, uDirtCol * 0.9, cov); rough = mix(rough, 0.75, cov);
-  float sh = sunShadow(vP, normalize(vN));
+  float sh = sunShadow(vP, normalize(vN), -0.2);
   Surf sf = Surf(alb, rough, metal, N, ao * 0.8, 0.0, vec3(1.0), 0.04, 0.0);
   vec3 col = shade(sf, vP, V, sh);
 #ifdef HEADS
@@ -166,7 +166,10 @@ const W = 0.115;
 
 /** roda do carro: oito raios grossos de liga. */
 export const RODA_CARRO = {
-  build: () => turned({
+  build: (slim) => turned(slim ? {
+    wide: W, sides: 16, prof: [[0.2, -W * 0.88, 2], [0.285, -W * 1.05, 0], [R, -W * 0.85, 1], [R, W * 0.85, 1], [0.285, W * 1.05, 0], [0.198, W * 0.7, 2]],
+    faces: [[[0.198, W * 0.42], [0.0001, W * 0.74]]],
+  } : {
     wide: W,
     prof: [
       [0.19, -W * 0.85, 2], [0.215, -W * 0.95, 2], [0.225, -W, 0], [0.285, -W * 1.06, 0], [0.318, -W * 0.96, 0], [R, -W * 0.8, 1],

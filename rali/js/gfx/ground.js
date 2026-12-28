@@ -80,13 +80,26 @@ void main() {
   vec2 u1 = vP.xz / ${f1(SIDE_M)};
   vec2 u2 = R2 * vP.xz / ${f1(SIDE_M * 2.9)};
   float pick = smoothstep(0.36, 0.64, big.g + (mid.r - 0.5) * 0.5);
-  vec4 c1 = texture(uSide, u1), n1 = texture(uSideN, u1);
-  vec4 c2 = texture(uSide, u2), n2 = texture(uSideN, u2);
-  vec3 alb = mix(c1.rgb * c1.rgb, c2.rgb * c2.rgb, pick);
-  vec2 det = slope(n1) * mix(1.0, 0.55, pick) + (slope(n2) * R2) * mix(0.35, 0.9, pick);
-  float rough = mix(n1.b, n2.b, pick);
-  float ao = mix(n1.a, n2.a, pick);
-  alb *= 0.86 + 0.28 * big.r;
+  float rw = 0.0; // quanto deste ponto é estrada
+#ifdef ROAD
+  float s = vRoad.x, d = vRoad.y, hw = vRoad.z;
+  float ad = abs(d);
+  rw = 1.0 - smoothstep(hw - 0.55, hw + 0.45, ad + (mid.g - 0.5) * 1.5 + (mid.r - 0.5) * 0.6);
+#endif
+  // textura que não vai aparecer não é lida: no meio da estrada não há mato, e no mato quase sempre só um desenho vale.
+  // na divisa o peso dela é quase zero, então tanto faz o nível de detalhe que a placa escolher ali
+  vec3 alb = vec3(0.0);
+  vec2 det = vec2(0.0);
+  float rough = 1.0, ao = 1.0;
+  if (rw < 1.0) {
+    vec4 n1 = texture(uSideN, u1), n2 = texture(uSideN, u2);
+    if (pick < 1.0) { vec3 c = texture(uSide, u1).rgb; alb += c * c * (1.0 - pick); }
+    if (pick > 0.0) { vec3 c = texture(uSide, u2).rgb; alb += c * c * pick; }
+    det = slope(n1) * mix(1.0, 0.55, pick) + (slope(n2) * R2) * mix(0.35, 0.9, pick);
+    rough = mix(n1.b, n2.b, pick);
+    ao = mix(n1.a, n2.a, pick);
+    alb *= 0.86 + 0.28 * big.r;
+  }
   float wet = 0.0;
   float ice = 0.0;
   float bank = 0.0;
@@ -100,20 +113,21 @@ void main() {
 #endif
 
 #ifdef ROAD
-  float s = vRoad.x, d = vRoad.y, hw = vRoad.z;
   vec2 fwd = vec2(sin(vRoad.w), cos(vRoad.w));
   vec2 rgt = vec2(-fwd.y, fwd.x);
   // o desenho das marcas passeia de lado ao longo da pista, para não parecer carimbo
   float wander = (texture(uNoise, vec2(s / 310.0, 0.61)).r - 0.5) * 1.5;
   vec2 ru = vec2((d + wander) / ${f1(ROAD_W)} + 0.5, s / ${f1(ROAD_L)});
-  vec4 cr = texture(uRoad, ru), nr = texture(uRoadN, ru);
-  float ad = abs(d);
-  float rw = 1.0 - smoothstep(hw - 0.55, hw + 0.45, ad + (mid.g - 0.5) * 1.5 + (mid.r - 0.5) * 0.6);
-  alb = mix(alb, cr.rgb * cr.rgb * (0.88 + 0.24 * big.g), rw);
-  vec2 rs = slope(nr);
-  det = mix(det, rgt * rs.x + fwd * rs.y, rw);
-  rough = mix(rough, nr.b, rw);
-  ao = mix(ao, nr.a, rw);
+  vec4 cr = vec4(0.0);
+  if (rw > 0.0) {
+    cr = texture(uRoad, ru);
+    vec4 nr = texture(uRoadN, ru);
+    alb = mix(alb, cr.rgb * cr.rgb * (0.88 + 0.24 * big.g), rw);
+    vec2 rs = slope(nr);
+    det = mix(det, rgt * rs.x + fwd * rs.y, rw);
+    rough = mix(rough, nr.b, rw);
+    ao = mix(ao, nr.a, rw);
+  }
   bank = smoothstep(1.7, 0.2, abs(ad - hw - 1.1));
 #if MAP == 0
   ice = cr.a * rw;
@@ -153,13 +167,12 @@ void main() {
   steep *= smoothstep(0.2, 0.5, big.r + mid.r * 0.3);
 #endif
   vec3 rockN = vec3(0.0);
-  vec2 gx = dFdx(vP.zy) / ${f1(ROCK_M)}, gy = dFdy(vP.zy) / ${f1(ROCK_M)};
-  vec2 hx = dFdx(vP.xy) / ${f1(ROCK_M)}, hy = dFdy(vP.xy) / ${f1(ROCK_M)};
+  vec2 ra2 = vP.zy / ${f1(ROCK_M)}, rb2 = vP.xy / ${f1(ROCK_M)};
   if (steep > 0.004) {
     vec3 an = abs(N0);
     float kx = smoothstep(0.35, 0.65, an.x / (an.x + an.z + 1e-4));
-    vec4 ra = textureGrad(uRock, vP.zy / ${f1(ROCK_M)}, gx, gy), rb = textureGrad(uRock, vP.xy / ${f1(ROCK_M)}, hx, hy);
-    vec4 na = textureGrad(uRockN, vP.zy / ${f1(ROCK_M)}, gx, gy), nb = textureGrad(uRockN, vP.xy / ${f1(ROCK_M)}, hx, hy);
+    vec4 ra = texture(uRock, ra2), rb = texture(uRock, rb2);
+    vec4 na = texture(uRockN, ra2), nb = texture(uRockN, rb2);
     vec4 rc = mix(rb, ra, kx), rn = mix(nb, na, kx);
     vec2 rs2 = slope(rn);
     rockN = -(vec3(0.0, rs2.y, rs2.x) * kx + vec3(rs2.x, rs2.y, 0.0) * (1.0 - kx));
@@ -321,7 +334,7 @@ void main() {
   ao *= under;
 
   Surf sf = Surf(alb, rough, 0.0, n, ao, sss, tint, f0, thin);
-  float sh = sunShadow(vP, N0);
+  float sh = sunShadow(vP, N0, -0.6);
   vec3 col = shade(sf, vP, V, sh);
 #if MAP == 0
   // cristais que piscam conforme a câmera passa
@@ -493,6 +506,7 @@ export function buildRibbon(track, group, material) {
     g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, material);
     mesh.matrixAutoUpdate = false;
+    mesh.renderOrder = 2;
     group.add(mesh);
   }
 }
@@ -585,6 +599,7 @@ export function* buildTerrain(track, group, material, shade) {
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, material);
       mesh.matrixAutoUpdate = false;
+      mesh.renderOrder = 2;
       mesh.userData.near = near;
       group.add(mesh);
     }
@@ -703,12 +718,24 @@ export function buildMountains(track, group, material, sun) {
     mix[v * 4 + 1] = clamp((y - base) / top, 0, 1);
   }
   g.setAttribute('aMix', new THREE.BufferAttribute(mix, 4));
-  g.computeBoundingSphere();
-  const mesh = new THREE.Mesh(g, material);
-  mesh.matrixAutoUpdate = false;
-  mesh.frustumCulled = false;
-  group.add(mesh);
-  return mesh;
+  // em fatias, como uma pizza: só entra no desenho o pedaço do horizonte que a câmera vê
+  const slices = 20;
+  const wide = cols / slices;
+  return Array.from({ length: slices }, (_, k) => {
+    const part = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(g.attributes)) part.setAttribute(name, a);
+    const each = (rows - 1) * 6 * wide;
+    part.setIndex(new THREE.BufferAttribute(new Uint16Array(idx.slice(k * each, (k + 1) * each)), 1));
+    const mesh = new THREE.Mesh(part, material);
+    mesh.matrixAutoUpdate = false;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 5;
+    group.add(mesh);
+    // cantos da fatia vistos de cima
+    const rim = [];
+    for (let i = k * wide; i <= (k + 1) * wide; i++) for (const j of [0, rows - 1]) rim.push(pos[(i * rows + j) * 3], pos[(i * rows + j) * 3 + 2]);
+    return { mesh, rim };
+  });
 }
 
 /** materiais do chão. `G` = valores compartilhados por todos os shaders. */

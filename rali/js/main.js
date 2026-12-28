@@ -313,7 +313,12 @@ function start(saved) {
     som.hush(document.hidden);
   });
   // quando o aparelho corta o som, quase sempre só um toque ou uma tecla tem permissão de religar
-  for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) window.addEventListener(type, () => som.touch(), { capture: true, passive: true });
+  for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) {
+    window.addEventListener(type, () => {
+      som.touch();
+      jogo.touched = performance.now();
+    }, { capture: true, passive: true });
+  }
   document.addEventListener('gesturestart', (e) => e.preventDefault());
 
   apply();

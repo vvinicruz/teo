@@ -51,6 +51,7 @@ function bodySdf() {
 function buildCar(cell) {
   const s = sculpt(bodySdf(), { x1: 1.0, y0: 0.18, y1: 1.5, z0: -2.02, z1: 2.12, cell });
   const p = new Parts();
+  p.plain = cell > 0.06;
   // aerofólio
   p.bevel([0, 1.462, -1.5], [0.8, 0.017, 0.155], 0.012, 1, { rx: -0.14 });
   p.bevel([0, 1.492, -1.652], [0.8, 0.05, 0.014], 0.007, 2, { rx: 0.12 });
@@ -212,7 +213,7 @@ const PAINT = /* glsl */ `
 
 export const CARRO = {
   build: (fine) => buildCar(fine),
-  cells: [0.03, 0.036, 0.05],
+  cells: [0.03, 0.036, 0.05, 0.088],
   paint: { base: PAINT, dirt: { low: '0.86, 0.34', rear: '-1.2, -1.85', tall: '1.0, 0.5' } },
   lamp: [0, 0.74, 2.02],
   tail: [0, 0.62, -2.05],

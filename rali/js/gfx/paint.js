@@ -148,7 +148,7 @@ ${more}
 #else
   float sss = 0.0; vec3 tint = vec3(1.0);
 #endif
-  float sh = sunShadow(vP, N0_());
+  float sh = sunShadow(vP, N0_(), -0.06);
   Surf sf = Surf(alb, mix(mix(0.55, rough, coat), rough, step(coat, 0.01)), metal, N, ao, sss, tint, f0, 0.25 * cov);
   vec3 col = shade(sf, vP, V, sh);
   // verniz por cima da tinta e do vidro: reflexo nítido do céu e do sol

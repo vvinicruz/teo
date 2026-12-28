@@ -368,6 +368,13 @@ export class Quad {
     renderer.setRenderTarget(target);
     renderer.render(this.scene, this.cam);
   }
+
+  /** o mesmo, para quem cobre a imagem inteira: limpar antes evita que o celular busque na memória o que vai sumir. */
+  fill(renderer, material, target) {
+    renderer.setRenderTarget(target);
+    renderer.clear(true, false, false);
+    this.draw(renderer, material, target);
+  }
 }
 
 export const fsMat = (fragmentShader, uniforms = {}, extra = {}) => new THREE.ShaderMaterial({
