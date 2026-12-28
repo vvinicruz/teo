@@ -515,7 +515,12 @@ export function buildTrack(map, route) {
   };
 
   placeHazards(track, r);
-  track.line = racingLine(track);
+  // cada veículo tem a sua linha: quanto mais estreito, mais perto passa da beira e dos obstáculos
+  const lines = new Map();
+  track.lineFor = (kind) => {
+    if (!lines.has(kind.id)) lines.set(kind.id, racingLine(track, kind.margin));
+    return lines.get(kind.id);
+  };
   return track;
 }
 
@@ -593,22 +598,25 @@ function placeHazards(track, r) {
   }
 }
 
-/** linha ideal: corta as curvas e desvia dos obstáculos. usada pelos rivais e pelo piloto automático. */
-function racingLine(track) {
+/**
+ * linha ideal: corta as curvas e desvia dos obstáculos. usada pelos rivais e pelo piloto automático.
+ * `edge` = folga da beira da pista; `clear` = folga do obstáculo; `early` = metros antes dele em que já tem de estar no lado livre.
+ */
+function racingLine(track, { edge, clear, early }) {
   const { n, x, z, tx, tz, hw, hazards } = track;
   const lo = new Float64Array(n);
   const hi = new Float64Array(n);
   for (let i = 0; i < n; i++) {
-    lo[i] = -(hw[i] - 1.25);
-    hi[i] = hw[i] - 1.25;
+    lo[i] = -(hw[i] - edge);
+    hi[i] = hw[i] - edge;
   }
   for (const h of hazards) {
     if (h.lo === undefined) continue;
-    const from = Math.max(0, Math.floor(h.s - h.span - 5));
+    const from = Math.max(0, Math.floor(h.s - h.span - early));
     const to = Math.min(n - 1, Math.ceil(h.s + h.span + 4));
     for (let i = from; i <= to; i++) {
-      if (h.side > 0) hi[i] = Math.min(hi[i], h.lo - 1.6);
-      else lo[i] = Math.max(lo[i], h.hi + 1.6);
+      if (h.side > 0) hi[i] = Math.min(hi[i], h.lo - clear);
+      else lo[i] = Math.max(lo[i], h.hi + clear);
     }
   }
   const d = new Float64Array(n);

@@ -3,14 +3,15 @@
  * o volante de quem joga sempre manda; a ajuda só completa e nunca desvia de obstáculo.
  */
 import { speedProfile } from './driver.js';
-import { SPEC } from './physics.js';
+import { lockAt } from './physics.js';
 import { clamp, lerp, smooth, wrapAngle } from './util.js';
+import { VEICULOS } from './veiculos.js';
 
 export class Ajuda {
-  constructor(track) {
+  constructor(track, kind = VEICULOS.carro) {
     this.track = track;
     /** velocidade segura em cada metro para quem ainda está pegando o jeito. */
-    this.safe = speedProfile(track, 0.5);
+    this.safe = speedProfile(track, 0.5, kind);
     this.p = {};
   }
 
@@ -28,8 +29,9 @@ export class Ajuda {
     const dz = this.p.z - car.z;
     const alpha = wrapAngle(Math.atan2(dx, dz) - car.yaw);
     if (Math.abs(alpha) > 1.4) return user;
-    const delta = Math.atan2(2 * (SPEC.front + SPEC.rear) * Math.sin(alpha), Math.max(4, Math.hypot(dx, dz)));
-    const maxSteer = lerp(0.6, 0.15, smooth(4, 46, car.speed));
+    const { spec } = car;
+    const delta = Math.atan2(2 * (spec.front + spec.rear) * Math.sin(alpha), Math.max(4, Math.hypot(dx, dz)));
+    const maxSteer = lockAt(spec, car.speed);
     // compara o giro que a curva pede com o que o carro está fazendo: segura quando ele escapa de frente
     const need = (2 * Math.sin(alpha) * car.speed) / Math.max(4, Math.hypot(dx, dz));
     const road = clamp(delta / maxSteer + clamp(need - car.yawRate, -0.5, 0.5) * 0.9, -0.95, 0.95);

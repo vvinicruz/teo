@@ -2,6 +2,7 @@
 import { Driver } from './driver.js';
 import { Car, hitCars, hitShape } from './physics.js';
 import { clamp, lerp, noise2, rng } from './util.js';
+import { VEICULOS } from './veiculos.js';
 
 export const STEP = 1 / 120;
 export const RIVALS = [
@@ -18,16 +19,18 @@ export const LEVELS = [
 export const COUNTDOWN = 3.6;
 
 export class Race {
-  /** `colliders` = árvores e pedras da beira da pista, separadas por trecho de 8 m. */
-  constructor(track, { level = 1, colliders = null } = {}) {
+  /** `colliders` = árvores e pedras da beira da pista, separadas por trecho de 8 m. `kind` = o veículo de todo mundo. */
+  constructor(track, { level = 1, colliders = null, kind = VEICULOS.carro } = {}) {
     this.track = track;
+    this.kind = kind;
+    this.line = track.lineFor(kind);
     this.colliders = colliders;
     this.time = 0;
     this.clock = -COUNTDOWN;
     this.state = 'largada';
     this.events = [];
     this.random = rng(track.route.seed + 5);
-    this.player = new Car(track, 0);
+    this.player = new Car(track, 0, kind);
     this.cars = [this.player];
     this.drivers = [null];
     this.done = [null, null, null, null];
@@ -36,10 +39,11 @@ export class Race {
     this.level = LEVELS[level] ?? LEVELS[1];
     const { add } = this.level;
     const s0 = track.startS;
-    this.player.place(s0 - 34, 1.7, 0);
+    // fila de dois em dois, com o jogador no fim
+    this.player.place(s0 - 10 - kind.grid * 3, 1.7, 0);
     RIVALS.forEach((r, i) => {
-      const car = new Car(track, i + 1);
-      car.place(s0 - 26 + i * 8, i % 2 ? 1.7 : -1.7, 0);
+      const car = new Car(track, i + 1, kind);
+      car.place(s0 - 10 - kind.grid * (2 - i), i % 2 ? 1.7 : -1.7, 0);
       this.cars.push(car);
       this.drivers.push(new Driver(track, car, { skill: clamp(r.skill + add, 0, 1), bias: r.bias }));
     });
@@ -49,6 +53,7 @@ export class Race {
     this.away = 0;
     this.safe = 0;
     this.best = 0;
+    this.down = false;
     this.moving = track.hazards.filter((h) => h.type === 'cai' || h.type === 'rola');
     for (const h of this.moving) this.arm(h);
     // mudas quebradas na corrida anterior voltam a ficar de pé
@@ -99,16 +104,18 @@ export class Race {
     return clamp((this.player.s - startS) / (finishS - startS), 0, 1);
   }
 
-  reset(manual = true) {
-    const me = this.player;
-    const { line, n } = this.track;
+  /** `speed` = embalo com que volta para a pista. */
+  reset(manual = true, speed = 7) {
+    const { player: me, line } = this;
+    const { n } = this.track;
     // nunca volta em cima de um obstáculo
     let s = clamp(me.s - (manual ? 6 : 3), 8, n - 8);
     for (const h of this.track.hazards) {
       if (h.lo !== undefined && Math.abs(h.s - s) < h.span + 7) s = h.s - h.span - 12;
     }
     s = clamp(s, 8, n - 8);
-    me.place(s, line.d[Math.round(s)], this.state === 'corrida' ? 7 : 0);
+    me.place(s, line.d[Math.round(s)], this.state === 'corrida' ? speed : 0);
+    this.down = false;
     this.safe = 1.6;
     this.away = 0;
     this.emit('volta');
@@ -179,6 +186,12 @@ export class Race {
       }
     }
 
+    if (player.fallen > 0) this.down = true;
+    else if (this.down) {
+      // o piloto levantou: volta para a pista já andando, antes do que derrubou ele
+      this.down = false;
+      if (this.state === 'corrida') this.reset(false, 12);
+    }
     if (this.state === 'corrida') {
       if (this.safe > 0) this.safe -= dt;
       const far = Math.abs(player.d) > 17 || player.s < 4;
@@ -252,6 +265,16 @@ export class Race {
     }
   }
 
+  /** pancada forte derruba quem está de moto. */
+  topple(car, hit, ghost = false) {
+    const { fall } = car.spec;
+    if (!fall || hit < fall || ghost || car.fallen > 0 || this.state === 'largada') return;
+    const nx = car.x - car.hitX;
+    const nz = car.z - car.hitZ;
+    const l = Math.hypot(nx, nz) || 1;
+    if (car.drop(nx / l, nz / l)) this.emit('tombo', { car, power: hit, x: car.x, z: car.z });
+  }
+
   collide() {
     const { cars, track, colliders } = this;
     for (const car of cars) {
@@ -262,6 +285,7 @@ export class Race {
         for (const sh of h.shapes) {
           const hit = hitShape(car, sh);
           if (hit > 1.2) this.emit('bate', { car, power: hit, what: h.type, x: car.hitX, z: car.hitZ });
+          this.topple(car, hit, ghost);
         }
       }
       if (colliders) {
@@ -272,6 +296,7 @@ export class Race {
           for (const sh of list) {
             const hit = hitShape(car, sh);
             if (hit > (sh.soft ? 0 : 1.2)) this.emit('bate', { car, power: hit, what: sh.soft ? 'muda' : 'arvore', x: car.hitX, z: car.hitZ, tree: sh });
+            if (!sh.soft) this.topple(car, hit, ghost);
           }
         }
       }
@@ -282,6 +307,8 @@ export class Race {
         if (this.safe > 0 && i === 0) continue;
         const hit = hitCars(cars[i], cars[j]);
         if (hit > 0.8) this.emit('bate', { car: cars[i], other: cars[j], power: hit, what: 'carro', x: cars[i].hitX, z: cars[i].hitZ });
+        // entre motos quem cai é quem vinha atrás e acertou a outra
+        if (hit) this.topple(cars[i].s < cars[j].s ? cars[i] : cars[j], hit);
       }
     }
   }

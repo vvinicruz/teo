@@ -2,25 +2,28 @@
  * confere o filme das 12 técnicas em todos os percursos, sem gráficos: em cada plano o carro tem de seguir
  * na pista, sem bater, sem parar e na posição combinada.
  *
- *   node rali/testes/filme.mjs [mapa]
+ *   node rali/testes/filme.mjs [mapa] [veículo]
  */
 import { dirigir, EMBALO, formar, roteiro, segurar } from '../js/cenas.js';
 import { Race, STEP } from '../js/race.js';
 import { MAPS } from '../js/routes.js';
 import { buildTrack } from '../js/track.js';
+import { FROTA } from '../js/veiculos.js';
 import { populate } from '../js/world.js';
 
 const SOL = { bosque: [10, 14.5], lago: [-9, 8.5], aurora: [14, 22], jequitiba: [12, 19], rio: [-38, 34], temporal: [30, 42], poeira: [-30, 29], canion: [-8, 10], salina: [12, 25] };
 const rad = Math.PI / 180;
+const args = process.argv.slice(2);
+const maps = MAPS.filter((m) => args.includes(m.id));
+const kinds = FROTA.filter((k) => args.includes(k.id));
 let bad = 0;
-for (const map of MAPS) {
-  if (process.argv[2] && process.argv[2] !== map.id) continue;
+for (const kind of kinds.length ? kinds : FROTA) for (const map of maps.length ? maps : MAPS) {
   for (const route of map.routes) {
     const track = buildTrack(map, route);
     const world = populate(track, 1);
     const [side, high] = SOL[route.id].map((v) => v * rad);
     const sun = { x: Math.sin(side) * Math.cos(high), y: Math.sin(high), z: Math.cos(side) * Math.cos(high) };
-    const race = new Race(track, { level: 1, colliders: world.colliders });
+    const race = new Race(track, { level: 1, colliders: world.colliders, kind });
     const pace = dirigir(race);
     const plan = roteiro(track, sun, world, pace);
     const notes = [];
@@ -47,7 +50,7 @@ for (const map of MAPS) {
       low = Math.min(low, slow);
     }
     bad += notes.length;
-    console.log(`${notes.length ? 'ruim' : 'ok  '} ${map.id}/${route.id}: ${Object.keys(plan).length} planos, menor velocidade ${low.toFixed(0)} km/h`);
+    console.log(`${notes.length ? 'ruim' : 'ok  '} ${kind.id} ${map.id}/${route.id}: ${Object.keys(plan).length} planos, menor velocidade ${low.toFixed(0)} km/h`);
     for (const n of notes) console.log(n);
   }
 }

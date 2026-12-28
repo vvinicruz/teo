@@ -1,10 +1,13 @@
 /** piloto automático: guia os rivais e assume o carro do jogador depois da chegada. */
-import { G, SPEC } from './physics.js';
+import { G, lockAt } from './physics.js';
 import { clamp, lerp, smooth, wrapAngle } from './util.js';
+import { VEICULOS } from './veiculos.js';
 
 /** velocidade possível em cada metro, dada a habilidade: freia antes das curvas e dos obstáculos. */
-export function speedProfile(track, skill) {
-  const { n, line } = track;
+export function speedProfile(track, skill, kind = VEICULOS.carro) {
+  const { n } = track;
+  const line = track.lineFor(kind);
+  const S = kind.spec;
   const v = new Float64Array(n);
   const p = {};
   const surf = {};
@@ -12,14 +15,14 @@ export function speedProfile(track, skill) {
     track.toWorld(i, line.d[i], p);
     track.surfaceAt(i, line.d[i], p.x, p.z, surf);
     const k = Math.max(Math.abs(line.k[i]), 1e-4);
-    v[i] = Math.min(54 * lerp(0.86, 1, skill), Math.sqrt((surf.grip * G * lerp(0.56, 0.86, skill)) / k));
+    v[i] = Math.min(S.top * lerp(0.86, 1, skill), Math.sqrt((surf.grip * S.tyre * G * lerp(0.56, 0.86, skill)) / k));
   }
   for (const h of track.hazards) {
     const cap = h.lo !== undefined && h.type !== 'monte' ? lerp(25, 36, skill)
       : h.type === 'salto' ? lerp(29, 38, skill)
         : h.type === 'vau' ? lerp(20, 27, skill)
           : h.type === 'poca' || h.type === 'gelo' || h.type === 'areia' ? lerp(24, 33, skill) : 99;
-    for (let i = Math.max(0, Math.floor(h.s - 8)); i < Math.min(n, h.s + 10); i++) v[i] = Math.min(v[i], cap);
+    for (let i = Math.max(0, Math.floor(h.s - 8)); i < Math.min(n, h.s + 10); i++) v[i] = Math.min(v[i], cap * S.rough);
   }
   const brake = lerp(4.6, 6.6, skill);
   for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * brake));
@@ -30,7 +33,8 @@ export class Driver {
   constructor(track, car, { skill = 0.6, bias = 0 } = {}) {
     this.track = track;
     this.car = car;
-    this.profile = speedProfile(track, skill);
+    this.line = track.lineFor(car.kind);
+    this.profile = speedProfile(track, skill, car.kind);
     this.bias = bias;
     this.offset = bias;
     this.pace = 1;
@@ -46,8 +50,10 @@ export class Driver {
 
   /** `others` = os outros carros, para não bater na traseira de ninguém. */
   drive(dt, others = []) {
-    const { car, track } = this;
-    const { line, n } = track;
+    const { car, track, line } = this;
+    const { n } = track;
+    const { spec } = car;
+    const { room: [close, pass, beside], extra } = car.kind;
     const u = Math.max(car.speed, 0);
     const look = 6 + 0.34 * u;
     const i = clamp(Math.round(car.s + look), 0, n - 1);
@@ -61,16 +67,16 @@ export class Driver {
       if (o === car) continue;
       const gap = o.s - car.s;
       if (narrow) {
-        if (gap > 0.5 && gap < 5 + u * 0.4) follow = Math.min(follow, Math.max(o.speed, 4) + (gap - 6) * 0.9);
+        if (gap > 0.5 && gap < 5 + extra + u * 0.4) follow = Math.min(follow, Math.max(o.speed, 4) + (gap - extra - 6) * 0.9);
         continue;
       }
-      if (gap > 0.5 && gap < 6 + u * 0.45 && o.speed < u + 3) {
+      if (gap > 0.5 && gap < 6 + extra + u * 0.45 && o.speed < u + 3) {
         const lateral = o.d - car.d;
-        if (Math.abs(lateral) < 2.4) {
+        if (Math.abs(lateral) < close) {
           const room = o.d > line.d[i] ? -1 : 1;
-          want = o.d + room * 2.7 - line.d[i];
+          want = o.d + room * pass - line.d[i];
         }
-      } else if (Math.abs(gap) <= 3.5 && Math.abs(o.d - car.d) < 2.3) {
+      } else if (Math.abs(gap) <= 3.5 + extra * 0.7 && Math.abs(o.d - car.d) < beside) {
         want = car.d - Math.sign(o.d - car.d || 1) * 1.2 - line.d[i];
       }
     }
@@ -81,9 +87,8 @@ export class Driver {
     const dz = this.p.z - car.z;
     const alpha = wrapAngle(Math.atan2(dx, dz) - car.yaw);
     const dist = Math.max(3, Math.hypot(dx, dz));
-    const delta = Math.atan2(2 * (SPEC.front + SPEC.rear) * Math.sin(alpha), dist);
-    const maxSteer = lerp(0.6, 0.15, smooth(4, 46, Math.abs(car.speed)));
-    car.input.steer = clamp((delta * 1.15) / maxSteer - car.yawRate * 0.05, -1, 1);
+    const delta = Math.atan2(2 * (spec.front + spec.rear) * Math.sin(alpha), dist);
+    car.input.steer = clamp((delta * 1.15) / lockAt(spec, Math.abs(car.speed)) - car.yawRate * 0.05, -1, 1);
 
     const goal = Math.min(this.profile[clamp(Math.round(car.s + u * 0.12), 0, n - 1)] * this.pace, this.cap, follow);
     const err = goal - u;
@@ -94,12 +99,12 @@ export class Driver {
 
     // ficou preso? volta para a pista no primeiro lugar livre à frente.
     const lost = Math.abs(car.d) > 13 || Math.abs(car.headingError()) > 2.2;
-    if ((Math.abs(car.speed) < 2 || lost) && this.cap > 3 && this.awake) this.stuck += dt;
+    if ((Math.abs(car.speed) < 2 || lost) && this.cap > 3 && this.awake && car.fallen <= 0) this.stuck += dt;
     else this.stuck = Math.max(0, this.stuck - dt * 2);
     if (this.stuck > 2.2) {
       for (let k = 0; k < 12; k++) {
         const s = clamp(car.s + k * 5, 5, n - 6);
-        if (!others.every((o) => o === car || Math.abs(o.s - s) > 7)) continue;
+        if (!others.every((o) => o === car || Math.abs(o.s - s) > 7 + extra)) continue;
         car.place(s, line.d[Math.round(s)], 9);
         this.stuck = 0;
         this.resets++;

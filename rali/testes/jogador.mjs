@@ -3,13 +3,15 @@
  * erra um pouco a mira, só desvia do obstáculo quando percebe e quase nunca freia.
  * serve para calibrar a dificuldade: quem joga assim tem de conseguir terminar e se divertir.
  *
- *   node testes/jogador.mjs [mapa] [jeito]
+ *   node testes/jogador.mjs [mapa] [veículo] [jeito]
  */
 import { Ajuda } from '../js/ajuda.js';
+import { lockAt } from '../js/physics.js';
 import { LEVELS, Race, STEP } from '../js/race.js';
 import { MAPS } from '../js/routes.js';
 import { buildTrack } from '../js/track.js';
-import { clamp, damp, lerp, noise2, rng, smooth, wrapAngle } from '../js/util.js';
+import { clamp, damp, noise2, rng, wrapAngle } from '../js/util.js';
+import { FROTA } from '../js/veiculos.js';
 import { populate } from '../js/world.js';
 
 const WAYS = {
@@ -18,20 +20,23 @@ const WAYS = {
   comum: { lag: 0.24, force: 2, step: 0.2, noise: 0.28, sight: 0.95, brake: 0.6, help: 0.6, every: 0.1 },
   'sem ajuda': { lag: 0.22, force: 1.7, step: 0.15, noise: 0.2, sight: 1.0, brake: 0.9, help: 0, every: 0.08 },
 };
-const only = process.argv[2];
-const who = process.argv[3];
+const args = process.argv.slice(2);
+/** só o que foi pedido, ou tudo se não pediu nada. */
+const pick = (list, name) => (list.some((x) => args.includes(name(x))) ? list.filter((x) => args.includes(name(x))) : list);
+const ways = pick(Object.entries(WAYS), ([n]) => n);
 const clock = (t) => (t === null ? '--' : `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`);
 let bad = 0;
 
-for (const map of MAPS.filter((m) => !only || m.id === only)) {
+for (const kind of pick(FROTA, (k) => k.id)) for (const map of pick(MAPS, (m) => m.id)) {
   for (const route of map.routes) {
     const track = buildTrack(map, route);
     const world = populate(track, 1);
-    for (const [name, w] of Object.entries(WAYS).filter(([n]) => !who || n === who)) {
+    for (const [name, w] of ways) {
       const row = [];
       for (let level = 0; level < (process.env.RASTRO ? 1 : LEVELS.length); level++) {
-        const race = new Race(track, { level, colliders: world.colliders });
-        const help = new Ajuda(track);
+        const race = new Race(track, { level, colliders: world.colliders, kind });
+        const help = new Ajuda(track, kind);
+        const { spec } = kind;
         const me = race.player;
         const r = rng(route.seed * 31 + level);
         const past = [];
@@ -41,6 +46,7 @@ for (const map of MAPS.filter((m) => !only || m.id === only)) {
         let look = 0;
         let hits = 0;
         let resets = 0;
+        let falls = 0;
         let off = 0;
         let t = 0;
         let still = 0;
@@ -70,8 +76,8 @@ for (const map of MAPS.filter((m) => !only || m.id === only)) {
             }
             track.toWorld(i, goal, p);
             const a = wrapAngle(Math.atan2(p.x - x, p.z - z) - yaw);
-            const delta = Math.atan2(4.96 * Math.sin(a), Math.max(4, Math.hypot(p.x - x, p.z - z)));
-            const lock = lerp(0.6, 0.15, smooth(4, 46, Math.abs(u)));
+            const delta = Math.atan2(2 * (spec.front + spec.rear) * Math.sin(a), Math.max(4, Math.hypot(p.x - x, p.z - z)));
+            const lock = lockAt(spec, Math.abs(u));
             // quem joga também reage ao ver o carro abrindo para a beira
             wish = clamp((delta / lock) * w.force + (d - goal) * 0.045 * w.force + (r() - 0.5) * w.noise * 0.4, -1, 1);
             wish = Math.round(wish / w.step) * w.step;
@@ -89,7 +95,7 @@ for (const map of MAPS.filter((m) => !only || m.id === only)) {
           if (process.env.RASTRO && out && !was) console.log(`   ${t.toFixed(1)}s s=${me.s.toFixed(0)} d=${me.d.toFixed(1)} saiu a ${(me.speed * 3.6).toFixed(0)} km/h (seguro ${(help.safe[Math.round(me.s)] * 3.6).toFixed(0)}) volante ${me.input.steer.toFixed(2)} escorrega ${(Math.atan2(me.side, Math.max(me.speed, 1)) * 57).toFixed(0)}°`);
           was = out;
           if (out) off += STEP;
-          still = race.state === 'corrida' && Math.abs(me.speed) < 1.5 ? still + STEP : 0;
+          still = race.state === 'corrida' && me.fallen <= 0 && Math.abs(me.speed) < 1.5 ? still + STEP : 0;
           if (still > 2.5) {
             race.reset(true);
             still = 0;
@@ -99,23 +105,28 @@ for (const map of MAPS.filter((m) => !only || m.id === only)) {
               hits++;
               if (process.env.RASTRO) console.log(`   ${t.toFixed(1)}s s=${me.s.toFixed(0)} d=${me.d.toFixed(1)} bateu em ${e.what} a ${e.power.toFixed(1)} m/s, seguro ${(help.safe[Math.round(me.s)] * 3.6).toFixed(0)} km/h`);
             }
+            if (e.type === 'tombo' && e.car === me) {
+              falls++;
+              if (process.env.RASTRO) console.log(`   ${t.toFixed(1)}s s=${me.s.toFixed(0)} TOMBO a ${e.power.toFixed(1)} m/s`);
+            }
             if (e.type === 'volta') {
               resets++;
               if (process.env.RASTRO) console.log(`   ${t.toFixed(1)}s s=${me.s.toFixed(0)} VOLTA`);
             }
           }
         }
-        row.push(`${LEVELS[level].name} P${race.position()} ${clock(race.done[0])} (${hits} bat, ${resets} volta, ${off.toFixed(0)} s fora)`);
+        row.push(`${LEVELS[level].name} P${race.position()} ${clock(race.done[0])} (${hits} bat, ${resets} volta, ${spec.fall ? `${falls} tombo, ` : ''}${off.toFixed(0)} s fora)`);
         if (race.state !== 'chegada') {
           bad++;
           row.push('✗ não terminou');
         }
-        if (name === 'comum' && resets > 6) {
+        // na moto, levantar de um tombo também conta como volta
+        if (name === 'comum' && (resets - falls > 6 || falls > 5)) {
           bad++;
           row.push('✗ voltas demais');
         }
       }
-      console.log(`${map.id}/${route.id}`.padEnd(17), name.padEnd(10), row.join(' | '));
+      console.log(`${map.id}/${route.id}`.padEnd(17), name.padEnd(10), row.join(' | ') + (kind.id === 'carro' ? '' : `  ${kind.id}`));
     }
   }
 }

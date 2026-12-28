@@ -1,53 +1,57 @@
 /**
- * física do carro de rali: suspensão nas 4 rodas, pneu que escorrega, freio de mão, saltos e batidas.
+ * física dos veículos: suspensão em cada roda, pneu que escorrega, freio de mão, saltos, batidas
+ * e, na moto, o equilíbrio e o tombo. os números de cada um estão em veiculos.js.
  * tudo em metros, segundos e newtons. a mesma física vale para o jogador e para os rivais.
  *
- * convenções: frente = (sen yaw, cos yaw) em (x, z). yaw cresce para a esquerda.
+ * convenções: frente = (sen yaw, cos yaw) em (x, z). yaw cresce para a esquerda; inclinação positiva deita para a direita.
  */
 import { clamp, damp, lerp, smooth } from './util.js';
+import { VEICULOS } from './veiculos.js';
 
 export const G = 9.81;
-export const SPEC = {
-  mass: 1120,
-  inertiaYaw: 1650,
-  inertiaPitch: 1750,
-  inertiaRoll: 620,
-  front: 1.27,
-  rear: 1.21,
-  half: 0.77,
-  cg: 0.46,
-  wheel: 0.335,
-  spring: 34000,
-  bump: 3300,
-  rebound: 3900,
-  power: 205000,
-  maxForce: 10200,
-  drag: 1.12,
-};
-const STATIC = (SPEC.mass * G) / (4 * SPEC.spring);
-/** velocidade (m/s) no limite de giro de cada marcha. */
-const GEARS = [13.5, 21, 29.5, 38, 46.5, 56];
-export const REDLINE = 7600;
+/** quanto as rodas viram com o volante no fim do curso, nesta velocidade. */
+export const lockAt = (S, speed) => lerp(S.lock[0], S.lock[1], smooth(4, 46, speed));
 
 /** força lateral do pneu em terra solta: pico perto de 18 graus e queda suave depois. */
 const grip = (a) => Math.sin(1.36 * Math.atan(7.6 * a));
 
+/** soma um valor das rodas do mesmo eixo. */
+const sum = (axle, of) => {
+  let v = 0;
+  for (const w of axle) v += of(w);
+  return v;
+};
+const loadOf = (w) => w.load;
+const gripOf = (w) => w.surf.grip;
+const groundOf = (w) => w.ground;
+
 export class Car {
-  constructor(track, id) {
+  constructor(track, id, kind = VEICULOS.carro) {
     this.track = track;
     this.id = id;
+    this.kind = kind;
+    this.spec = kind.spec;
+    this.body = kind.body;
     this.input = { steer: 0, throttle: 0, brake: 0, hand: false };
-    this.wheels = [0, 1, 2, 3].map((i) => ({
-      lx: (i % 2 === 0 ? 1 : -1) * SPEC.half,
-      lz: i < 2 ? SPEC.front : -SPEC.rear,
-      comp: STATIC, load: 0, x: 0, y: 0, z: 0, ground: 0, slide: 0, spin: 0, angle: 0,
+    const S = this.spec;
+    /** esquerda e direita da frente, esquerda e direita de trás; na moto, só frente e trás. */
+    const spots = S.half ? [[1, 1], [-1, 1], [1, 0], [-1, 0]] : [[0, 1], [0, 0]];
+    /** quanto a mola afunda com o veículo parado. */
+    this.rest = (S.mass * G) / (spots.length * S.spring);
+    this.wheels = spots.map(([side, front]) => ({
+      lx: side * S.half,
+      lz: front ? S.front : -S.rear,
+      front: !!front, side,
+      comp: this.rest, load: 0, x: 0, y: 0, z: 0, ground: 0, slide: 0, spin: 0, angle: 0,
       surf: { grip: 1, drag: 0, off: 0, kind: 'pista', sink: 0 },
     }));
+    this.axles = [this.wheels.filter((w) => w.front), this.wheels.filter((w) => !w.front)];
     this.pj = { i: 0, s: 0, d: 0, over: 0 };
     this.place(track.startS, 0, 0);
   }
 
   place(s, d, speed) {
+    const S = this.spec;
     const p = this.track.toWorld(s, d, {});
     this.x = p.x;
     this.z = p.z;
@@ -66,9 +70,9 @@ export class Car {
     this.s = s;
     this.d = d;
     this.gear = 1;
-    while (this.gear < 6 && speed > GEARS[this.gear - 1] * 0.9) this.gear++;
+    while (this.gear < S.gears.length && speed > S.gears[this.gear - 1] * 0.9) this.gear++;
     this.shift = 0;
-    this.rpm = 1100;
+    this.rpm = S.idle;
     this.speed = speed;
     this.side = 0;
     this.airTime = 0;
@@ -81,10 +85,12 @@ export class Car {
     this.gLat = 0;
     this.slip = 0;
     this.bank = 0;
+    /** segundos que a moto ainda fica no chão depois de um tombo. */
+    this.fallen = 0;
     for (const w of this.wheels) {
-      w.comp = STATIC;
+      w.comp = this.rest;
       w.slide = 0;
-      w.spin = speed / SPEC.wheel;
+      w.spin = speed / S.wheel;
     }
     this.updateWheels();
     for (const w of this.wheels) w.y = w.ground;
@@ -106,8 +112,14 @@ export class Car {
   }
 
   step(dt) {
-    const { track, input, wheels } = this;
-    const S = SPEC;
+    if (this.fallen > 0) {
+      this.tumble(dt);
+      return;
+    }
+    const { track, input, wheels, axles, rest } = this;
+    const S = this.spec;
+    const [front, rear] = axles;
+    const pair = front.length;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     const u = this.vx * sin + this.vz * cos;
@@ -123,27 +135,26 @@ export class Car {
     let contacts = 0;
     for (const w of wheels) {
       const attach = this.y - w.lz * Math.sin(this.pitch) + w.lx * Math.sin(this.roll);
-      const comp = w.ground - attach + STATIC;
+      const comp = w.ground - attach + rest;
       const rate = clamp((comp - w.comp) / dt, -6, 6);
       w.comp = comp;
       let n = 0;
       if (comp > 0) {
         n = S.spring * comp + (rate > 0 ? S.bump : S.rebound) * rate;
-        if (comp > 0.2) n += (comp - 0.2) * S.spring * 5;
-        n = clamp(n, 0, 26000);
+        if (comp > S.stop) n += (comp - S.stop) * S.spring * 5;
+        n = clamp(n, 0, S.load);
       }
       if (n > 0) contacts++;
       w.load = n;
-      w.y = Math.max(w.ground, attach - 0.13);
+      w.y = Math.max(w.ground, attach - S.droop);
       sumN += n;
       tp -= n * w.lz;
       tr += n * w.lx;
     }
-    this.contact = contacts / 4;
+    this.contact = contacts / wheels.length;
 
     // direção: o volante fecha com a velocidade e ajuda a contraesterçar quando a traseira sai.
-    const maxSteer = lerp(0.6, 0.15, smooth(4, 46, speed));
-    const want = clamp(input.steer, -1, 1) * maxSteer;
+    const want = clamp(input.steer, -1, 1) * lockAt(S, speed);
     this.steer = damp(this.steer, want, Math.abs(want) > Math.abs(this.steer) ? 11 : 15, dt);
     const drift = u > 3 ? Math.atan2(-v, u) : 0;
     const assist = clamp(drift * 0.62, -0.42, 0.42) * smooth(4, 12, u);
@@ -156,38 +167,39 @@ export class Car {
     let drive = 0;
     if (this.shift > 0) this.shift -= dt;
     if (reversing) {
-      drive = -input.brake * 5200 * smooth(-9, -6, u);
+      drive = -input.brake * S.back * smooth(-9, -6, u);
       this.gear = 0;
       this.rpm = damp(this.rpm, 1500 + Math.abs(u) * 420, 8, dt);
     } else {
       if (this.gear === 0) this.gear = 1;
       const wheelSpeed = Math.max(Math.abs(u), 1.5) * (1 + 0.16 * this.throttle * smooth(24, 0, u));
-      const rpm = (wheelSpeed / GEARS[this.gear - 1]) * REDLINE;
+      const { redline } = S;
+      const rpm = (wheelSpeed / S.gears[this.gear - 1]) * redline;
       if (this.shift <= 0 && this.contact > 0.2) {
-        if (rpm > REDLINE * 0.965 && this.gear < 6) {
+        if (rpm > redline * 0.965 && this.gear < S.gears.length) {
           this.gear++;
           this.shift = 0.13;
           this.shifted = 1;
-        } else if (this.gear > 1 && rpm < REDLINE * (this.gear > 2 ? 0.55 : 0.5)) {
+        } else if (this.gear > 1 && rpm < redline * (this.gear > 2 ? 0.55 : 0.5)) {
           this.gear--;
           this.shift = 0.09;
           this.shifted = -1;
         }
       }
-      const free = this.contact < 0.2 ? REDLINE * (0.55 + 0.45 * this.throttle) : 0;
-      this.rpm = damp(this.rpm, clamp(Math.max(rpm, free, 1100 + this.throttle * 1500), 900, REDLINE), 16, dt);
-      const pull = Math.min(S.maxForce, S.power / Math.max(u, 4)) * (this.shift > 0 ? 0.35 : 1);
-      const limit = 1 - smooth(54, 56.5, u);
+      const free = this.contact < 0.2 ? redline * (0.55 + 0.45 * this.throttle) : 0;
+      this.rpm = damp(this.rpm, clamp(Math.max(rpm, free, S.idle + this.throttle * 1500), S.idle * 0.8, redline), 16, dt);
+      const pull = Math.min(S.force, S.power / Math.max(u, 4)) * (this.shift > 0 ? 0.35 : 1);
+      const limit = 1 - smooth(S.top, S.top + 2.5, u);
       drive = this.throttle * pull * limit;
-      if (this.throttle < 0.05) drive -= 900 * smooth(1, 6, u);
+      if (this.throttle < 0.05) drive -= S.coast * smooth(1, 6, u);
     }
     this.boost = damp(this.boost, this.throttle * smooth(2600, 5200, this.rpm), this.throttle > 0.4 ? 2.6 : 7, dt);
 
     // pneus, por eixo
-    const nf = wheels[0].load + wheels[1].load;
-    const nr = wheels[2].load + wheels[3].load;
-    const mf = (wheels[0].surf.grip + wheels[1].surf.grip) * 0.5;
-    const mr = (wheels[2].surf.grip + wheels[3].surf.grip) * 0.5;
+    const nf = sum(front, loadOf);
+    const nr = sum(rear, loadOf);
+    const mf = (sum(front, gripOf) / pair) * S.tyre;
+    const mr = (sum(rear, gripOf) / pair) * S.tyre;
     const cd = Math.cos(delta);
     const sd = Math.sin(delta);
     const vf = v - this.yawRate * S.front;
@@ -196,12 +208,12 @@ export class Car {
     const latF = vf * cd + u * sd;
     const af = Math.atan2(latF, Math.max(Math.abs(longF), 2.4));
     const ar = Math.atan2(vr, Math.max(Math.abs(u), 2.4));
-    const capF = mf * Math.min(nf, 15000);
-    const capR = mr * Math.min(nr, 15000);
+    const capF = mf * Math.min(nf, S.axle);
+    const capR = mr * Math.min(nr, S.axle);
     const stop = clamp(u / 1.2, -1, 1);
-    const brake = reversing ? 0 : input.brake * S.mass * G * 1.05 * stop;
-    let xf = clamp(drive * 0.44 - brake * 0.6, -capF, capF);
-    let xr = clamp(drive * 0.56 - brake * 0.4, -capR, capR);
+    const brake = reversing ? 0 : input.brake * S.mass * G * S.brake * stop;
+    let xf = clamp(drive * S.drive[0] - brake * S.brakes[0], -capF, capF);
+    let xr = clamp(drive * S.drive[1] - brake * S.brakes[1], -capR, capR);
     let latR = capR * Math.sqrt(Math.max(0.06, 1 - (0.8 * xr / Math.max(capR, 1)) ** 2));
     const latFcap = capF * Math.sqrt(Math.max(0.12, 1 - (0.72 * xf / Math.max(capF, 1)) ** 2));
     if (input.hand) {
@@ -209,10 +221,12 @@ export class Car {
       latR = capR * 0.36;
       xf *= 0.6;
     }
-    const yf = -latFcap * grip(af);
-    const yr = -latR * grip(ar);
-    const spinF = Math.max(0, Math.abs(drive * 0.44) - capF * 0.95) / 3000;
-    const spinR = Math.max(0, Math.abs(drive * 0.56) - capR * 0.95) / 3000;
+    // pneu de moto deitado já puxa para dentro da curva, sem precisar escorregar
+    const camber = S.lean ? (this.roll * S.camber) / Math.max(mf, 0.3) : 0;
+    const yf = -latFcap * grip(af - camber);
+    const yr = -latR * grip(ar - camber);
+    const spinF = Math.max(0, Math.abs(drive * S.drive[0]) - capF * 0.95) / S.slip;
+    const spinR = Math.max(0, Math.abs(drive * S.drive[1]) - capR * 0.95) / S.slip;
 
     let fLong = xf * cd + yf * sd + xr;
     let fSide = -xf * sd + yf * cd + yr;
@@ -221,7 +235,7 @@ export class Car {
     // resistência do piso fofo e do ar
     let soft = 0;
     for (const w of wheels) soft += w.surf.drag * w.load;
-    const roll = soft * smooth(0, 1.5, speed) * (1 + speed * 0.012);
+    const roll = soft * S.soft * smooth(0, 1.5, speed) * (1 + speed * 0.012);
     if (speed > 0.05) {
       fLong -= (u / speed) * roll;
       fSide -= (v / speed) * roll * 0.6;
@@ -230,8 +244,9 @@ export class Car {
     fSide -= S.drag * 2.2 * v * Math.abs(v);
 
     // ladeira
-    const slopeF = ((wheels[0].ground + wheels[1].ground) - (wheels[2].ground + wheels[3].ground)) / (2 * (S.front + S.rear));
-    const slopeR = ((wheels[1].ground + wheels[3].ground) - (wheels[0].ground + wheels[2].ground)) / (4 * S.half);
+    const slopeF = (sum(front, groundOf) - sum(rear, groundOf)) / (pair * (S.front + S.rear));
+    const slopeR = pair > 1 ? ((wheels[1].ground + wheels[3].ground) - (wheels[0].ground + wheels[2].ground)) / (4 * S.half)
+      : track.bank[clamp(Math.round(this.s), 0, track.n - 1)] * Math.cos(this.headingError());
     const hold = S.mass * G * this.contact;
     const hill = clamp(slopeF, -0.7, 0.7);
     const side = clamp(slopeR, -0.7, 0.7);
@@ -241,7 +256,14 @@ export class Car {
     // ajuda de direção: aproxima o giro do carro do que o volante pede.
     if (u > 3) {
       const cap = (mf * G * 1.2) / Math.max(u, 5);
-      const target = clamp((u * Math.tan(this.steer)) / (S.front + S.rear), -cap, cap);
+      let target = clamp((u * Math.tan(this.steer)) / (S.front + S.rear), -cap, cap);
+      if (S.lean) {
+        // moto só faz a curva que a inclinação dela aguenta: primeiro deita, depois vira
+        const room = Math.min(G * Math.tan(Math.min(Math.abs(this.roll) + 0.3, 1.2)), mf * G) / Math.max(u, 5);
+        target = clamp(target, -room, room);
+        // e o piloto mantém a moto apontada para onde ela está indo, a não ser que trave a roda de trás
+        torque += drift * S.align * (input.hand ? 0.12 : 1) * this.contact * smooth(3, 11, u) * S.inertiaYaw;
+      }
       const help = (input.hand ? 0.5 : 2.7) * this.contact * smooth(3, 11, u);
       torque += (target - this.yawRate) * help * S.inertiaYaw;
       const over = Math.abs(drift) - 0.6;
@@ -292,20 +314,25 @@ export class Car {
 
     const vyBefore = this.vy;
     this.vy += (sumN / S.mass - G) * dt;
-    tp -= fLong * S.cg * 0.75;
-    tr -= fSide * S.cg * 0.85;
+    tp -= fLong * S.cg * S.lift;
     this.pitchRate += (tp / S.inertiaPitch) * dt;
-    this.rollRate += (tr / S.inertiaRoll) * dt;
     const calm = this.contact > 0 ? 2.2 : 0.7;
     this.pitchRate *= 1 - calm * dt;
-    this.rollRate *= 1 - calm * dt;
+    if (S.lean) {
+      this.balance(dt, u, mf);
+    } else {
+      tr -= fSide * S.cg * 0.85;
+      this.rollRate += (tr / S.inertiaRoll) * dt;
+      this.rollRate *= 1 - calm * dt;
+    }
     this.y += this.vy * dt;
     this.pitch = clamp(this.pitch + this.pitchRate * dt, -0.6, 0.6);
-    this.roll = clamp(this.roll + this.rollRate * dt, -0.55, 0.55);
+    const most = S.lean ? S.lean + 0.08 : 0.55;
+    this.roll = clamp(this.roll + this.rollRate * dt, -most, most);
 
     // nunca atravessa o chão
     let deepest = 0;
-    for (const w of wheels) deepest = Math.max(deepest, w.comp - 0.3);
+    for (const w of wheels) deepest = Math.max(deepest, w.comp - S.deep);
     if (deepest > 0) {
       this.y += deepest;
       if (this.vy < 0) this.vy *= 0.35;
@@ -324,21 +351,95 @@ export class Car {
     this.slip = Math.abs(ar) * smooth(3, 10, speed);
     this.gLong = damp(this.gLong, fLong / S.mass / G, 9, dt);
     this.gLat = damp(this.gLat, fSide / S.mass / G, 9, dt);
-    for (let i = 0; i < 4; i++) {
-      const w = wheels[i];
-      const frontAxle = i < 2;
-      const slideLat = frontAxle ? Math.abs(latF) : Math.abs(vr);
-      const wheelspin = (frontAxle ? spinF : spinR) * 6;
-      const locked = !frontAxle && input.hand ? Math.abs(u) : 0;
+    for (const w of wheels) {
+      const slideLat = w.front ? Math.abs(latF) : Math.abs(vr);
+      const wheelspin = (w.front ? spinF : spinR) * 6;
+      const locked = !w.front && input.hand ? Math.abs(u) : 0;
       w.slide = w.load > 0 ? slideLat + wheelspin + locked * 0.5 : 0;
       w.spin = locked ? w.spin * (1 - 12 * dt) : damp(w.spin, u / S.wheel + wheelspin * 3, 20, dt);
       w.angle += w.spin * dt;
     }
 
-    track.project(this.x, this.z, this.hint, this.pj);
+    this.locate();
+  }
+
+  /** acha o ponto da pista em que o veículo está. */
+  locate() {
+    this.track.project(this.x, this.z, this.hint, this.pj);
     this.s = this.pj.s;
     this.d = this.pj.d;
     this.hint = this.pj.s;
+  }
+
+  /** moto: quem segura o equilíbrio é o piloto, que deita para dentro da curva e nivela a moto no ar. */
+  balance(dt, u, grip) {
+    const S = this.spec;
+    const most = grip * G * 1.15;
+    const asked = clamp((u * u * Math.tan(this.steer)) / (S.front + S.rear), -most, most);
+    const pulled = asked * 0.7 - this.gLat * G * 0.3;
+    const goal = this.contact > 0 ? clamp(-Math.atan(pulled / G), -S.lean, S.lean) * smooth(1.2, 6, u) : this.roll * 0.45;
+    this.rollRate += ((goal - this.roll) * 110 - this.rollRate * 18.5) * dt;
+    if (this.contact === 0) {
+      const nose = clamp(-Math.atan2(this.vy, Math.max(u, 5)) * 0.75, -0.35, 0.4);
+      this.pitchRate += ((nose - this.pitch) * 11 - this.pitchRate * 3) * dt;
+    }
+  }
+
+  /** a moto cai para o lado de onde veio a pancada e desliza deitada. */
+  drop(nx, nz, time = 1.35) {
+    if (this.fallen > 0) return false;
+    this.fallen = time;
+    const right = -nx * Math.cos(this.yaw) + nz * Math.sin(this.yaw);
+    this.fallSide = Math.abs(right) > 0.25 ? Math.sign(right) : this.roll < 0 ? -1 : 1;
+    this.vy = Math.max(this.vy, 1.4);
+    this.shift = 0;
+    this.gear = 1;
+    return true;
+  }
+
+  tumble(dt) {
+    const { wheels } = this;
+    this.fallen = Math.max(0, this.fallen - dt);
+    const v = Math.hypot(this.vx, this.vz);
+    const keep = v > 0 ? Math.max(0, v - 8.5 * dt) / v : 0;
+    this.vx *= keep;
+    this.vz *= keep;
+    this.yawRate = clamp(this.yawRate, -2.6, 2.6) * (1 - 2.2 * dt);
+    this.x += this.vx * dt;
+    this.z += this.vz * dt;
+    this.yaw += this.yawRate * dt;
+    this.updateWheels();
+    const [f, r] = wheels;
+    const ground = (f.ground + r.ground) / 2;
+    this.vy -= G * dt;
+    this.y += this.vy * dt;
+    if (this.y < ground) {
+      this.y = ground;
+      this.vy = this.vy < -1 ? this.vy * -0.22 : 0;
+    }
+    this.pitch = damp(this.pitch, Math.atan2(r.ground - f.ground, this.spec.front + this.spec.rear), 9, dt);
+    this.roll = damp(this.roll, this.fallSide * 1.34, 7.5, dt);
+    this.rollRate = 0;
+    this.pitchRate = 0;
+    this.throttle = damp(this.throttle, 0, 9, dt);
+    this.boost = 0;
+    this.rpm = damp(this.rpm, this.spec.idle, 3, dt);
+    this.steer = damp(this.steer, 0, 5, dt);
+    this.wheelSteer = this.steer;
+    this.speed = this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw);
+    this.side = -this.vx * Math.cos(this.yaw) + this.vz * Math.sin(this.yaw);
+    this.gLong = damp(this.gLong, 0, 6, dt);
+    this.gLat = damp(this.gLat, 0, 6, dt);
+    this.contact = 1;
+    this.airTime = 0;
+    for (const w of wheels) {
+      w.y = Math.max(w.ground, this.y);
+      w.load = 0;
+      w.slide = v * 0.6;
+      w.spin *= 1 - 1.6 * dt;
+      w.angle += w.spin * dt;
+    }
+    this.locate();
   }
 
   /** ângulo entre o carro e a direção da pista. */
@@ -350,8 +451,6 @@ export class Car {
     return a;
   }
 }
-
-const BODY = { half: 1.18, r: 0.86 };
 
 /** pontos mais próximos entre dois segmentos no plano. */
 function closest(p1x, p1z, q1x, q1z, p2x, p2z, q2x, q2z, out) {
@@ -392,6 +491,7 @@ function closest(p1x, p1z, q1x, q1z, p2x, p2z, q2x, q2z, out) {
 const cp = {};
 
 function impulse(car, nx, nz, cx, cz, bounce, rough) {
+  const { mass, inertiaYaw } = car.spec;
   const rx = cx - car.x;
   const rz = cz - car.z;
   const vx = car.vx + car.yawRate * rz;
@@ -399,17 +499,17 @@ function impulse(car, nx, nz, cx, cz, bounce, rough) {
   const vn = vx * nx + vz * nz;
   if (vn >= 0) return 0;
   const rn = rz * nx - rx * nz;
-  const j = (-(1 + bounce) * vn) / (1 / SPEC.mass + (rn * rn) / SPEC.inertiaYaw);
-  car.vx += (j * nx) / SPEC.mass;
-  car.vz += (j * nz) / SPEC.mass;
-  car.yawRate += (rn * j) / SPEC.inertiaYaw;
+  const j = (-(1 + bounce) * vn) / (1 / mass + (rn * rn) / inertiaYaw);
+  car.vx += (j * nx) / mass;
+  car.vz += (j * nz) / mass;
+  car.yawRate += (rn * j) / inertiaYaw;
   const tx = -nz;
   const tz = nx;
   const vt = vx * tx + vz * tz;
-  const jt = clamp(-vt * SPEC.mass * 0.4, -rough * j, rough * j);
-  car.vx += (jt * tx) / SPEC.mass;
-  car.vz += (jt * tz) / SPEC.mass;
-  car.yawRate += ((rz * tx - rx * tz) * jt) / SPEC.inertiaYaw;
+  const jt = clamp(-vt * mass * 0.4, -rough * j, rough * j);
+  car.vx += (jt * tx) / mass;
+  car.vz += (jt * tz) / mass;
+  car.yawRate += ((rz * tx - rx * tz) * jt) / inertiaYaw;
   car.yawRate = clamp(car.yawRate, -3.2, 3.2);
   return -vn;
 }
@@ -417,18 +517,19 @@ function impulse(car, nx, nz, cx, cz, bounce, rough) {
 /** bate em algo parado (tronco, pedra, árvore). devolve a força do impacto em m/s. */
 export function hitShape(car, sh) {
   if (sh.off || car.y > sh.y) return 0;
-  const reach = BODY.half + BODY.r + sh.r;
+  const { body } = car;
+  const reach = body.half + body.r + sh.r;
   const mx = (sh.ax + sh.bx) * 0.5;
   const mz = (sh.az + sh.bz) * 0.5;
   const big = reach + Math.hypot(sh.bx - sh.ax, sh.bz - sh.az) * 0.5;
   if (Math.abs(car.x - mx) > big || Math.abs(car.z - mz) > big) return 0;
-  const fx = Math.sin(car.yaw) * BODY.half;
-  const fz = Math.cos(car.yaw) * BODY.half;
+  const fx = Math.sin(car.yaw) * body.half;
+  const fz = Math.cos(car.yaw) * body.half;
   closest(car.x - fx, car.z - fz, car.x + fx, car.z + fz, sh.ax, sh.az, sh.bx, sh.bz, cp);
   let nx = cp.ax - cp.bx;
   let nz = cp.az - cp.bz;
   let dist = Math.hypot(nx, nz);
-  const min = BODY.r + sh.r;
+  const min = body.r + sh.r;
   if (dist >= min) return 0;
   if (dist < 1e-4) {
     nx = car.x - mx || 1e-3;
@@ -450,7 +551,7 @@ export function hitShape(car, sh) {
   const push = Math.min(min - Math.min(dist, min), 0.5);
   car.x += nx * push;
   car.z += nz * push;
-  const hit = impulse(car, nx, nz, cp.ax - nx * BODY.r, cp.az - nz * BODY.r, 0.22, 0.3);
+  const hit = impulse(car, nx, nz, cp.ax - nx * body.r, cp.az - nz * body.r, 0.22, 0.3);
   if (hit > 0) {
     car.impact = Math.max(car.impact, hit);
     car.hitX = cp.bx + nx * sh.r;
@@ -463,16 +564,18 @@ export function hitShape(car, sh) {
 export function hitCars(a, b) {
   const dx = a.x - b.x;
   const dz = a.z - b.z;
-  if (dx * dx + dz * dz > 18 || Math.abs(a.y - b.y) > 1.3) return 0;
-  const ax = Math.sin(a.yaw) * BODY.half;
-  const az = Math.cos(a.yaw) * BODY.half;
-  const bx = Math.sin(b.yaw) * BODY.half;
-  const bz = Math.cos(b.yaw) * BODY.half;
+  const { half, r } = a.body;
+  const { mass, inertiaYaw } = a.spec;
+  if (dx * dx + dz * dz > (2 * (half + r)) ** 2 + 1.4 || Math.abs(a.y - b.y) > 1.3) return 0;
+  const ax = Math.sin(a.yaw) * half;
+  const az = Math.cos(a.yaw) * half;
+  const bx = Math.sin(b.yaw) * half;
+  const bz = Math.cos(b.yaw) * half;
   closest(a.x - ax, a.z - az, a.x + ax, a.z + az, b.x - bx, b.z - bz, b.x + bx, b.z + bz, cp);
   let nx = cp.ax - cp.bx;
   let nz = cp.az - cp.bz;
   let dist = Math.hypot(nx, nz);
-  if (dist >= BODY.r * 2) return 0;
+  if (dist >= r * 2) return 0;
   if (dist < 1e-4) {
     nx = dx || 1;
     nz = dz;
@@ -480,7 +583,7 @@ export function hitCars(a, b) {
   }
   nx /= dist;
   nz /= dist;
-  const push = Math.min(BODY.r * 2 - Math.min(dist, BODY.r * 2), 0.4) * 0.5;
+  const push = Math.min(r * 2 - Math.min(dist, r * 2), 0.4) * 0.5;
   a.x += nx * push;
   a.z += nz * push;
   b.x -= nx * push;
@@ -493,14 +596,14 @@ export function hitCars(a, b) {
   if (vn >= 0) return 0;
   const ra = (cz - a.z) * nx - (cx - a.x) * nz;
   const rb = (cz - b.z) * nx - (cx - b.x) * nz;
-  const inv = 2 / SPEC.mass + (ra * ra + rb * rb) / SPEC.inertiaYaw;
+  const inv = 2 / mass + (ra * ra + rb * rb) / inertiaYaw;
   const j = (-1.3 * vn) / inv;
-  a.vx += (j * nx) / SPEC.mass;
-  a.vz += (j * nz) / SPEC.mass;
-  b.vx -= (j * nx) / SPEC.mass;
-  b.vz -= (j * nz) / SPEC.mass;
-  a.yawRate += ((ra * j) / SPEC.inertiaYaw) * 0.6;
-  b.yawRate -= ((rb * j) / SPEC.inertiaYaw) * 0.6;
+  a.vx += (j * nx) / mass;
+  a.vz += (j * nz) / mass;
+  b.vx -= (j * nx) / mass;
+  b.vz -= (j * nz) / mass;
+  a.yawRate += ((ra * j) / inertiaYaw) * 0.6;
+  b.yawRate -= ((rb * j) / inertiaYaw) * 0.6;
   const hit = -vn;
   for (const c of [a, b]) {
     if (hit > c.impact) c.impact = hit;

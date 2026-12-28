@@ -175,8 +175,7 @@ export const EMBALO = 0.9;
 
 /** põe os quatro carros na pista para um plano começar em `s`, com o jogador na posição `lugar`. */
 export function formar(race, pace, { s, lugar }) {
-  const { track } = race;
-  const { line } = track;
+  const { track, line } = race;
   const from = clamp(s - pace[Math.round(s)] * EMBALO, 30, track.finishS - 120);
   // todos entram pela linha livre, que já desvia dos obstáculos
   const put = (car, at, side) => {
