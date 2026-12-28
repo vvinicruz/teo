@@ -105,20 +105,18 @@ export class View {
     this.vp = new THREE.Matrix4();
     this.skyFx = v4();
     this.flash = { value: 0 };
-    const bg = new THREE.ShaderMaterial({
+    const sky = (inverse) => new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: SKY_BG_VS, fragmentShader: SKY_BG_FS, depthWrite: false, depthFunc: THREE.LessEqualDepth,
-      uniforms: { ...this.G, uInvVP: { value: this.invVP }, uSkyFx: this.skyFx, uFlash: this.flash },
+      uniforms: { ...this.G, uInvVP: { value: inverse }, uSkyFx: this.skyFx, uFlash: this.flash },
     });
     const bgGeo = new THREE.BufferGeometry();
     bgGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 1, 3, -1, 1, -1, 3, 1]), 3));
-    this.back = new THREE.Mesh(bgGeo, bg);
+    this.back = new THREE.Mesh(bgGeo, sky(this.invVP));
     this.back.frustumCulled = false;
     this.back.renderOrder = 50;
     this.main.add(this.back);
     this.mirrorInv = new THREE.Matrix4();
-    const bg2 = bg.clone();
-    bg2.uniforms = { ...bg.uniforms, uInvVP: { value: this.mirrorInv } };
-    this.back2 = new THREE.Mesh(bgGeo, bg2);
+    this.back2 = new THREE.Mesh(bgGeo, sky(this.mirrorInv));
     this.back2.frustumCulled = false;
     this.back2.renderOrder = 50;
     this.mirrored.add(this.back2);

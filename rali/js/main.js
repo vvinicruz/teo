@@ -136,7 +136,8 @@ function start(saved) {
       apply();
     },
     vehicle() {
-      photo(data.map, data.route);
+      // com o cenário na tela o retrato fica escondido: não precisa baixar outro
+      if (!jogo.live) photo(data.map, data.route);
       jogo.swap();
     },
     paint: () => jogo.repaint(),

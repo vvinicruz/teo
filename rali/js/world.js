@@ -91,8 +91,8 @@ export function populate(track, amount = 1) {
         const grow = clamp(0.5 + 0.5 * noise2(x / 60 + 9, z / 60) + (r() - 0.5) * 0.7, 0, 1);
         const h = sp.h[0] + (sp.h[1] - sp.h[0]) * grow;
         const one = { x, y: y - 0.05 * h * slope - 0.06, z, h, rot: r() * Math.PI * 2, v, tint: r(), s, d };
-        // canto de onde a câmera do menu olha o carro na largada
-        if (s > track.startS - 34 && s < track.startS - 14 && d > 0 && d < 16) continue;
+        // canto de onde a câmera do menu olha o veículo na largada, de frente e de trás
+        if (s > track.startS - 52 && s < track.startS - 8 && d > 0 && d < 16) continue;
         trees.push(one);
         if (s >= 0 && dist < 17 && sp.r > 0) {
           const k = Math.floor(s / 8);

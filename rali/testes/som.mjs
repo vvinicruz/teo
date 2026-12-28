@@ -125,6 +125,7 @@ class FakeContext extends EventTarget {
     this.calls = 0;
     world.made.push(this);
     for (const name of ['Gain', 'BiquadFilter', 'BufferSource', 'Oscillator', 'StereoPanner', 'DynamicsCompressor']) this[`create${name}`] = () => new Node();
+    this.createWaveShaper = () => (this.top = new Node());
   }
 
   get currentTime() {
@@ -341,6 +342,15 @@ async function check(name, limit, som, after = async () => {}) {
   const quiet = som.master.gain.at(som.ctx.now) < 0.001;
   if (!quiet) bad++;
   console.log(`${quiet ? 'ok    ' : 'FALHOU'} volume zero continua zero`);
+}
+{
+  // a última peça antes do alto-falante: som normal passa igual, pico nenhum chega ao limite, onde viraria chiado
+  const { curve } = (await racing()).ctx.top;
+  const mid = (curve.length - 1) / 2;
+  const equal = [0.1, 0.4, 0.7].every((v) => Math.abs(curve[Math.round(mid + (mid * v) / 2)] - v) < 0.003);
+  const under = curve.every((v, i) => Math.abs(v) < 1 && (!i || v >= curve[i - 1]) && Math.abs(v + curve[curve.length - 1 - i]) < 1e-6);
+  if (!equal || !under) bad++;
+  console.log(`${equal && under ? 'ok    ' : 'FALHOU'} pico de volume é arredondado, sem cortar`);
 }
 
 console.log(bad ? `${bad} problema(s)` : 'o som sempre volta');

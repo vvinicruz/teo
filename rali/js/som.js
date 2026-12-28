@@ -36,6 +36,13 @@ const MOTORES = {
   },
 };
 
+/** teto do volume: igual até 0,75 e daí em diante encosta em 1 sem passar. a entrada chega pela metade e vale até 2. */
+const TETO = Float32Array.from({ length: 2049 }, (_, i) => {
+  const x = i / 512 - 2;
+  const a = Math.abs(x);
+  return a < 0.75 ? x : Math.sign(x) * (0.75 + 0.24 * Math.tanh((a - 0.75) / 0.24));
+});
+
 /** ciclos de motor gravados numa rotação fixa; depois é só acelerar a fita. */
 function engineLoop(ctx, motor, rpm, seed) {
   const sr = ctx.sampleRate;
@@ -178,7 +185,12 @@ export class Som {
     comp.ratio.value = 5;
     comp.attack.value = 0.004;
     comp.release.value = 0.16;
-    master.connect(comp).connect(ctx.destination);
+    // o compressor deixa escapar picos rápidos: a ponta deles sai arredondada, em vez de cortada com chiado
+    const half = ctx.createGain();
+    half.gain.value = 0.5;
+    const top = ctx.createWaveShaper();
+    top.curve = TETO;
+    master.connect(comp).connect(half).connect(top).connect(ctx.destination);
     this.master = master;
     // tudo que pertence à corrida passa por aqui, para calar no menu e na pausa
     this.world = ctx.createGain();

@@ -28,11 +28,12 @@ const SHAPES = new Map();
 
 /** esculpe (uma vez só) as malhas de um veículo: a fina do jogador, a leve dos rivais e das sombras, e a roda. */
 function shapes(id, fine) {
-  if (!SHAPES.has(id)) {
+  const key = `${id}/${fine}`;
+  if (!SHAPES.has(key)) {
     const { build, cells, wheel } = MODELS[id];
-    SHAPES.set(id, { fine: build(fine ? cells[0] : cells[1]), coarse: build(cells[2]), wheel: wheel.build() });
+    SHAPES.set(key, { fine: build(fine ? cells[0] : cells[1]), coarse: build(cells[2]), wheel: wheel.build() });
   }
-  return SHAPES.get(id);
+  return SHAPES.get(key);
 }
 
 const col = (hex) => {
