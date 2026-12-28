@@ -189,6 +189,18 @@ os retratos da pasta `img/`, que aparecem enquanto o cenário carrega, são tira
 node rali/ferramentas/retratos.mjs [mapa] [percurso] [veículo]
 ```
 
+## programa para windows
+
+quem prefere baixar joga por um arquivo só, sem internet e sem instalar: `rali bravo.exe` (windows 10 ou mais novo, 64 bits). ele guarda o jogo dentro dele, serve só para o próprio computador e abre numa janela sem abas, usando o chrome ou o edge que já estiver lá. fechou a janela, ele termina.
+
+```bash
+rali/ferramentas/executavel/montar.sh <pasta de saída>    # precisa do go
+```
+
+- mudou o jogo? monte de novo: o programa não se atualiza sozinho.
+- os tempos ficam em `%localappdata%\rali bravo`, separados dos de quem joga pelo link. não troque a primeira porta em `main.go`: ela é o endereço deles.
+- o programa não tem assinatura digital (é paga), então o windows avisa na primeira vez: mais informações, executar assim mesmo.
+
 ## de terceiros
 
 - [three.js](https://threejs.org) 0.187.0, licença mit (`vendor/three-LICENSE.txt`). seis trechos foram reescritos (`static {}` virou campo `static`) para o safari do ios 15 conseguir ler. ao atualizar a biblioteca, refaça: `testes/arquivos.mjs` acusa se faltar
