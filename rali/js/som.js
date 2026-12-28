@@ -195,7 +195,8 @@ export class Som {
     // tudo que pertence à corrida passa por aqui, para calar no menu e na pausa
     this.world = ctx.createGain();
     this.world.gain.value = 0;
-    this.world.connect(master);
+    this.duck = ctx.createGain();
+    this.world.connect(this.duck).connect(master);
     this.noise = noiseLoop(ctx, 2.7, 3);
 
     const gain = (v, to) => {
@@ -574,34 +575,48 @@ export class Som {
     this.tone(330, 990, 0.8, 0.03, 'sine');
   }
 
+  /** a corrida abaixa por um instante, para o aviso aparecer por cima do motor. */
+  dip(hold) {
+    if (!this.ready) return;
+    const { gain } = this.duck;
+    const t = this.ctx.currentTime;
+    gain.cancelScheduledValues(t);
+    gain.setTargetAtTime(0.6, t, 0.012);
+    gain.setTargetAtTime(1, t + hold, 0.14);
+  }
+
   finish(first) {
     const notes = first ? [523, 659, 784, 1047] : [440, 523, 659];
+    this.dip(0.7);
     notes.forEach((f, i) => {
-      this.tone(f, f, 0.5, 0.13, 'triangle', this.master, i * 0.12);
-      this.tone(f * 2, f * 2, 0.35, 0.03, 'sine', this.master, i * 0.12);
+      this.tone(f, f, 0.5, 0.17, 'triangle', this.master, i * 0.12);
+      this.tone(f * 2, f * 2, 0.4, 0.09, 'sine', this.master, i * 0.12);
     });
     this.cheer(first ? 1 : 0.6);
   }
 
-  /** torcida gritando. */
+  // as notas da corrida ficam acima de 1100 hz, onde os três motores são mais fracos: mais graves, somem debaixo deles
+
   /** conquista nova: três notas curtas subindo, que não se confundem com o apito da largada nem com a chegada. */
   award() {
-    [784, 988, 1319].forEach((f, i) => {
-      this.tone(f, f, 0.28, 0.07, 'triangle', this.master, i * 0.09);
-      this.tone(f * 2, f * 2, 0.2, 0.02, 'sine', this.master, i * 0.09);
+    this.dip(0.42);
+    [1175, 1480, 1976].forEach((f, i) => {
+      this.tone(f, f, 0.3, 0.17, 'triangle', this.master, i * 0.09);
+      this.tone(f * 2, f * 2, 0.22, 0.05, 'sine', this.master, i * 0.09);
     });
   }
 
   /** manobra feita: uma nota que sobe a cada emenda. */
   trick(count) {
-    const f = 587 * 2 ** ((Math.min(count, 8) * 2) / 12);
-    this.tone(f, f * 1.02, 0.12, 0.05, 'triangle');
+    const f = 1175 * 2 ** ((Math.min(count, 7) * 2) / 12);
+    this.dip(0.1);
+    this.tone(f, f * 1.02, 0.14, 0.18, 'triangle');
   }
 
   /** sequência guardada ou perdida. */
   chain(kept) {
-    if (kept) [988, 1319].forEach((f, i) => this.tone(f, f, 0.22, 0.045, 'triangle', this.master, i * 0.07));
-    else this.tone(247, 147, 0.26, 0.07, 'triangle');
+    this.dip(0.2);
+    (kept ? [1568, 2093] : [1175, 831]).forEach((f, i) => this.tone(f, kept ? f : f * 0.94, 0.24, kept ? 0.16 : 0.2, 'triangle', this.master, i * (kept ? 0.07 : 0.11)));
   }
 
   /** gaveta do caixa: dois tinidos e o baque. */

@@ -156,8 +156,11 @@ export class Painel {
     if (this.wait > 0) return;
     this.wait = 0.25;
     const t = jogo.lead();
-    // depois da chegada, o último valor fica na tela
-    if (t === null) return;
+    // depois da chegada, o último valor fica na tela. sem fantasma, não há o que mostrar
+    if (t === null) {
+      if (!jogo.ghost) this.text('gap', '');
+      return;
+    }
     const { gap } = this.el;
     this.text('gap', `${t < 0 ? '−' : '+'}${Math.min(99, Math.abs(t)).toFixed(1).replace('.', ',')} s`);
     gap.dataset.vai = t < 0 ? 'frente' : 'atras';
