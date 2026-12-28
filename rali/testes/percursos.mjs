@@ -1,4 +1,4 @@
-/** confere se os 9 percursos são válidos: sem cruzar, sem subida impossível, sempre com passagem livre para os três veículos. */
+/** confere se todos os percursos são válidos: sem cruzar, sem subida impossível, sempre com passagem livre para os três veículos. */
 import { performance } from 'node:perf_hooks';
 import { MAPS } from '../js/routes.js';
 import { buildTrack } from '../js/track.js';

@@ -1174,7 +1174,7 @@ export class Flora {
       const dx = c.x - e.x;
       const dz = c.z - e.z;
       const along = dx * fx + dz * fz;
-      if (along < -R) continue;
+      if (along < -R || along > camera.far + R) continue;
       const side = Math.abs(dx * fz - dz * fx);
       if (side * cs - along * sn > R) continue;
       c.dist = along;

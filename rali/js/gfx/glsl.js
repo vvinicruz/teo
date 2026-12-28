@@ -125,7 +125,7 @@ uniform float uTreeline;
 uniform float uTime;
 uniform float uPass;
 uniform vec4 uFog;      // densidade, queda com a altura, altura base, máximo
-uniform vec4 uFog2;     // neblina uniforme, brilho perto do sol, 0, 0
+uniform vec4 uFog2;     // neblina uniforme, brilho perto do sol, até que altura ela copia a cor do céu, 0
 uniform float uFxA[12];
 uniform float uFxB[12];
 uniform vec4 uWave;     // origem e raio da onda que troca as técnicas
@@ -313,7 +313,7 @@ float fogAmount(vec3 ro, vec3 rd, float dist) {
   return (1.0 - exp(-max(integral, 0.0) - uFog2.x * dist)) * uFog.w;
 }
 vec3 fogColor(vec3 rd) {
-  vec3 flatDir = normalize(vec3(rd.x, clamp(rd.y, 0.02, 0.2), rd.z));
+  vec3 flatDir = normalize(vec3(rd.x, clamp(rd.y, 0.02, uFog2.z), rd.z));
   vec3 c = skyTex(flatDir, 4.0);
   float mu = max(dot(rd, uSunDir), 0.0);
   c += uSunCol * uFog2.y * (0.03 * mu * mu * mu + 0.1 * pow(mu, 24.0));

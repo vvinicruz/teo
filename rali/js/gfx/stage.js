@@ -34,6 +34,7 @@ export class Stage {
     const mapIndex = MAPS.indexOf(map);
     const preset = SKIES[route.sky];
     const heads = !!preset.night;
+    const gale = !!preset.gale;
     yield [0.04, 'acendendo o céu'];
     view.setLight(route.sky, ALBEDO[map.id], route.seed, track.y[track.startS] - 2);
     yield [0.16, 'espalhando as árvores'];
@@ -45,7 +46,7 @@ export class Stage {
       own[`u${k[0].toUpperCase()}${k.slice(1)}`] = { value: tex[k].texture };
       own[`u${k[0].toUpperCase()}${k.slice(1)}N`] = { value: tex[`${k}N`].texture };
     }
-    this.ground = groundMaterials(view.G, own, mapIndex, { heads, blockers: view.q.blockers, taps: view.q.taps });
+    this.ground = groundMaterials(view.G, own, mapIndex, { heads, blockers: view.q.blockers, taps: view.q.taps, gale });
     yield [0.42, 'abrindo a estrada'];
     buildRibbon(track, this.group, this.ground.road);
     yield [0.5, 'subindo o morro'];
@@ -64,7 +65,8 @@ export class Stage {
     }
     view.span(box);
     yield [0.68, 'desenhando o horizonte'];
-    this.mountains = buildMountains(track, this.group, this.ground.far, view.light.sun);
+    // na nevasca e no vento de areia o horizonte nunca aparece
+    this.mountains = gale ? [] : buildMountains(track, this.group, this.ground.far, view.light.sun);
     for (const k of this.mountains) {
       k.twin = new THREE.Mesh(k.mesh.geometry, this.ground.far);
       k.twin.frustumCulled = false;

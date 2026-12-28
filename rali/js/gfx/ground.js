@@ -41,6 +41,9 @@ uniform vec4 uTrailC;    // centro x, z, 1 / tamanho, alcance
 uniform vec4 uCarA[4];   // x, y, z, rumo
 uniform vec4 uFoot;      // sombra de contato: metade da largura e do comprimento, quanto entra e quanto sai da borda
 uniform float uWet;
+#ifdef GALE
+uniform vec4 uWind;
+#endif
 
 const mat2 R2 = mat2(0.79, 0.61, -0.61, 0.79);
 vec2 slope(vec4 n) { return (n.rg * 2.0 - 1.0) * 1.6; }
@@ -292,6 +295,23 @@ void main() {
     mirror = lake * (1.0 - ridge * 0.55);
     rip = w;
     f0 = mix(f0, 0.03, lake);
+  }
+#endif
+
+#ifdef GALE
+  // neve ou areia rasteira: véus compridos que o vento arrasta por cima de tudo
+  {
+    vec2 q = vec2(dot(vP.xz, uWind.xy), dot(vP.xz, vec2(-uWind.y, uWind.x)));
+    float a = texture(uNoise, vec2(q.x / 46.0 - uTime * 0.36, q.y / 7.0)).r;
+    float b = texture(uNoise, vec2(q.x / 120.0 - uTime * 0.17, q.y / 26.0 + 0.4)).g;
+    float veil = smoothstep(0.44, 0.74, a * 0.62 + b * 0.46) * (1.0 - steep) * fA;
+#if MAP == 0
+    alb = mix(alb * 0.86, vec3(0.9, 0.93, 0.97), veil);
+#else
+    alb = mix(alb * 0.92, vec3(0.82, 0.56, 0.33), veil * 0.85);
+#endif
+    det *= 1.0 - 0.7 * veil;
+    rough = mix(rough, 0.95, veil);
   }
 #endif
 
@@ -640,6 +660,9 @@ export function buildMountains(track, group, material, sun) {
   let base = 0;
   for (let i = 0; i < track.n; i += 50) base += track.y[i];
   base /= Math.ceil(track.n / 50);
+  // quem corre na crista olha as montanhas de cima: o pé delas fica no fundo do vale
+  const { crest } = track.route;
+  if (crest) base = track.y[track.startS] - 110;
   const R0 = 60;
   const cols = 340;
   const rows = 54;
@@ -653,7 +676,15 @@ export function buildMountains(track, group, material, sun) {
     }
     return r;
   };
-  const height = (x, z, out) => {
+  /** visto do alto aparece tudo: aqui a montanha nasce pela distância até a estrada, que não dá salto de um ângulo para o outro. */
+  const beyond = (x, z, out) => {
+    if (!crest) return out;
+    let d2 = Infinity;
+    for (let i = 0; i < track.n; i += 12) d2 = Math.min(d2, (x - track.x[i]) ** 2 + (z - track.z[i]) ** 2);
+    return Math.min(out, Math.sqrt(d2) - 380);
+  };
+  const height = (x, z, polar) => {
+    const out = beyond(x, z, polar);
     const inside = x > minX && x < maxX && z > minZ && z < maxZ;
     const h0 = inside ? track.terrainAt(x, z) : null;
     const h1 = base + 26 + mountainHeight(kind, x, z, Math.max(0, out), seed);
@@ -699,7 +730,7 @@ export function buildMountains(track, group, material, sun) {
     const dz = z - cz;
     const r = Math.hypot(dx, dz);
     const e = edgeAt(dx / r, dz / r);
-    return r < e ? -1e3 : base + 26 + mountainHeight(kind, x, z, r - e, seed);
+    return r < e ? -1e3 : base + 26 + mountainHeight(kind, x, z, Math.max(0, beyond(x, z, r - e)), seed);
   };
   const top = { serra: 900, mata: 420, chapada: 300 }[kind];
   for (let v = 0; v < (cols + 1) * rows; v++) {
@@ -739,9 +770,10 @@ export function buildMountains(track, group, material, sun) {
 }
 
 /** materiais do chão. `G` = valores compartilhados por todos os shaders. */
-export function groundMaterials(G, own, mapIndex, { heads, blockers, taps }) {
+export function groundMaterials(G, own, mapIndex, { heads, blockers, taps, gale }) {
   const defines = { MAP: mapIndex, BLOCKERS: blockers, TAPS: taps };
   if (heads) defines.HEADS = 1;
+  if (gale) defines.GALE = 1;
   const make = (extra, fragmentShader) => new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader, uniforms: { ...G, ...own }, defines: { ...defines, ...extra },
   });

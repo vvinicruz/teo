@@ -8,6 +8,7 @@ import { Copiloto } from './copiloto.js';
 import { Driver } from './driver.js';
 import { Garage, PAINTS, RIVAL_PAINTS } from './gfx/garage.js';
 import { P, Particles } from './gfx/particles.js';
+import { GUST } from './gfx/sky.js';
 import { Stage } from './gfx/stage.js';
 import { View } from './gfx/view.js';
 import { Race, STEP } from './race.js';
@@ -782,6 +783,8 @@ export class Jogo {
     const ready = race.state === 'largada' ? lerp(0.1, 1, smooth(-2.5, -1.3, race.clock)) : 1;
     const lamps = this.state === 'filme' ? 1 : this.state === 'corrida' ? ready : 0.1;
     garage.update(poses, Math.max(dt, 0.001), { lamps, ghost, inside: this.inside, close: this.state !== 'corrida' });
+    // quem escolhe o que aparece precisa da câmera deste quadro, não da do anterior
+    view.camera.updateMatrixWorld();
     const down = stage.update(view.camera, race.cars, live);
     for (const k of down) {
       particles.burst(k.x, k.y + 0.5, k.z, 4, race.player.vx * 0.6, race.player.vz * 0.6, P.LASCA);
@@ -791,6 +794,7 @@ export class Jogo {
     }
     if (live > 0) particles.update(live, race.cars, view.camera, race.moving);
     this.storm(live);
+    this.gale(live);
     this.focus.set(me.x, me.y, me.z);
     this.ahead.set(Math.sin(me.yaw), 0, Math.cos(me.yaw));
     // corte de câmera não é movimento: sem isso o quadro seguinte sairia todo borrado
@@ -814,6 +818,15 @@ export class Jogo {
     this.glow = damp(this.glow ?? 0, 0, 4.2, dt);
     const flicker = 0.6 + 0.4 * Math.sin(this.time * 71) * Math.sin(this.time * 37);
     view.flash.value = this.glow > 0.02 ? this.glow * flicker : 0;
+  }
+
+  /** rajadas da nevasca e do vento de areia: a pista some por uns segundos e volta. */
+  gale(dt) {
+    const { gale, fog } = this.view.light.preset;
+    if (!gale || dt <= 0) return;
+    const t = this.time;
+    const k = 0.5 + 0.34 * Math.sin(t * 0.71) + 0.22 * Math.sin(t * 1.63 + 1.7);
+    this.view.G.uFog2.value.x = fog[3] * lerp(GUST[0], GUST[1], clamp(k, 0, 1) ** 1.5);
   }
 
   listen(dt) {

@@ -92,6 +92,7 @@ export class Menu {
     if (page) {
       const body = this.root.querySelector(`[data-pagina="${page}"]`);
       body.querySelector('.rolagem')?.scrollTo(0, 0);
+      if (page === 'percursos') this.reveal(false);
       if (!quiet) body.querySelector('[data-foco]')?.focus({ preventScroll: true });
     }
     this.act.view(page);
@@ -213,10 +214,22 @@ export class Menu {
   }
 
   pick(map, route) {
+    const same = map === this.guarda.data.map;
     this.act.tap();
     this.guarda.set({ map, route });
     this.refresh();
+    if (same) this.reveal(true);
     this.act.pick();
+  }
+
+  /** rola a lista até o percurso escolhido. `whole` = aparecer inteiro; senão basta o nome dele estar à vista. */
+  reveal(whole) {
+    const one = this.$('#percursos input:checked').parentElement;
+    const box = one.closest('.rolagem');
+    const a = one.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    if ((whole ? a.bottom : a.top + 60) > b.bottom) box.scrollTop += Math.min(a.bottom - b.bottom + 10, a.top - b.top - 10);
+    else if (a.top < b.top) box.scrollTop -= b.top - a.top + 10;
   }
 
   refresh() {

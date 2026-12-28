@@ -135,7 +135,7 @@ export function buildTrack(map, route) {
   for (let i = 0; i < n; i++) {
     const w = wavy[i];
     y[i] += w * (1.5 * noise2(i / 95, phase) + 0.55 * noise2(i / 41, phase + 9));
-    hw[i] = map.halfWidth + 0.45 * noise2(i / 55, phase + 21) + widen[i] * 1.0;
+    hw[i] = (route.width ?? map.halfWidth) + 0.45 * noise2(i / 55, phase + 21) + widen[i] * 1.0;
     bank[i] = clamp(-kap[i] * 2.6, -0.07, 0.07);
   }
 
@@ -368,10 +368,21 @@ export function buildTrack(map, route) {
   };
 
   const kind = map.id;
+  const foot = y[track.startS];
+  const ridge = (h) => (route.crest ? smooth(route.crest * 0.4, route.crest * 2.2, h - foot) : 0);
+  /** 0 = estrada no vale, 1 = estrada na crista da serra. */
+  track.peakAt = (px, pz) => ridge(sampleGrid(base, px, pz));
   /** terreno natural fora da pista. `dist` = distância até a pista. */
   const terrain = (px, pz, dist) => {
     let h = sampleGrid(base, px, pz);
-    if (kind === 'serra') {
+    const peak = ridge(h);
+    if (peak > 0) {
+      const n1 = fbm2(px / 70, pz / 70, 4);
+      const valley = foot - 96 + 44 * ridge2(px / 320, pz / 320, 3);
+      h += smooth(9, 60, dist) * (n1 * 7 + 1.0) + (1 - peak) * smooth(50, 380, dist) * (16 + 60 * ridge2(px / 420, pz / 420, 4));
+      h = lerp(h, valley + n1 * 16, peak * smooth(8, 310, dist));
+      h += smooth(7, 13, dist) * 0.25 * noise2(px / 5, pz / 5);
+    } else if (kind === 'serra') {
       const n1 = fbm2(px / 70, pz / 70, 4);
       h += smooth(9, 60, dist) * (n1 * 7 + 1.0);
       h += smooth(50, 380, dist) * (16 + 60 * ridge2(px / 420, pz / 420, 4));

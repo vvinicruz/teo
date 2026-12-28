@@ -1,5 +1,5 @@
 /**
- * corre os 9 percursos inteiros sem gráficos, com o piloto automático no lugar do jogador.
+ * corre todos os percursos inteiros sem gráficos, com o piloto automático no lugar do jogador.
  * aceita o nome de um mapa e o de um veículo: node testes/corridas.mjs serra moto
  */
 import { Driver } from '../js/driver.js';

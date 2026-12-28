@@ -63,7 +63,9 @@ export function populate(track, amount = 1) {
         const far = track.farDist(x, z);
         if (far < d0 - 14 || far > d1 + 6) continue;
         const cluster = kind === 'chapada' ? 0.35 + 0.9 * smooth(-0.15, 0.4, fbm2(x / 30, z / 30, 3)) : smooth(-0.42, 0.12, fbm2(x / 44, z / 44, 3));
-        if (c > chance * cluster) continue;
+        // subindo a serra a mata rareia e sobra árvore pequena, até a crista ficar limpa
+        const bare = track.peakAt(x, z) * (1 - 0.6 * smooth(50, 190, far));
+        if (c > chance * cluster * (1 - 0.9 * bare)) continue;
         let dist = far;
         let s = -1;
         let d = 0;
@@ -74,7 +76,7 @@ export function populate(track, amount = 1) {
           d = loc.d;
         }
         if (dist < d0 || dist > d1) continue;
-        const small = e < smallShare || (s >= 0 && dist < hw[Math.round(s)] + 6.4);
+        const small = e < smallShare + 0.6 * bare || (s >= 0 && dist < hw[Math.round(s)] + 6.4);
         if (s >= 0) {
           const w = hw[clamp(Math.round(s), 0, n - 1)];
           if (dist < w + (small ? 3 : 6.2)) continue;

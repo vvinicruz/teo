@@ -33,19 +33,19 @@ export const SKIES = {
   neblina: {
     sun: [12, 19], sunCol: [4.6, 3.7, 2.55], zenith: [0.62, 0.7, 0.76], horizon: [1.25, 1.18, 1.0], anti: [0.68, 0.76, 0.76], fall: 1.7,
     glow: [1.4, 0.9], cloud: [0.75, 0.35, 0.8, 1.2], cloudLit: [1.4, 1.3, 1.12], cloudDark: [0.72, 0.77, 0.8],
-    fog: [0.0072, 0.03, 0.965, 0.0017, 0.5], exposure: 0.95, disc: 10, head: 0.5, shafts: 1.5, wind: 0.25,
+    fog: [0.0072, 0.03, 0.965, 0.0017, 0.5], exposure: 0.95, disc: 10, head: 0.5, shafts: 1.5, wind: 0.25, wet: 0.2,
     grade: { shadow: [0.94, 1.02, 1.06], light: [1.05, 1.02, 0.92], sat: 1.05, contrast: 1.08 },
   },
   limpo: {
     sun: [-38, 34], sunCol: [5.6, 4.9, 3.9], zenith: [0.13, 0.27, 0.62], horizon: [0.75, 0.92, 1.1], anti: [0.5, 0.7, 0.95], fall: 3.4,
     glow: [0.55, 0.4], cloud: [0.5, 0.85, 0.75, 1.0], cloudLit: [2.1, 2.0, 1.86], cloudDark: [0.46, 0.53, 0.64],
-    fog: [0.0021, 0.022, 0.95, 0.0004, 0.32], exposure: 0.9, disc: 22, head: 0.15, shafts: 0.9, wind: 0.4,
+    fog: [0.0021, 0.022, 0.95, 0.0004, 0.32], exposure: 0.9, disc: 22, head: 0.15, shafts: 0.9, wind: 0.4, wet: 0.35,
     grade: { shadow: [0.94, 1.0, 1.1], light: [1.04, 1.01, 0.94], sat: 1.12, contrast: 1.07 },
   },
   temporal: {
     sun: [30, 42], sunCol: [0.42, 0.47, 0.52], zenith: [0.13, 0.155, 0.18], horizon: [0.42, 0.47, 0.5], anti: [0.3, 0.345, 0.375], fall: 2.2,
     glow: [0.15, 0.3], cloud: [0.95, 0.95, 0.75, 1.5], cloudLit: [0.5, 0.55, 0.58], cloudDark: [0.085, 0.1, 0.12],
-    fog: [0.0056, 0.012, 0.96, 0.0016, 0.04], exposure: 1.75, disc: 0, head: 1, shafts: 0.15, wind: 1.6, rain: 1, night: 0.6,
+    fog: [0.0056, 0.012, 0.96, 0.0016, 0.04], exposure: 1.75, disc: 0, head: 1, shafts: 0.15, wind: 1.6, rain: 1, wet: 1, night: 0.6,
     grade: { shadow: [0.93, 1.02, 1.08], light: [1.0, 1.02, 1.0], sat: 0.98, contrast: 1.1 },
   },
   tarde: {
@@ -66,7 +66,43 @@ export const SKIES = {
     fog: [0.0009, 0.016, 0.9, 0.0002, 0.16], exposure: 2.3, disc: 13, moon: 1, stars: 1, head: 1, shafts: 0.45, wind: 0.5, night: 1,
     grade: { shadow: [0.88, 0.97, 1.2], light: [1.02, 1.0, 0.98], sat: 1.06, contrast: 1.06 },
   },
+  nevasca: {
+    sun: [24, 27], sunCol: [0.95, 1.0, 1.08], zenith: [0.44, 0.5, 0.58], horizon: [0.78, 0.84, 0.91], anti: [0.58, 0.65, 0.74], fall: 1.8,
+    glow: [0.2, 0.3], cloud: [0.9, 0.5, 0.8, 1.6], cloudLit: [0.82, 0.88, 0.95], cloudDark: [0.4, 0.46, 0.54],
+    fog: [0, 0.01, 1, 0.0105, 0.05], exposure: 0.98, disc: 0, head: 0.8, shafts: 0.2, wind: 1.9, gale: 1,
+    grade: { shadow: [0.92, 0.99, 1.13], light: [1.0, 1.0, 1.01], sat: 0.98, contrast: 1.12 },
+  },
+  alvorada: {
+    sun: [-58, 6.5], sunCol: [8.2, 3.9, 1.85], zenith: [0.15, 0.23, 0.48], horizon: [1.3, 0.76, 0.5], anti: [0.47, 0.42, 0.64], fall: 2.6, fill: 0.9,
+    glow: [1.1, 0.6], cloud: [0.3, 0.7, 0.55, 3.4], cloudLit: [1.5, 0.84, 0.64], cloudDark: [0.25, 0.21, 0.35],
+    fog: [0.0135, 0.058, 0.985, 0.00004, 0.5], exposure: 0.78, disc: 20, head: 0.3, shafts: 0.9, wind: 0.5,
+    grade: { shadow: [0.88, 0.95, 1.22], light: [1.04, 0.99, 0.93], sat: 1.04, contrast: 1.12 },
+  },
+  manha: {
+    sun: [-44, 20], sunCol: [6.6, 4.7, 2.7], zenith: [0.16, 0.3, 0.56], horizon: [1.12, 0.97, 0.76], anti: [0.54, 0.68, 0.8], fall: 2.9,
+    glow: [0.95, 0.6], cloud: [0.4, 0.7, 0.75, 1.3], cloudLit: [1.9, 1.62, 1.3], cloudDark: [0.5, 0.52, 0.58],
+    fog: [0.0042, 0.04, 0.95, 0.0005, 0.55], exposure: 0.86, disc: 20, head: 0.15, shafts: 1.3, wind: 0.35, wet: 0.3,
+    grade: { shadow: [0.93, 1.0, 1.09], light: [1.05, 1.01, 0.92], sat: 1.1, contrast: 1.09 },
+  },
+  vagalumes: {
+    sun: [22, 36], sunCol: [0.4, 0.55, 0.72], zenith: [0.016, 0.03, 0.058], horizon: [0.062, 0.105, 0.14], anti: [0.04, 0.072, 0.102], fall: 3,
+    glow: [0.16, 0.12], cloud: [0.3, 0.5, 0.65, 1.5], cloudLit: [0.15, 0.19, 0.26], cloudDark: [0.02, 0.03, 0.045],
+    fog: [0.0026, 0.03, 0.93, 0.0006, 0.12], exposure: 2.6, disc: 12, moon: 1, stars: 1, head: 1, shafts: 0.6, wind: 0.25, wet: 0.35, night: 1,
+    grade: { shadow: [0.88, 1.0, 1.12], light: [1.03, 1.01, 0.95], sat: 1.1, contrast: 1.05 },
+  },
+  vendaval: {
+    sun: [-24, 23], sunCol: [2.7, 1.65, 0.85], zenith: [0.44, 0.29, 0.165], horizon: [0.92, 0.58, 0.32], anti: [0.64, 0.41, 0.24], fall: 1.6,
+    glow: [0.7, 0.45], cloud: [0.6, 0.4, 0.6, 2.2], cloudLit: [0.9, 0.59, 0.34], cloudDark: [0.38, 0.24, 0.14],
+    fog: [0, 0.01, 1, 0.0088, 0.4], exposure: 1.0, disc: 6, head: 0.6, shafts: 0.4, wind: 1.9, gale: 1,
+    grade: { shadow: [0.98, 0.97, 1.02], light: [1.03, 1.0, 0.95], sat: 1.02, contrast: 1.12 },
+  },
 };
+
+/** o vento forte vem em rajadas: a neblina uniforme fica entre estas duas frações do valor do céu. */
+export const GUST = [0.72, 1.75];
+
+/** metros até onde se enxerga: com névoa que fecha de vez, o que está além disso nem precisa ser desenhado. */
+const sight = ({ fog, gale }) => (gale ? Math.log(140) / (fog[3] * GUST[0]) : 9000);
 
 const DOME_FS = /* glsl */ `
 precision highp float; precision highp int;
@@ -255,7 +291,7 @@ export class Sky {
     // `fill` baixa a luz ambiente sem mudar a cara do céu: sombra mais funda, sol mais marcado
     const fill = p.fill ?? 0.85;
     for (const c of light.sh) c.multiplyScalar(fill);
-    return { preset: p, sun, sunCol: v3(p.sunCol), sh: light.sh, bounce: v3(light.ground).multiplyScalar(fill), up: v3(light.up), dome: this.dome.texture };
+    return { preset: p, sun, sunCol: v3(p.sunCol), sh: light.sh, bounce: v3(light.ground).multiplyScalar(fill), up: v3(light.up), dome: this.dome.texture, sight: sight(p) };
   }
 }
 

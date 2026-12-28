@@ -328,13 +328,29 @@ export class Som {
       this.air.push(s);
       return s;
     };
-    bed('bandpass', map === 'mata' ? 420 : 330, 0.6, sky === 'temporal' ? 0.1 : map === 'chapada' ? 0.075 : 0.055, 0.5);
+    const gale = sky === 'nevasca' || sky === 'vendaval';
+    bed('bandpass', map === 'mata' ? 420 : 330, 0.6, gale ? 0.15 : sky === 'temporal' ? 0.1 : map === 'chapada' ? 0.075 : 0.055, 0.5);
+    if (gale) {
+      // o vento assobia em rajadas: o tom e o volume sobem e descem juntos
+      const v = gain(0.1, this.ambient);
+      const howl = filter('bandpass', sky === 'nevasca' ? 760 : 560, 9, v);
+      const gust = this.ctx.createOscillator();
+      gust.frequency.value = 0.13;
+      for (const [param, amount] of [[howl.frequency, 260], [v.gain, 0.07]]) {
+        const depth = this.ctx.createGain();
+        depth.gain.value = amount;
+        gust.connect(depth).connect(param);
+      }
+      gust.start();
+      this.air.push(loop(this.noise, howl, 0.8), gust);
+      bed('highpass', sky === 'nevasca' ? 3800 : 2600, 0.3, 0.02, 1);
+    }
     if (sky === 'temporal') {
       bed('highpass', 1700, 0.3, 0.1, 1);
       bed('lowpass', 420, 0.4, 0.11, 0.9);
     }
-    const night = sky === 'aurora' || sky === 'luar';
-    if (map === 'chapada' || sky === 'limpo' || sky === 'luar') {
+    const night = sky === 'aurora' || sky === 'luar' || sky === 'vagalumes';
+    if (!gale && (map === 'chapada' || sky === 'limpo' || sky === 'manha' || sky === 'vagalumes')) {
       // cigarras de dia, grilos à noite: chiado agudo que pulsa
       const v = gain(night ? 0.014 : 0.022, this.ambient);
       const pulse = gain(0.5, v);
@@ -399,8 +415,9 @@ export class Som {
     this.next -= dt;
     if (this.next <= 0) {
       this.next = 1.2 + Math.random() * 4.5;
-      if (this.scene?.map === 'mata' && this.scene.sky !== 'temporal') this.chirp();
-      else if (this.scene?.map === 'serra' && Math.random() < 0.3) this.tone(1300, 900, 0.34, 0.01, 'sine', this.ambient);
+      if (this.scene?.sky === 'vagalumes') this.croak();
+      else if (this.scene?.map === 'mata' && this.scene.sky !== 'temporal') this.chirp();
+      else if (this.scene?.map === 'serra' && this.scene.sky !== 'nevasca' && Math.random() < 0.3) this.tone(1300, 900, 0.34, 0.01, 'sine', this.ambient);
     }
   }
 
@@ -444,6 +461,13 @@ export class Som {
     const base = 2300 + Math.random() * 2600;
     const n = 2 + Math.floor(Math.random() * 4);
     for (let i = 0; i < n; i++) this.tone(base * (1 + Math.random() * 0.2), base * (0.7 + Math.random() * 0.6), 0.07 + Math.random() * 0.08, 0.012, 'sine', this.ambient, i * 0.13);
+  }
+
+  /** sapo na beira do brejo: duas ou três notas graves e raspadas. */
+  croak() {
+    const base = 150 + Math.random() * 130;
+    const n = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) this.tone(base * 1.25, base, 0.12 + Math.random() * 0.05, 0.02, 'sawtooth', this.ambient, i * 0.24);
   }
 
   tap() {

@@ -8,6 +8,9 @@
  *   !tronco-e   obstáculo ou acidente no meio do trecho (e = vem da esquerda, d = da direita)
  *
  * gravidade: 1 grampo, 2 bem fechada, 3 fechada, 4 média, 5 aberta, 6 quase reta.
+ *
+ * `width` = meia largura só deste percurso, para trilha mais apertada que a estrada do mapa.
+ * `crest` = metros acima da largada em que o terreno deixa de ser vale e vira crista, caindo dos dois lados.
  */
 
 export const RADIUS = { 1: 21, 2: 40, 3: 64, 4: 100, 5: 160, 6: 260 };
@@ -57,6 +60,30 @@ export const MAPS = [
                S110 R2:105@3 S100!cai-e L5:45@2 S90!salto R3:70@-3 S60!monte-d L3:95@-4 S90!toras-d
                R4:75@-3 S70 L2:70@-4 S80!cai-d R5:55@-3 S110!salto R4:35@-2 S60!pedra-e L4:80@-2 S240`,
       },
+      {
+        id: 'nevasca',
+        name: 'trilha da nevasca',
+        when: 'neve e vento forte',
+        blurb: 'mal se vê a próxima curva: siga o navegador e as placas',
+        seed: 118,
+        sky: 'nevasca',
+        width: 4.6,
+        path: `S160 R5:45@1 S90!monte-e L4:60@2 S80!tronco-d L3:75@2 S70!gelo R4:70@1 S110!salto R3:80@-2
+               S80!toras-e L5:50@-1 S70!gelo L2:95@-2 S90!cai-d R3:65@-2 S70 R4:55@1 S80!pedra-d L3:90@2
+               S120!salto L5:40@1 S80!tronco-e R2:100@2 S70!gelo L4:60 S90!monte-d R5:45 S230`,
+      },
+      {
+        id: 'cume',
+        name: 'acima das nuvens',
+        when: 'amanhecer',
+        blurb: 'larga dentro da neblina e sobe até o sol, com o vale lá embaixo',
+        seed: 142,
+        sky: 'alvorada',
+        crest: 26,
+        path: `S150@4 L4:55@4 S80@5!pedra-e R3:80@6 S90@6 L2:115@6 S110@7!tronco-d R2:125@7 S100@6!cai-e
+               L3:75@6 S70@5!gelo R4:60@6 S90@5 R1:150@4 S110@6!toras-d L2:120@5 S120!salto L4:50@2 S80@2!monte-e
+               R5:60@1 S130!salto R4:45@-1 S90!pedra-d L5:55@1 S80!tronco-e R3:70@2 S240@2`,
+      },
     ],
   },
   {
@@ -102,6 +129,30 @@ export const MAPS = [
         path: `S150 L3:90@2 S90!cai-d R3:90@3 S60!poca L3:60@2 S80!tronco-e R2:110@3 S110!cai-e
                L2:100@-2 S70!poca R2:85@-2 S80!monte-d L5:50@-2 S100!salto R3:95@-1 S70!pedra-d L4:65@2
                S120!cai-d L3:70@2 S70!poca R3:85@-2 S80!toras-e L4:60@-3 S90!tronco-d R5:40 S240`,
+      },
+      {
+        id: 'rios',
+        name: 'três rios',
+        when: 'manhã de sol',
+        blurb: 'trilha apertada que cruza a água três vezes',
+        seed: 151,
+        sky: 'manha',
+        width: 4.35,
+        path: `S150 R5:50@-2 S80!tronco-d L4:55@-2 S80@0 S70@0!vau S80@1 R3:85@3 S90!cai-e L5:60@2 S70!poca
+               R4:70@-2 S90@-1 S70@0!vau S70@1 L3:95@2 S110!salto R4:45@1 S80!toras-d L2:90@-2 S80@-1!monte-e
+               S70@0 S70@0!vau S80@1 R2:85@3 S80!tronco-e L4:50@1 S90!pedra-d R5:45 S230`,
+      },
+      {
+        id: 'vagalumes',
+        name: 'trilha dos vaga-lumes',
+        when: 'noite',
+        blurb: 'só o farol, o barro e mil luzinhas no meio da mata',
+        seed: 173,
+        sky: 'vagalumes',
+        width: 4.3,
+        path: `S150 L5:45@1 S80!poca R3:70@2 S80!tronco-e L4:60@1 S100!salto R5:50@-1 S70!monte-d L2:100@2
+               S90!cai-d R4:65@2 S70!poca R3:75@-1 S90!pedra-e L3:90@-2 S70 R2:95@-2 S80!toras-d L4:55@-1
+               S110!salto L3:70@1 S70!poca R4:80@2 S90!tronco-d L5:40 S230`,
       },
     ],
   },
@@ -149,6 +200,17 @@ export const MAPS = [
                S460@0!lago S70@0 L4:75@1 S90!rola-e L3:85@2 S70!areia R3:55@2 S90!toras-d L5:60@1
                S120!salto R2:80@-1 S80!pedra-d L4:85 S70!tronco-e R5:40 S250`,
       },
+      {
+        id: 'vendaval',
+        name: 'vento de areia',
+        when: 'tempestade de areia',
+        blurb: 'o vento apaga a pista e o paredão só aparece de perto',
+        seed: 207,
+        sky: 'vendaval',
+        path: `S190 L5:55@1 S150!salto R4:50@1 S100!pedra-d L3:85@-1 S90!areia R5:60@1 S110!rola-e R3:90@2
+               S80!tronco-e L4:70@-1 S170!salto L5:45@1 S90!areia L2:105@2 S100!rola-d R3:100@-2 S90!toras-e
+               R5:50@-1 S140!salto L4:60 S90!pedra-e L5:35 S240`,
+      },
     ],
   },
 ];
@@ -170,7 +232,7 @@ export const HAZARDS = {
 };
 
 /** céus em que se corre de farol aceso, no escuro. */
-const NIGHTS = ['aurora', 'luar'];
+const NIGHTS = ['aurora', 'luar', 'vagalumes'];
 export const isNight = (route) => NIGHTS.includes(route.sky);
 
 export const findRoute = (mapId, routeId) => {

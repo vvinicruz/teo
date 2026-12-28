@@ -34,9 +34,9 @@ os rivais correm com o mesmo tipo de veículo que você, e cada um tem os seus m
 
 | mapa | percursos |
 | --- | --- |
-| serra gelada (neve) | estrada do bosque, lago espelho, passo da aurora |
-| mata fechada (lama) | trilha do jequitibá, beira do rio, temporal |
-| chapada (terra) | poeira vermelha, boca do cânion, salina da lua |
+| serra gelada (neve) | estrada do bosque, lago espelho, passo da aurora, trilha da nevasca, acima das nuvens |
+| mata fechada (lama) | trilha do jequitibá, beira do rio, temporal, três rios, trilha dos vaga-lumes |
+| chapada (terra) | poeira vermelha, boca do cânion, salina da lua, vento de areia |
 
 cada percurso é um texto em `js/routes.js`, escrito como o caderno de um navegador. para criar outro, basta escrever a linha:
 
@@ -47,7 +47,21 @@ L4:60       curva à esquerda, gravidade 4, 60 graus (R = direita)
 !tronco-e   obstáculo no meio do trecho (e = vem da esquerda, d = da direita)
 ```
 
-obstáculos: `tronco` (árvore já caída), `cai` (árvore que cai quando você chega perto), `toras`, `pedra`, `rola` (pedra que desce o barranco), `monte`, `gelo`, `poca`, `areia`, `salto`, `lago` e `vau`. o navegador avisa cada um, e os que já estão no chão têm setas apontando o lado livre. depois de criar um percurso, rode os testes e gere o retrato dele.
+obstáculos: `tronco` (árvore já caída), `cai` (árvore que cai quando você chega perto), `toras`, `pedra`, `rola` (pedra que desce o barranco), `monte`, `gelo`, `poca`, `areia`, `salto`, `lago` e `vau`. o navegador avisa cada um, e os que já estão no chão têm setas apontando o lado livre. ao lado do texto dá para dizer a largura da pista (`width`), o céu (`sky`, em `js/gfx/sky.js`) e a altura em que a estrada sai do vale e vira crista de montanha (`crest`). depois de criar um percurso, rode os testes e gere o retrato dele. a taça dele e as metas que contam percursos se ajustam sozinhas.
+
+## troféus e conquistas
+
+- cada percurso guarda uma taça de ouro, prata ou bronze: vale a melhor chegada, com qualquer veículo e em qualquer ritmo.
+- as conquistas estão em `js/conquistas.js`: um texto, um desenho (`js/selos.js`) e a conta que diz se foi feita. as que somam (quilômetros, desvios, rios) guardam quanto já andou.
+- as que acontecem na pista avisam na hora, no alto da tela; as da chegada aparecem no resultado. tudo fica em "troféus".
+
+## como o jogo fica liso
+
+a meta é 60 quadros por segundo:
+
+- `js/ritmo.js` marca o compasso (em tela de 120 hz desenha uma chamada sim, outra não) e sobe ou desce a resolução conforme o tempo de cada quadro, dentro dos limites da qualidade escolhida;
+- o que a neblina, a neve ou a areia esconde nem é desenhado, e o que está longe usa desenho simples (`js/gfx/view.js`, `flora.js` e `ground.js`);
+- ao trocar de percurso, o que já foi montado para o anterior e serve para o novo é reaproveitado.
 
 ## as 12 técnicas do vídeo
 
@@ -75,12 +89,14 @@ dá para ligar e desligar cada uma dentro do jogo, em "12 técnicas", ou ver o f
 - `js/physics.js`, `driver.js`, `race.js`: a física dos três, os rivais e as regras da corrida
 - `js/jogo.js`, `camera.js`, `controles.js`: o jogo rodando
 - `js/som.js`, `vigia.js`: o som, e o vigia que religa ele quando o aparelho corta
-- `js/menu.js`, `painel.js`, `main.js`: menus e painel da corrida
+- `js/menu.js`, `painel.js`, `main.js`: capa, menus e painel da corrida
+- `js/conquistas.js`, `selos.js`: taças, conquistas e os desenhos delas
 - `js/tecnicas.js`, `cenas.js`: o filme das 12 técnicas
 - `js/gfx/garage.js`: monta os quatro da corrida; `car.js`, `truck.js`, `bike.js` e `rider.js` são os modelos, feitos de `parts.js`, `wheel.js` e `paint.js`
-- `js/gfx/`: tudo que é desenho. `view.js` tem as três qualidades (leve, média e alta) e ajusta a resolução sozinho para a corrida ficar lisa
+- `js/ritmo.js`: os 60 quadros por segundo
+- `js/gfx/`: tudo que é desenho. `view.js` tem as três qualidades (leve, média e alta)
 
-os tempos, o veículo e os ajustes ficam guardados só no aparelho de quem joga (`js/guarda.js`).
+os tempos, as conquistas, o veículo e os ajustes ficam guardados só no aparelho de quem joga (`js/guarda.js`).
 
 ## testes
 
@@ -91,7 +107,9 @@ node rali/testes/percursos.mjs                    # todo percurso tem passagem l
 node rali/testes/corridas.mjs [mapa] [veículo]    # corridas inteiras, nos três ritmos, sem ninguém preso
 node rali/testes/jogador.mjs [mapa] [veículo]     # um jogador comum consegue terminar e disputar
 node rali/testes/filme.mjs [mapa] [veículo]       # o filme das técnicas passa sem batida nem câmera tampada
+node rali/testes/conquistas.mjs                   # cada conquista sai quando deve, e só quando deve
 node rali/testes/guarda.mjs                       # tempos e ajustes guardados, inclusive os de versões antigas
+node rali/testes/ritmo.mjs                        # no mínimo 60 quadros em telas de 60 hz ou mais, e a nitidez certa para cada aparelho
 node rali/testes/som.mjs                          # o som volta sozinho quando o aparelho corta, congela ou trava
 ```
 

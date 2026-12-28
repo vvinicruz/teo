@@ -177,7 +177,14 @@ void main() {
   vQ = position.xy;
   vZ = -(viewMatrix * vec4(c, 1.0)).z;
   vA = uDrop.z * on * smoothstep(0.6, 2.2, vZ) * (1.0 - smoothstep(uBox.x * 0.32, uBox.x * 0.5, dist)) * size / (size + l * uDrop.y * 0.55);
+#ifdef BUGS
+  // vaga-lume: acende devagar, apaga devagar, cada um no seu tempo
+  float beat = fract(t * (0.16 + 0.14 * iA.w) + iA.x * 7.0);
+  float shine = smoothstep(0.0, 0.16, beat) * smoothstep(0.62, 0.3, beat);
+  vLit = vec4(mix(vec3(0.75, 1.0, 0.16), vec3(1.0, 0.78, 0.2), step(0.72, iA.y)) * shine * 2.6, 0.0);
+#else
   vLit = vec4(airLight(c, rd, uTone[1].rgb, 1.0), 0.0);
+#endif
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }
 `;
@@ -191,12 +198,19 @@ void main() {
   float d = texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r;
   float z = uProj.x * uProj.y / (uProj.y - d * (uProj.y - uProj.x));
   if (z < vZ) discard;
+#ifdef BUGS
+  // miolo aceso e um halo que só soma luz, sem tapar o que está atrás
+  float r = length(vQ);
+  float soft = max(1.0 - r, 0.0);
+  o = vec4(vLit.rgb * vA * (smoothstep(0.24, 0.08, r) * 2.4 + soft * soft * soft * 0.3), 0.0);
+#else
   float a = vA * smoothstep(1.0, 0.2, length(vQ));
   o = vec4(vLit.rgb * a, a);
+#endif
 }
 `;
 
-/** clima por céu: quantos flocos, tamanho da caixa, velocidade e aparência. */
+/** clima por céu: quantos flocos, velocidade e aparência. `box` = tamanho da caixa em volta da câmera; `bugs` = vaga-lumes. */
 const WEATHER = {
   dourado: { n: 420, vel: [0.3, -0.9, 0.2], drop: [0.012, 0.007, 0.85, 0.5] },
   rosado: { n: 300, vel: [0.2, -0.7, 0.2], drop: [0.011, 0.007, 0.8, 0.5] },
@@ -207,6 +221,11 @@ const WEATHER = {
   tarde: { n: 150, vel: [0.7, -0.05, 0.4], drop: [0.007, 0.005, 0.5, 0.9] },
   poente: { n: 210, vel: [0.8, -0.03, 0.4], drop: [0.007, 0.005, 0.6, 0.9] },
   luar: { n: 90, vel: [0.3, -0.04, 0.2], drop: [0.007, 0.005, 0.5, 0.8] },
+  nevasca: { n: 4200, vel: [6.4, -2.6, 5.4], drop: [0.021, 0.0045, 1.3, 0.6] },
+  alvorada: { n: 160, vel: [0.3, -0.25, 0.2], drop: [0.009, 0.006, 0.7, 0.5] },
+  manha: { n: 150, vel: [0.12, -0.04, 0.08], drop: [0.007, 0.005, 0.7, 0.8] },
+  vagalumes: { n: 420, vel: [0.1, 0.02, 0.08], drop: [0.16, 0, 1, 0.9], box: [84, 9, 84], bugs: true },
+  vendaval: { n: 3600, vel: [10.5, -0.5, 8.8], drop: [0.014, 0.006, 1.1, 0.9] },
 };
 
 class Pool {
@@ -305,8 +324,8 @@ export class Particles {
     geo.setAttribute('iA', new THREE.InstancedBufferAttribute(seeds, 4));
     geo.instanceCount = n;
     const mat = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, vertexShader: FALL_VS, fragmentShader: FALL_FS, defines, ...blend,
-      uniforms: { ...shared, uBox: { value: new THREE.Vector3(26, 15, 26) }, uVel: { value: new THREE.Vector3(...w.vel) }, uDrop: { value: new THREE.Vector4(...w.drop) } },
+      glslVersion: THREE.GLSL3, vertexShader: FALL_VS, fragmentShader: FALL_FS, defines: { ...defines, ...(w.bugs ? { BUGS: 1 } : {}) }, ...blend,
+      uniforms: { ...shared, uBox: { value: new THREE.Vector3(...(w.box ?? [26, 15, 26])) }, uVel: { value: new THREE.Vector3(...w.vel) }, uDrop: { value: new THREE.Vector4(...w.drop) } },
     });
     this.fall = new THREE.Mesh(geo, mat);
     this.fall.frustumCulled = false;

@@ -280,14 +280,17 @@ export class View {
     G.uBounce.value.copy(L.bounce);
     G.uSky.value = L.dome;
     G.uFog.value.set(p.fog[0], p.fog[1], baseY, p.fog[2]);
-    G.uFog2.value.set(p.fog[3], p.fog[4], 0, 0);
+    // névoa que fecha de vez tem a cor exata do céu atrás dela: o que ela apagou some sem deixar recorte
+    G.uFog2.value.set(p.fog[3], p.fog[4], p.gale ? 1 : 0.2, 0);
     G.uHeadOn.value = p.head;
     // sem o céu hdri a luz é chapada: este fator desfaz a exposição, para o "antes" ter a mesma claridade em qualquer percurso
     G.uFlat.value = 1 / (0.34 * p.exposure);
     const wl = 0.7;
     G.uWind.value.set(Math.cos(wl), Math.sin(wl), p.wind, 0);
     this.skyFx.value.set(p.disc, p.moon ?? 0, p.stars ?? 0, p.aurora ?? 0);
-    this.own.uWet.value = p.rain ? 1 : name === 'limpo' ? 0.35 : name === 'neblina' ? 0.2 : 0;
+    this.own.uWet.value = p.wet ?? 0;
+    this.camera.far = L.sight;
+    this.camera.updateProjectionMatrix();
     const Y = new THREE.Vector3(0, 1, 0);
     this.X = new THREE.Vector3().crossVectors(Y, L.sun).normalize();
     this.Y = new THREE.Vector3().crossVectors(L.sun, this.X).normalize();

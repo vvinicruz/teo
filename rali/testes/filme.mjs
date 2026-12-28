@@ -5,13 +5,13 @@
  *   node rali/testes/filme.mjs [mapa] [veículo]
  */
 import { dirigir, EMBALO, formar, roteiro, segurar } from '../js/cenas.js';
+import { SKIES } from '../js/gfx/sky.js';
 import { Race, STEP } from '../js/race.js';
 import { MAPS } from '../js/routes.js';
 import { buildTrack } from '../js/track.js';
 import { FROTA } from '../js/veiculos.js';
 import { populate } from '../js/world.js';
 
-const SOL = { bosque: [10, 14.5], lago: [-9, 8.5], aurora: [14, 22], jequitiba: [12, 19], rio: [-38, 34], temporal: [30, 42], poeira: [-30, 29], canion: [-8, 10], salina: [12, 25] };
 const rad = Math.PI / 180;
 const args = process.argv.slice(2);
 const maps = MAPS.filter((m) => args.includes(m.id));
@@ -21,7 +21,7 @@ for (const kind of kinds.length ? kinds : FROTA) for (const map of maps.length ?
   for (const route of map.routes) {
     const track = buildTrack(map, route);
     const world = populate(track, 1);
-    const [side, high] = SOL[route.id].map((v) => v * rad);
+    const [side, high] = SKIES[route.sky].sun.map((v) => v * rad);
     const sun = { x: Math.sin(side) * Math.cos(high), y: Math.sin(high), z: Math.cos(side) * Math.cos(high) };
     const race = new Race(track, { level: 1, colliders: world.colliders, kind });
     const pace = dirigir(race);
