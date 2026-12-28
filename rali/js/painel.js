@@ -162,8 +162,9 @@ export class Painel {
       return;
     }
     const { gap } = this.el;
-    this.text('gap', `${t < 0 ? '−' : '+'}${Math.min(99, Math.abs(t)).toFixed(1).replace('.', ',')} s`);
-    gap.dataset.vai = t < 0 ? 'frente' : 'atras';
+    const side = Math.abs(t) < 0.05 ? 0 : Math.sign(t);
+    this.text('gap', `${['−', '', '+'][side + 1]}${Math.min(99, Math.abs(t)).toFixed(1).replace('.', ',')} s`);
+    gap.dataset.vai = ['frente', '', 'atras'][side + 1];
   }
 
   update(jogo, dt) {

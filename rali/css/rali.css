@@ -106,9 +106,11 @@ body:not([data-tela='inicio']) .marca { opacity: 0; }
 
 #recado { position: absolute; top: calc(var(--topo) + 150px); left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 10px; background: rgb(16 21 15 / .62); text-shadow: none; font-size: 15px; line-height: 1.3; width: max-content; max-width: min(420px, calc(100% - 28px)); text-align: center; text-wrap: balance; opacity: 0; transition: opacity .2s; }
 #recado[data-on] { opacity: 1; }
+/* frase comprida passa por cima da coluna da esquerda: o que está embaixo dela sai enquanto isso */
+#hud:has(#recado[data-on]) :is(#folga, #quadros) { opacity: 0; }
 
 /* manobra: nome, pontos da sequência e o tempo que resta para emendar outra */
-#manobra { position: absolute; top: calc(var(--topo) + 192px); left: 50%; transform: translate(-50%, 6px); display: grid; justify-items: center; opacity: 0; transition: opacity .16s, transform .16s; white-space: nowrap; text-shadow: 0 1px 3px rgb(10 16 24 / .5), 0 0 18px rgb(10 16 24 / .38); }
+#manobra { position: absolute; top: calc(var(--topo) + 200px); left: 50%; transform: translate(-50%, 6px); display: grid; justify-items: center; opacity: 0; transition: opacity .16s, transform .16s; white-space: nowrap; text-shadow: 0 1px 3px rgb(10 16 24 / .5), 0 0 18px rgb(10 16 24 / .38); }
 #manobra:not([data-estado='']) { opacity: 1; transform: translate(-50%, 0); }
 #manobra-nome { font-size: 17px; line-height: 1.2; font-weight: 650; }
 #manobra b { display: flex; align-items: baseline; gap: 8px; font: 850 34px/1.05 var(--titulo); font-stretch: 112%; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
