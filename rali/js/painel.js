@@ -1,7 +1,7 @@
 /** o painel por cima da corrida: posição, barra de 12 traços e velocidade como no vídeo, mais mini-mapa e avisos do navegador. */
 import { mil } from './caixa.js';
 import { clock } from './guarda.js';
-import { RIVAL_PAINTS } from './gfx/garage.js';
+import { GHOST, RIVAL_PAINTS } from './gfx/garage.js';
 import { selo } from './selos.js';
 import { svg } from './svg.js';
 import { sketch } from './track.js';
@@ -59,7 +59,7 @@ export class Painel {
     /** conquistas esperando a vez de aparecer. */
     this.queue = [];
     this.showing = false;
-    this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), pace: $('quadros'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica'), trick: $('manobra'), trickName: $('manobra-nome'), trickPoints: $('manobra-pontos'), trickTimes: $('manobra-vezes'), total: $('pontos') };
+    this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), gap: $('folga'), pace: $('quadros'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica'), trick: $('manobra'), trickName: $('manobra-nome'), trickPoints: $('manobra-pontos'), trickTimes: $('manobra-vezes'), total: $('pontos') };
     this.segs = Array.from({ length: 12 }, () => {
       const i = document.createElement('i');
       this.el.bar.append(i);
@@ -90,6 +90,7 @@ export class Painel {
     svg('path', { d: fit.d, class: 'faixa' }, map);
     this.done = svg('path', { d: fit.d, class: 'feito', pathLength: 100, 'stroke-dasharray': '0 200' }, map);
     this.dots = [2, 1, 0].map((i) => svg('circle', { r: 2.7, fill: RIVAL_PAINTS[i].a, class: 'ponto', 'data-i': i + 1 }, map));
+    this.soul = svg('circle', { r: 2.9, class: 'alma' }, map);
     this.dots.push(svg('circle', { r: 3.9, class: 'eu', 'data-i': 0 }, map));
   }
 
@@ -104,7 +105,9 @@ export class Painel {
     this.el.toast.removeAttribute('data-on');
     this.el.trick.dataset.estado = '';
     this.el.total.textContent = '';
+    this.el.gap.textContent = '';
     this.after = 0;
+    this.wait = 0;
     this.note(null);
     if (mode !== 'filme') this.el.guide.removeAttribute('data-on');
   }
@@ -119,7 +122,7 @@ export class Painel {
     const { race } = jogo;
     const me = race.player;
     const place = race.position();
-    if (this.text('pos', `P${place}`) && this.place !== undefined && place !== this.place) {
+    if (this.text('pos', race.solo ? 'treino' : `P${place}`) && this.place !== undefined && place !== this.place) {
       this.el.pos.dataset.vai = place < this.place ? 'sobe' : 'desce';
       clearTimeout(this.posT);
       this.posT = setTimeout(() => delete this.el.pos.dataset.vai, 700);
@@ -130,16 +133,34 @@ export class Painel {
     if (this.slow > 0) return;
     this.slow = 0.09;
     this.text('speed', String(Math.round(Math.abs(me.speed) * 3.6)));
+    for (const dot of this.dots) this.put(dot, race.cars[Number(dot.dataset.i)]);
+    this.put(this.soul, jogo.shape[GHOST]);
+    this.done.setAttribute('stroke-dasharray', `${((clamp(me.s - 60, 0, 1e5) / 6 / this.fit.pts.length) * 100).toFixed(1)} 200`);
+  }
+
+  /** leva um ponto do mapinha para onde `c` está. quem não está na pista some. */
+  put(dot, c) {
+    dot.style.display = c ? '' : 'none';
+    if (!c) return;
     const { pts } = this.fit;
-    for (const dot of this.dots) {
-      const c = race.cars[Number(dot.dataset.i)];
-      const k = clamp((c.s - 60) / 6, 0, pts.length - 1.001);
-      const i = Math.floor(k);
-      const f = k - i;
-      dot.setAttribute('cx', (pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f).toFixed(1));
-      dot.setAttribute('cy', (pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f).toFixed(1));
-    }
-    this.done.setAttribute('stroke-dasharray', `${((clamp(me.s - 60, 0, 1e5) / 6 / pts.length) * 100).toFixed(1)} 200`);
+    const k = clamp((c.s - 60) / 6, 0, pts.length - 1.001);
+    const i = Math.floor(k);
+    const f = k - i;
+    dot.setAttribute('cx', (pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f).toFixed(1));
+    dot.setAttribute('cy', (pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f).toFixed(1));
+  }
+
+  /** quanto você está na frente ou atrás do fantasma, quatro vezes por segundo. */
+  lead(jogo, dt) {
+    this.wait -= dt;
+    if (this.wait > 0) return;
+    this.wait = 0.25;
+    const t = jogo.lead();
+    // depois da chegada, o último valor fica na tela
+    if (t === null) return;
+    const { gap } = this.el;
+    this.text('gap', `${t < 0 ? '−' : '+'}${Math.min(99, Math.abs(t)).toFixed(1).replace('.', ',')} s`);
+    gap.dataset.vai = t < 0 ? 'frente' : 'atras';
   }
 
   update(jogo, dt) {
@@ -150,6 +171,7 @@ export class Painel {
     const { idle, redline } = me.spec;
     this.bar(Math.round(clamp((me.rpm - idle - 200) / (redline * 0.965 - idle - 200), 0, 1) * 12));
     this.text('clock', clock(Math.max(0, race.done[0] ?? race.clock)));
+    this.lead(jogo, dt);
     this.pace(jogo, dt);
     this.trick(jogo.manobras, dt);
     const call = race.state === 'corrida' ? jogo.copilot.update(me.s, me.speed) : null;

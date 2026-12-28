@@ -47,7 +47,7 @@ function wheelsOf(type) {
 }
 
 /** quem é quem na lista: o jogador, os três rivais e o fantasma. */
-const GHOST = 4;
+export const GHOST = 4;
 /** quanto o fantasma some: ele é um aviso de onde você estava, não um carro na pista. */
 const FAINT = 0.6;
 
@@ -120,7 +120,7 @@ export class Garage {
       const u = {
         uModel: { value: new THREE.Matrix4() }, uPrevModel: { value: new THREE.Matrix4() }, uText: { value: null },
         uColA: { value: col(look.a) }, uColB: { value: col(look.b) }, uColC: { value: col(look.c) }, uBrake: { value: 0 }, uLampOn: { value: 0 },
-        uGhost: { value: 0 }, uKind: { value: i === GHOST ? 0 : i }, uForm: { value: 0 }, uDirt: { value: 0.1 }, uDirtCol: this.dirt,
+        uGhost: { value: 0 }, uSoul: { value: i === GHOST ? 1 : 0 }, uKind: { value: i === GHOST ? 0 : i }, uForm: { value: 0 }, uDirt: { value: 0.1 }, uDirtCol: this.dirt,
       };
       const rig = model.rig ? new model.rig(kind) : null;
       if (rig) Object.assign(u, { uBone: { value: rig.bones }, uBlind: { value: 0 }, uHide: { value: model.hide.map((h) => new THREE.Vector4(...h)) } });
@@ -362,8 +362,8 @@ export class Garage {
         if (k.first) W.p.copy(m);
         // giro muito rápido viraria serrilhado no desfoque: usa só o deslocamento
         m2.copy(m).setPosition(W.p.elements[12], W.p.elements[13], W.p.elements[14]);
-        // o canto da matriz leva o desenho do aro (inteiro) e a transparência (fração)
-        m2.elements[15] = 1 + k.style + Math.min(see, 1) * 0.99;
+        // o canto da matriz leva o desenho do aro (inteiro, com 8 a mais no fantasma) e a transparência (fração)
+        m2.elements[15] = 1 + (phantom ? 8 : k.style) + Math.min(see, 1) * 0.99;
         if (phantom) {
           if (k.mesh.visible) this.queue(whole, nearby++, k.rim, s.spin);
         } else if (simple) this.queue(slim, away++, k.rim, s.spin);

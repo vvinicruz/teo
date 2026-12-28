@@ -1,5 +1,5 @@
 /** pintura dos veículos: tinta com verniz, vidro, faróis, plásticos e a sujeira que vai grudando ao longo da corrida. */
-import { BASE, HEAD, LIGHT, OUT, SKY, VS_COMMON } from './glsl.js';
+import { BASE, HEAD, LIGHT, OUT, SKY, SOUL, VS_COMMON } from './glsl.js';
 
 /** `RIG` = o modelo tem ossos: cada ponto acompanha um ou dois deles. */
 export const RIG = /* glsl */ `
@@ -66,11 +66,11 @@ float crust(vec3 o, vec3 n, float bias) {
  */
 export const bodyFS = ({ base, more = '', dirt }) => /* glsl */ `
 precision highp float; precision highp int; precision highp sampler2DShadow;
-${BASE}${SKY}${LIGHT}${HEAD}${OUT}
+${BASE}${SKY}${LIGHT}${HEAD}${OUT}${SOUL}
 in vec3 vP; in vec3 vN; in vec3 vO; in vec3 vON; in vec2 vT; in vec2 vM;
 uniform sampler2D uText;
 uniform vec3 uColA, uColB, uColC;
-uniform float uBrake, uLampOn, uGhost, uKind, uForm;
+uniform float uBrake, uLampOn, uGhost, uSoul, uKind, uForm;
 ${grime(dirt)}
 // o teto evita um fio aceso na beira de cada "if", onde o vizinho não calculou a mesma conta
 float aa(float d) { float w = min(fwidth(d) * 0.75, 0.05) + 1e-5; return 1.0 - smoothstep(-w, w, d); }
@@ -95,6 +95,7 @@ void main() {
   if (uGhost > 0.0 && ign(gl_FragCoord.xy) < uGhost) discard;
   fxBegin(vP);
   vec3 N = normalize(vN), on = normalize(vON), o = vO, V = normalize(cameraPosition - vP);
+  if (uSoul > 0.5) { emitPixel(soul(uColA, N, V), 0.0, N, vP); return; }
   float ax = abs(o.x);
   vec2 s = vec2(o.z, o.y);
   float m = floor(vM.x + 0.01), face = fract(vM.x + 0.001);

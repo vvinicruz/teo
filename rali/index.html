@@ -45,6 +45,7 @@
 <link rel="modulepreload" href="js/vigia.js">
 <link rel="modulepreload" href="js/physics.js">
 <link rel="modulepreload" href="js/manobras.js">
+<link rel="modulepreload" href="js/fantasma.js">
 <link rel="modulepreload" href="js/gfx/acrobacia.js">
 <link rel="modulepreload" href="js/gfx/bike.js">
 <link rel="modulepreload" href="js/gfx/motos.js">
@@ -86,6 +87,7 @@
     <div class="canto">
       <svg id="mapinha" viewBox="0 0 72 72" aria-hidden="true"></svg>
       <span id="relogio">0:00,0</span>
+      <span id="folga"></span>
       <span id="pontos"></span>
       <span id="quadros" hidden></span>
     </div>
@@ -156,10 +158,16 @@ de mão</button>
         <fieldset class="abas" id="mapas"><legend class="so-leitor">mapa</legend></fieldset>
         <p id="mapa-frase" class="apoio"></p>
         <fieldset id="percursos"><legend class="so-leitor">percurso</legend></fieldset>
-        <fieldset class="linha-escolha"><legend>ritmo dos rivais</legend><div class="segmento" id="ritmos"></div></fieldset>
+        <p id="modo-frase" class="apoio"></p>
+        <fieldset class="linha-escolha" id="escolha-ritmo"><legend>ritmo dos rivais</legend><div class="segmento" id="ritmos"></div></fieldset>
         <fieldset class="linha-escolha" data-assistencia="percursos"></fieldset>
+        <label class="chave"><span class="chave-texto"><strong>fantasma</strong><span class="frase" id="fantasma-frase"></span></span><input type="checkbox" role="switch" data-ajuste="ghost"><span class="pino"></span></label>
       </div>
       <div class="rodape" id="pe">
+        <fieldset class="segmento" id="modos"><legend class="so-leitor">como correr</legend>
+          <label><input type="radio" name="modo" value="corrida" data-ajuste="mode"><span>corrida</span></label>
+          <label><input type="radio" name="modo" value="treino" data-ajuste="mode"><span>treino</span></label>
+        </fieldset>
         <button type="button" class="principal" id="largar" data-faz="start"><span id="largar-texto">largar</span></button>
         <p id="preparo" class="so-leitor" role="status"></p>
       </div>
@@ -261,6 +269,7 @@ de mão</button>
           <label><input type="radio" name="quality" value="alta" data-ajuste="quality"><span>alta</span></label>
         </div></fieldset>
         <p class="apoio" id="nota-qualidade">trocar a qualidade monta o cenário de novo e encerra a corrida em andamento. a resolução também se ajusta sozinha para a corrida ficar lisa.</p>
+        <label class="chave"><span class="chave-texto"><strong>fantasma</strong><span class="frase">o seu melhor tempo corre transparente ao seu lado</span></span><input type="checkbox" role="switch" data-ajuste="ghost"><span class="pino"></span></label>
         <label class="chave"><span class="chave-texto"><strong>mostrar quadros por segundo</strong><span class="frase">aparece embaixo do tempo, com a nitidez em uso. o jogo busca 60</span></span><input type="checkbox" role="switch" data-ajuste="fps"><span class="pino"></span></label>
         <div class="teclas">
           <h3>no teclado</h3>
@@ -302,10 +311,18 @@ de mão</button>
           <div><h2 id="fim-lugar" tabindex="-1" data-foco></h2><p class="fim-tempo"><b id="fim-tempo"></b><span id="fim-nota"></span></p></div>
         </div>
         <p id="fim-ganho"></p>
+        <p id="fim-alma" class="apoio" hidden>na próxima vez aqui, esta corrida vira seu fantasma.</p>
         <ul id="fim-feitos" aria-label="conquistas desta corrida"></ul>
         <table><caption id="fim-onde"></caption><tbody id="fim-tabela"></tbody></table>
       </div>
-      <div class="rodape">
+      <div class="rodape" data-fim="treino">
+        <button type="button" class="principal" data-faz="restart">treinar de novo</button>
+        <div class="dupla">
+          <button type="button" class="secundario" data-faz="valer">correr aqui</button>
+          <button type="button" class="secundario" data-faz="quit">trocar de percurso</button>
+        </div>
+      </div>
+      <div class="rodape" data-fim="corrida">
         <button type="button" class="principal" data-faz="restart">correr de novo</button>
         <div class="dupla">
           <button type="button" class="secundario" data-faz="next"><span>próximo<small id="proximo-nome"></small></span></button>

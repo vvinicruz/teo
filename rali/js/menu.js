@@ -34,7 +34,7 @@ function hazardsOf(route) {
 const FOLHAS = ['percursos', 'trofeus', 'garagem', 'manobras', 'ajustes', 'tecnicas'];
 
 export class Menu {
-  /** `act` = o que cada botão faz: pick, start, view, change, vehicle, look, buy, tune, paint, resume, restart, quit, home, film, toggle, all. */
+  /** `act` = o que cada botão faz: pick, start, view, change, vehicle, look, buy, tune, paint, resume, restart, valer, quit, home, film, toggle, all. */
   constructor(root, guarda, caixa, act) {
     this.root = root;
     this.guarda = guarda;
@@ -273,6 +273,7 @@ export class Menu {
     const { map } = findRoute(mapId, routeId);
     for (const i of this.root.querySelectorAll('[name="mapa"]')) i.checked = i.value === mapId;
     for (const i of this.root.querySelectorAll('[name="ritmo"]')) i.checked = Number(i.value) === level;
+    this.modes();
     this.$('#mapa-frase').textContent = map.blurb;
     const list = this.$('#percursos');
     if (this.listOf !== mapId) {
@@ -306,8 +307,21 @@ export class Menu {
       const b = this.guarda.best(mapId, i.value);
       const t = l.querySelector('.percurso-tempo');
       t.replaceChildren();
-      if (b) t.append(make('b', '', clock(b.time)), make('span', '', `${ORDINAL[b.position - 1]} lugar`));
+      if (b) t.append(make('b', '', clock(b.time)), make('span', '', b.position ? `${ORDINAL[b.position - 1]} lugar` : 'no treino'));
     }
+  }
+
+  /** corrida ou treino, e se já há um fantasma esperando neste percurso. */
+  modes() {
+    const { mode, map, route, ghost } = this.guarda.data;
+    const solo = mode === 'treino';
+    this.sync('mode');
+    this.$('#escolha-ritmo').hidden = solo;
+    const line = this.$('#modo-frase');
+    line.hidden = !solo;
+    line.textContent = 'só você na pista, sem rivais. o tempo vale recorde e a manobra rende metade.';
+    const has = this.guarda.ghost(map, route);
+    this.$('#fantasma-frase').textContent = !ghost ? 'desligado: você corre sem ele' : has ? `o seu ${clock(has.time)} corre transparente ao seu lado` : 'aparece aqui depois da sua próxima chegada';
   }
 
   /** andamento do carregamento dentro do próprio botão. */
@@ -347,6 +361,7 @@ export class Menu {
       const set = () => {
         this.guarda.set({ [key]: el.type === 'radio' ? el.value : el.type === 'checkbox' ? el.checked : Number(el.value) / 100 });
         this.sync(key);
+        if (key === 'mode' || key === 'ghost') this.modes();
         this.act.change(key);
       };
       el.addEventListener(el.type === 'range' ? 'input' : 'change', set);
@@ -357,6 +372,7 @@ export class Menu {
   sync(key) {
     for (const el of this.root.querySelectorAll(`[data-ajuste="${key}"]`)) {
       if (el.type === 'radio') el.checked = this.guarda.data[key] === el.value;
+      else if (el.type === 'checkbox') el.checked = this.guarda.data[key];
       else if (el.type === 'range') el.value = Math.round(this.guarda.data[key] * 100);
     }
     if (key === 'help') for (const p of this.root.querySelectorAll('[data-assistencia] .apoio')) p.textContent = NIVEIS[this.guarda.data.help].text;
@@ -400,8 +416,10 @@ export class Menu {
   // ------------------------------------------------------------------ resultado
 
   result(r, rows) {
-    this.$('#fim-lugar').textContent = `${ORDINAL[r.position - 1]} lugar`;
-    this.$('#fim-taca').replaceChildren(...(TACA[r.position] ? [taca(r.position), make('span', 'so-leitor', TACA[r.position])] : []));
+    const solo = r.mode === 'treino';
+    for (const el of this.root.querySelectorAll('[data-fim]')) el.hidden = el.dataset.fim !== r.mode;
+    this.$('#fim-lugar').textContent = solo ? 'treino' : `${ORDINAL[r.position - 1]} lugar`;
+    this.$('#fim-taca').replaceChildren(...(!solo && TACA[r.position] ? [taca(r.position), make('span', 'so-leitor', TACA[r.position])] : []));
     const feats = this.$('#fim-feitos');
     feats.hidden = !r.news.length;
     // muitas de uma vez: só os nomes, para a classificação não sumir lá embaixo
@@ -412,6 +430,7 @@ export class Menu {
     const gap = d.toFixed(1).replace('.', ',');
     this.$('#fim-nota').textContent = r.first ? 'primeiro tempo aqui' : r.record ? `seu novo recorde, ${gap} s mais rápido` : `a ${gap} s do seu melhor`;
     this.earned(r.pay);
+    this.$('#fim-alma').hidden = !(r.born && this.guarda.data.ghost);
     this.$('#fim-onde').textContent = `${r.map.name}, ${r.route.name}, ${r.kind.by}`;
     const i = r.map.routes.indexOf(r.route);
     const next = r.map.routes[i + 1] ? { map: r.map, route: r.map.routes[i + 1] } : (() => {
@@ -432,8 +451,13 @@ export class Menu {
     box.replaceChildren(make('b', '', `+ ${dinheiro(all)}`), make('span', '', from.map(([name, n]) => (from.length > 1 ? `${name} ${dinheiro(n)}` : name)).join(', ')));
   }
 
+  /** no treino não há classificação: a lista vem vazia. */
   table(rows) {
     const body = this.$('#fim-tabela');
+    if (!rows.length) {
+      body.replaceChildren();
+      return;
+    }
     const first = rows[0].time;
     body.replaceChildren(...rows.map((r, i) => {
       const tr = make('tr', r.me ? 'voce' : '');

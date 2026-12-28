@@ -515,10 +515,16 @@ export class View {
       G.uPrevVP.value.copy(this.vp);
       this.first = false;
     }
-    s.cars.forEach((c, i) => {
+    this.own.uCarA.value.forEach((v, i) => {
+      const c = s.cars[i];
+      // no treino não há rivais: a sombra deles vai para longe da pista
+      if (!c) {
+        v.set(1e5, -1e5, 1e5, 0);
+        return;
+      }
       // moto deitada: o peso dela, e a sombra embaixo, vão para o lado de dentro da curva
       const over = c.spec?.lean ? Math.sin(c.roll) * 0.42 : 0;
-      this.own.uCarA.value[i]?.set(c.x - Math.cos(c.yaw) * over, c.y, c.z + Math.sin(c.yaw) * over, c.yaw);
+      v.set(c.x - Math.cos(c.yaw) * over, c.y, c.z + Math.sin(c.yaw) * over, c.yaw);
     });
     this.trails.update(s.cars, s.focus.x + s.ahead.x * 11, s.focus.z + s.ahead.z * 11);
     if (G.uFxA.value[5] + G.uFxB.value[5] > 0) this.shadows(s.focus, s.ahead);

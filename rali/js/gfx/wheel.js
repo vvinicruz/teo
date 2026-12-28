@@ -1,7 +1,7 @@
 /** rodas dos veículos: pneu cravado torneado e o miolo desenhado no shader, para borrar quando gira. */
 import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { TAU } from '../util.js';
-import { BASE, HEAD, LIGHT, OUT, SKY, VS_COMMON } from './glsl.js';
+import { BASE, HEAD, LIGHT, OUT, SKY, SOUL, VS_COMMON } from './glsl.js';
 
 /**
  * torneia uma roda em volta do eixo x. `prof` = [raio, x, tipo] de dentro para fora; tipo 0 borracha, 1 banda, 2 aro.
@@ -118,7 +118,7 @@ in vec4 iC; // cor do aro, giro
 out vec3 vP; out vec3 vN; out vec3 vO; out vec2 vT; out vec2 vM; flat out vec4 vC; flat out vec3 vAx; flat out float vG; flat out float vS;
 void main() {
   vO = position; vT = uv; vM = aMat; vC = iC;
-  // canto da matriz: desenho do aro (inteiro) e transparência (fração)
+  // canto da matriz: desenho do aro (inteiro, com 8 a mais no fantasma) e transparência (fração)
   float q = iPrev[3].w - 1.0;
   vS = floor(q + 0.001); vG = (q - vS) / 0.99;
   vec3 p = (iM * vec4(position, 1.0)).xyz;
@@ -133,13 +133,14 @@ export const WHEEL_DEPTH_VS = 'in mat4 iM;\nvoid main() { gl_Position = projecti
 /** `face` = o miolo da roda; `band` = os blocos da banda de rodagem. */
 export const wheelFS = ({ face, band }) => /* glsl */ `
 precision highp float; precision highp int; precision highp sampler2DShadow;
-${BASE}${SKY}${LIGHT}${HEAD}${OUT}
+${BASE}${SKY}${LIGHT}${HEAD}${OUT}${SOUL}
 in vec3 vP; in vec3 vN; in vec3 vO; in vec2 vT; in vec2 vM; flat in vec4 vC; flat in vec3 vAx; flat in float vG; flat in float vS;
 uniform float uDirt; uniform vec3 uDirtCol;
 void main() {
   if (vG > 0.004 && ign(gl_FragCoord.xy) < vG) discard;
   fxBegin(vP);
   vec3 N = normalize(vN), V = normalize(cameraPosition - vP);
+  if (vS > 7.5) { emitPixel(soul(vC.rgb, N, V), 0.0, N, vP); return; }
   // sem o desfoque de movimento os raios da roda aparecem congelados, um a um
   float spin = clamp(abs(vC.w) / 34.0, 0.0, 1.0) * 0.68 * FXV(FX_DESFOQUE);
   vec3 alb = vec3(0.016); float rough = 0.82, ao = 1.0, metal = 0.0;

@@ -7,14 +7,16 @@ import { EMBALO, dirigir, formar, roteiro, segurar } from './cenas.js';
 import { Trofeus } from './conquistas.js';
 import { Copiloto } from './copiloto.js';
 import { Driver } from './driver.js';
+import { Fantasma, Gravacao } from './fantasma.js';
 import { acrobacia } from './gfx/acrobacia.js';
-import { Garage, PAINTS, RIVAL_PAINTS } from './gfx/garage.js';
+import { GHOST, Garage, PAINTS, RIVAL_PAINTS } from './gfx/garage.js';
 import { P, Particles } from './gfx/particles.js';
 import { GUST } from './gfx/sky.js';
 import { Stage } from './gfx/stage.js';
 import { View } from './gfx/view.js';
 import { Manobras } from './manobras.js';
 import { AJUDAS } from './physics.js';
+import { montar } from './modelos.js';
 import { LEVELS, Race, STEP } from './race.js';
 import { Compasso } from './ritmo.js';
 import { MAPS, findRoute } from './routes.js';
@@ -36,6 +38,11 @@ const breathe = () => new Promise((ok) => {
   setTimeout(go, 90);
 });
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+/** para onde vão as cores do fantasma. */
+const PALE = new THREE.Color('#ffffff');
+/** o motor de um rival que não está na pista. */
+const SILENCE = { dist: 1e4, side: 0, rpm: 1000, throttle: 0, doppler: 1 };
 
 const DIRT = { serra: [0.16, 0.62], mata: [0.12, 0.85], chapada: [0.1, 0.7] };
 
@@ -66,9 +73,12 @@ export class Jogo {
     this.touched = 0;
     this.poses = Array.from({ length: 4 }, () => ({ wheels: [{}, {}, {}, {}] }));
     this.old = Array.from({ length: 4 }, () => ({ wheels: [{}, {}, {}, {}] }));
-    /** o jogador como aparece na tela: igual à física, menos durante uma manobra. */
+    /** o que a garagem desenha: o jogador como aparece durante uma manobra, os rivais (nulos no treino) e o fantasma. */
     this.stunt = { wheels: [{}, {}] };
-    this.shape = [...this.poses];
+    this.shape = [...this.poses, null];
+    /** corrida | treino */
+    this.mode = 'corrida';
+    this.ghost = null;
     this.dirt = [0, 0, 0, 0];
     this.focus = new THREE.Vector3();
     this.ahead = new THREE.Vector3();
@@ -155,6 +165,30 @@ export class Jogo {
 
   repaint() {
     this.garage?.repaint(0, this.look());
+  }
+
+  /** as cores de quem gravou, já desbotadas. */
+  pale({ paint, model } = {}) {
+    const look = this.look();
+    const own = PAINTS.find((p) => p.id === paint) ?? look;
+    const fade = (hex) => `#${new THREE.Color(hex).lerp(PALE, 0.55).getHexString()}`;
+    return { ...look, a: fade(own.a), b: fade(own.b), c: fade(own.c), rim: fade(own.rim), model: model ?? look.model };
+  }
+
+  /** põe na pista o fantasma do seu melhor tempo aqui, se houver um e a pessoa quiser. */
+  haunt() {
+    const { guarda, track, kind } = this;
+    const { map, route } = track;
+    this.ghost = guarda.data.ghost ? Fantasma.open(guarda.ghost(map.id, route.id), track) : null;
+    if (!this.ghost) return;
+    this.ghost.fit(montar(kind.id, this.ghost.model).spec);
+    this.garage.repaint(GHOST, this.pale(this.ghost));
+  }
+
+  /** quantos segundos você está atrás do fantasma neste ponto da pista. negativo = na frente. nulo = não há com quem comparar. */
+  lead() {
+    const { ghost, race } = this;
+    return ghost && race.state === 'corrida' && race.clock > 2.5 ? race.clock - ghost.timeAt(race.player.s) : null;
   }
 
   /** na garagem dá para ver um modelo antes de comprar. nulo = volta para o seu. */
@@ -252,7 +286,7 @@ export class Jogo {
     const { map } = this.track;
     const { view, kind } = this;
     const rivals = RIVAL_PAINTS.map((r) => ({ ...r, name: r.name.toUpperCase() }));
-    return new Garage(view, map.id, MAPS.indexOf(map), { heads: !!view.light.preset.night, type: kind.id }, [this.look(), ...rivals]);
+    return new Garage(view, map.id, MAPS.indexOf(map), { heads: !!view.light.preset.night, type: kind.id }, [this.look(), ...rivals, this.pale()]);
   }
 
   /** estes quatro passam a ser os da corrida. */
@@ -323,10 +357,11 @@ export class Jogo {
     }
   }
 
-  /** carros parados na largada. */
-  grid() {
+  /** carros parados na largada. `solo` = treino: só o seu. */
+  grid(solo = false) {
     const { level } = this.guarda.data;
-    this.race = new Race(this.track, { level, colliders: this.stage.world.colliders, kind: this.kind });
+    this.race = new Race(this.track, { level, colliders: this.stage.world.colliders, kind: this.kind, solo });
+    this.ghost = null;
     for (let i = 0; i < 150; i++) this.settle();
     this.stage.flora.restore();
     this.stage.props.reset();
@@ -354,14 +389,18 @@ export class Jogo {
 
   // ------------------------------------------------------------------ comandos
 
-  start() {
+  /** `mode` = corrida ou treino. */
+  start(mode = this.mode) {
+    this.mode = mode;
     // largou antes de o veículo novo ficar pronto: troca na hora
     this.trial = null;
     if (this.garage.type !== this.kind.id) this.enter(this.fleet());
     else this.refit();
     this.fx.set(this.fx.on);
     this.film = null;
-    this.grid();
+    this.grid(mode === 'treino');
+    this.haunt();
+    this.tape = new Gravacao();
     this.trofeus.begin(this.race);
     this.manobras = new Manobras(this.race);
     this.camera.snap();
@@ -514,7 +553,8 @@ export class Jogo {
     });
   }
 
-  blend(a) {
+  /** `a` = quanto do próximo passo já passou, `dt` = tempo deste quadro. */
+  blend(a, dt = 0) {
     this.race.cars.forEach((c, i) => {
       const o = this.old[i];
       const p = this.poses[i];
@@ -554,7 +594,11 @@ export class Jogo {
         r.spin = w.spin;
       });
     });
-    this.shape[0] = acrobacia(this.poses[0], this.race.player.spec, this.stunt);
+    const { cars, player, clock } = this.race;
+    this.shape[0] = acrobacia(this.poses[0], player.spec, this.stunt);
+    for (let i = 1; i < GHOST; i++) this.shape[i] = cars[i] ? this.poses[i] : null;
+    // o jogador aparece um pedaço de passo atrás da física, e o fantasma tem de aparecer no mesmo instante
+    this.shape[GHOST] = this.ghost?.pose(clock - STEP * (1 - a), dt) ?? null;
   }
 
   advance(dt) {
@@ -576,12 +620,13 @@ export class Jogo {
         me.input.trick = user.trick;
       }
       race.step(STEP);
+      if (race.state === 'corrida') this.tape?.step(me);
       this.acc -= STEP;
     }
     // a troca de marcha fica anotada até as partículas usarem: aqui só toca uma vez
     if (me.shifted && !this.shifted) this.som.shift(me.shifted > 0);
     this.shifted = me.shifted;
-    this.blend(this.acc / STEP);
+    this.blend(this.acc / STEP, dt);
     race.cars.forEach((c, i) => {
       const [, top] = DIRT[this.track.map.id];
       const wet = c.axles[1][0].surf.kind === 'agua' && c.speed > 5;
@@ -676,21 +721,26 @@ export class Jogo {
 
   finish({ position, time }) {
     const { map, route } = this.track;
-    const { kind, manobras } = this;
+    const { kind, manobras, race, guarda } = this;
+    const { solo } = race;
     const points = manobras.finish();
     this.tricks();
     this.controles.enable(false);
     this.keep();
-    this.som.finish(position === 1);
     this.ending = 0;
     this.camera.turn = undefined;
-    const mark = this.guarda.record(map.id, route.id, time, position);
-    this.trofeus.points(points);
-    const news = this.trofeus.finish({ position, ...mark });
+    const beat = !!this.ghost && time < this.ghost.time;
+    const alone = !guarda.ghost(map.id, route.id);
+    const born = guarda.haunt(map.id, route.id, this.tape.close(race.player, time, { model: kind.model, paint: guarda.data.paint })) && alone;
+    this.tape = null;
+    const mark = guarda.record(map.id, route.id, time, solo ? null : position);
+    this.som.finish(solo ? mark.record : position === 1);
+    this.trofeus.points(points, solo);
+    const news = this.trofeus.finish({ position, beat, ...mark });
     // o das conquistas já caiu na conta na hora de cada uma
-    const pay = { prize: premio(position, LEVELS.indexOf(this.race.level)), tricks: troco(points), points, medals: news.length * POR_CONQUISTA };
+    const pay = { prize: solo ? 0 : premio(position, LEVELS.indexOf(race.level)), tricks: troco(points, solo), points, medals: news.length * POR_CONQUISTA };
     this.caixa.ganhar(pay.prize + pay.tricks);
-    this.result = { position, time, ...mark, map, route, kind, news, pay };
+    this.result = { mode: this.mode, position, time, ...mark, born, map, route, kind, news, pay };
     this.ui.finish(this.result);
   }
 
@@ -777,13 +827,13 @@ export class Jogo {
       if (this.ending > 2.6) {
         this.state = 'fim';
         this.shown = true;
-        this.ui.results(this.result, this.table());
+        this.ui.results(this.result, race.solo ? [] : this.table());
       }
     } else if (state === 'fim') {
       this.again = (this.again ?? 0) - dt;
       if (this.again <= 0) {
         this.again = 0.5;
-        this.ui.table(this.table());
+        if (!race.solo) this.ui.table(this.table());
       }
     }
     // os primeiros quadros depois de carregar são lentos em qualquer aparelho: não contam para a qualidade
@@ -918,6 +968,10 @@ export class Jogo {
     this.wasKind = kind;
     this.others.forEach((o, i) => {
       const c = race.cars[i + 1];
+      if (!c) {
+        Object.assign(o, SILENCE);
+        return;
+      }
       const dx = c.x - cam.position.x;
       const dz = c.z - cam.position.z;
       o.dist = Math.max(1, Math.hypot(dx, dz));

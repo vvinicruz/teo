@@ -71,8 +71,13 @@ body:not([data-tela='inicio']) .marca { opacity: 0; }
 #mapinha .faixa { stroke: rgb(255 255 255 / .62); stroke-width: 2.6; }
 #mapinha .feito { stroke: #fff; stroke-width: 2.6; stroke-linecap: butt; }
 #mapinha .ponto { stroke: #fff; stroke-width: 1; }
+#mapinha .alma { fill: rgb(255 255 255 / .55); stroke: #fff; stroke-width: 1.2; }
 #mapinha .eu { fill: var(--lima); stroke: #10150f; stroke-width: 1.4; }
 #relogio { font-size: 15px; font-variant-numeric: tabular-nums; }
+#folga { font-size: 14.5px; font-variant-numeric: tabular-nums; white-space: nowrap; padding: 0 7px 1px; border-radius: 7px; background: rgb(16 22 30 / .5); text-shadow: none; }
+#folga:empty { display: none; }
+#folga[data-vai='frente'] { color: var(--lima); }
+#folga[data-vai='atras'] { color: #ffb9a4; }
 #pontos { font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #pontos:empty { display: none; }
 #quadros { font-size: 13px; line-height: 1.3; text-align: center; white-space: pre; font-variant-numeric: tabular-nums; }
@@ -196,7 +201,7 @@ legend { padding: 0; }
 .principal, .secundario, .simples, .atalhos button { border: 0; border-radius: 12px; min-height: 46px; touch-action: manipulation; }
 .principal { position: relative; overflow: hidden; width: 100%; min-height: 56px; background: var(--limao); font: 800 21px/1 var(--titulo); font-stretch: 114%; letter-spacing: -.02em; }
 .principal:active { background: #93d01e; }
-#largar[data-esperando] { background: #cfe5a3; font: 600 17px/1 var(--texto); letter-spacing: 0; }
+#largar[data-esperando] { background: #cfe5a3; font: 600 16px/1.15 var(--texto); letter-spacing: 0; }
 #largar[data-esperando]::before { content: ''; position: absolute; inset: 0; background: var(--limao); transform: scaleX(var(--p, 0)); transform-origin: left; transition: transform .25s; }
 #largar span { position: relative; }
 .secundario { padding: 8px 14px; background: var(--papel-2); font-weight: 650; font-size: 16px; line-height: 1.2; }
@@ -208,7 +213,8 @@ legend { padding: 0; }
 .atalhos button { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px; background: none; font-weight: 600; font-size: 15.5px; white-space: nowrap; }
 .atalhos svg { width: 21px; height: 21px; stroke-width: 1.8; }
 /* enquanto o cenário é montado, um traço corre no alto do rodapé, sem empurrar nada */
-#pe { position: relative; }
+#pe { position: relative; grid-template-columns: auto 1fr; gap: 8px; }
+#modos span { min-height: 50px; padding: 4px 11px; }
 #pe::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 3px; background: var(--tinta); transform: scaleX(var(--p, 0)); transform-origin: left; opacity: 0; transition: transform .25s, opacity .4s .15s; }
 #pe[data-montando]::before { opacity: 1; }
 

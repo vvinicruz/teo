@@ -82,7 +82,7 @@ function start(saved) {
       body.dataset.tela = 'chegada';
       painel.note(null);
       const { big } = painel.el;
-      big.textContent = r.position === 1 ? 'vitória!' : 'chegada!';
+      big.textContent = r.mode === 'treino' ? (r.record && !r.first ? 'recorde!' : 'chegada!') : r.position === 1 ? 'vitória!' : 'chegada!';
       big.dataset.n = '';
       void big.offsetWidth;
       big.dataset.n = 'fim';
@@ -153,6 +153,9 @@ function start(saved) {
         revive();
       }
       else if (key === 'voice' && data.voice) som.say('voz ligada');
+      else if (key === 'mode') som.tap();
+      // ligar ou desligar o fantasma vale já nesta corrida
+      else if (key === 'ghost' && jogo.state === 'pausa') jogo.haunt();
       apply();
     },
     vehicle() {
@@ -183,6 +186,12 @@ function start(saved) {
     },
     restart() {
       som.start();
+      race(jogo.mode);
+    },
+    /** do treino para a corrida de verdade, no mesmo percurso. */
+    valer() {
+      som.start();
+      guarda.set({ mode: 'corrida' });
       race();
     },
     quit() {
@@ -267,7 +276,7 @@ function start(saved) {
     }
   }
 
-  function race() {
+  function race(mode = data.mode) {
     const { route } = findRoute(data.map, data.route);
     clearTimeout(teachT);
     painel.route(route);
@@ -278,7 +287,7 @@ function start(saved) {
     hint.toggleAttribute('data-teclado', controles.kind !== 'toque');
     $('dica-texto').textContent = controles.kind !== 'toque' ? `setas ou w a s d para dirigir, espaço para o ${VEICULOS[data.vehicle].hand}`
       : data.steer === 'setas' ? 'use as setas para virar' : 'arraste o dedo para os lados para virar';
-    jogo.start();
+    jogo.start(mode);
   }
 
   function film() {

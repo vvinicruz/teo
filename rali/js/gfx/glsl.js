@@ -390,6 +390,14 @@ void emitPixel(vec3 col, float frac, vec3 Nw, vec3 P) {
 }
 `;
 
+/** luz própria do fantasma: miolo fraco e beirada acesa, na claridade da cena. aparece igual na sombra, à noite e contra a neve. */
+export const SOUL = /* glsl */ `
+vec3 soul(vec3 c, vec3 N, vec3 V) {
+  float edge = 1.0 - abs(dot(N, V));
+  return c * uFlat * (0.2 + 0.1 * N.y + 0.8 * edge * edge);
+}
+`;
+
 export const VS_COMMON = /* glsl */ `
 uniform mat4 uPrevVP;
 out vec4 vCur;

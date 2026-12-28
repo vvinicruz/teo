@@ -31,7 +31,7 @@ export const CONQUISTAS = [
   { id: 'chegada', name: 'bandeirada', text: 'termine uma corrida', goal: 1, of: (g) => (best(g) <= 4 ? 1 : 0) },
   { id: 'podio', name: 'no pódio', text: 'chegue entre os três primeiros', goal: 1, of: (g) => (best(g) <= 3 ? 1 : 0) },
   { id: 'vitoria', name: 'lugar mais alto', text: 'vença uma corrida', goal: 1, of: (g) => (best(g) === 1 ? 1 : 0) },
-  { id: 'frota', name: 'três chaves', text: 'termine uma corrida com cada veículo', goal: FROTA.length, of: (g) => FROTA.filter((v) => PERCURSOS.some(({ map, route }) => g.best(map.id, route.id, v.id))).length },
+  { id: 'frota', name: 'três chaves', text: 'termine uma corrida com cada veículo', goal: FROTA.length, of: (g) => FROTA.filter((v) => PERCURSOS.some(({ map, route }) => g.best(map.id, route.id, v.id)?.position)).length },
   { id: 'limpa', name: 'pista limpa', text: 'termine sem bater em nada' },
   { id: 'voo', name: 'sem asas', text: `voe mais de ${SALTO} metros em um salto` },
   { id: 'veloz', name: 'pé embaixo', text: `passe de ${VELOZ} km/h` },
@@ -51,6 +51,7 @@ export const CONQUISTAS = [
   { id: 'compra', name: 'cheiro de novo', text: 'compre um veículo', goal: 1, of: (g) => g.data.owned.length },
   { id: 'oficina', name: 'no talo', text: 'deixe um veículo com todas as peças no máximo', goal: 1, of: (g) => Object.values(g.data.parts).filter((p) => niveis(p).every((n) => n === NIVEL_MAX)).length },
   { id: 'colecao', name: 'garagem cheia', text: `tenha os ${TODOS.length} veículos`, goal: TODOS.length, of: (g) => TODOS.filter((m) => g.owns(m.id)).length },
+  { id: 'fantasma', name: 'adeus, fantasma', text: 'chegue na frente do seu próprio fantasma' },
   { id: 'filme', name: 'atrás das câmeras', text: 'veja o filme das 12 técnicas até o fim' },
   { id: 'desvios', name: 'olho vivo', text: 'passe por 60 obstáculos sem encostar', goal: 60, of: (g) => g.data.soma.desvios },
   { id: 'travessias', name: 'pé molhado', text: 'atravesse um rio ou lago 10 vezes', goal: 10, of: (g) => g.data.soma.travessias },
@@ -107,12 +108,14 @@ export class Trofeus {
     if (id === 'empinada' && t >= EMPINADA) this.give('empina');
   }
 
-  /** os pontos de manobra de uma corrida que chegou ao fim. */
-  points(n) {
+  /** os pontos de manobra de quem chegou ao fim. os do treino entram na soma, mas o melhor de uma corrida é só de corrida. */
+  points(n, solo = false) {
     const { soma } = this.guarda.data;
     soma.pontos += n;
-    soma.melhor = Math.max(soma.melhor, n);
-    if (n >= SHOW) this.give('show');
+    if (!solo) {
+      soma.melhor = Math.max(soma.melhor, n);
+      if (n >= SHOW) this.give('show');
+    }
     this.check();
   }
 
@@ -166,7 +169,7 @@ export class Trofeus {
     if (help !== 'desligada') run.alone = false;
     const done = race.progress();
     const place = race.position();
-    if (!run.half && done >= 0.5) {
+    if (!run.half && done >= 0.5 && !race.solo) {
       run.half = true;
       run.last = place === race.cars.length;
     }
@@ -208,8 +211,21 @@ export class Trofeus {
     }
   }
 
-  /** chamado depois de guardar o tempo. devolve tudo que esta corrida rendeu. */
-  finish({ position, first, record }) {
+  /** chamado depois de guardar o tempo. `beat` = passou o próprio fantasma. devolve tudo que esta corrida rendeu. */
+  finish({ position, first, record, beat = false }) {
+    const { race, run } = this;
+    if (!race.solo) this.arrive(position);
+    if (beat) this.give('fantasma');
+    if (record && !first) this.guarda.data.soma.recordes++;
+    this.check();
+    this.save();
+    this.run = null;
+    this.news = [];
+    return run.won;
+  }
+
+  /** o que só vale contra rivais. */
+  arrive(position) {
     const { race, run } = this;
     const { track, cars, player, level } = race;
     if (run.hits + run.falls + run.resets === 0) this.give('limpa');
@@ -224,12 +240,6 @@ export class Trofeus {
       if (run.inside) this.give('dentro');
       if (level.id === 'campeao') this.give('campeao');
     }
-    if (record && !first) this.guarda.data.soma.recordes++;
-    this.check();
-    this.save();
-    this.run = null;
-    this.news = [];
-    return run.won;
   }
 
   /** a corrida parou no meio: o que foi somado até aqui vale. */

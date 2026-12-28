@@ -9,6 +9,8 @@ import { MAPS } from './routes.js';
 import { VEICULOS } from './veiculos.js';
 
 const KEY = 'rali:v1';
+/** começo do endereço de cada fantasma. */
+const GHOST = 'rali:f:';
 
 const CHOICES = {
   steer: ['arrastar', 'setas'],
@@ -19,6 +21,7 @@ const CHOICES = {
   paint: ['limao', 'laranja', 'amarelo', 'turquesa', 'preto'],
   help: Object.keys(NIVEIS),
   vehicle: Object.keys(VEICULOS),
+  mode: ['corrida', 'treino'],
 };
 
 /** os de fábrica são de todo mundo desde o começo. */
@@ -32,6 +35,8 @@ export const DEFAULTS = {
   vehicle: 'carro', paint: 'limao', name: 'BRAVO', num: '88',
   steer: 'arrastar', sense: 'normal', side: 'direita', auto: true, help: 'completa',
   camera: 'perto', quality: small ? 'leve' : 'media', volume: 0.8, voice: false, fps: false,
+  /** corrida ou treino, e se o fantasma do seu melhor tempo aparece na pista. */
+  mode: 'corrida', ghost: true,
   best: {}, taught: false,
   /** nitidez que o aparelho aguentou em cada qualidade, de 0 a 1. */
   sharp: { leve: 1, media: 1, alta: 1 },
@@ -60,7 +65,7 @@ function valid(raw) {
   for (const [k, list] of Object.entries(CHOICES)) if (list.includes(raw[k])) out[k] = raw[k];
   // antes a ajuda só ligava e desligava
   if (raw.help === false) out.help = 'desligada';
-  for (const k of ['auto', 'voice', 'fps', 'taught']) if (typeof raw[k] === 'boolean') out[k] = raw[k];
+  for (const k of ['auto', 'voice', 'fps', 'taught', 'ghost']) if (typeof raw[k] === 'boolean') out[k] = raw[k];
   for (const k of CHOICES.quality) if (raw.sharp?.[k] >= 0.2 && raw.sharp[k] <= 1) out.sharp[k] = raw.sharp[k];
   if (Array.isArray(raw.feitos)) out.feitos = CONQUISTAS.filter((c) => raw.feitos.includes(c.id)).map((c) => c.id);
   for (const k of Object.keys(out.soma)) if (Number.isFinite(raw.soma?.[k]) && raw.soma[k] > 0) out.soma[k] = raw.soma[k];
@@ -82,7 +87,7 @@ function valid(raw) {
       for (const v of CHOICES.vehicle) {
         const key = spot(m.id, r.id, v);
         const b = raw.best?.[key];
-        if (b && Number.isFinite(b.time) && b.time > 5) out.best[key] = { time: b.time, position: Math.min(4, Math.max(1, b.position | 0)) };
+        if (b && Number.isFinite(b.time) && b.time > 5) out.best[key] = { time: b.time, position: b.position === null ? null : Math.min(4, Math.max(1, b.position | 0)) };
       }
     }
   }
@@ -98,6 +103,8 @@ export class Guarda {
       // navegador sem armazenamento: segue com o padrão
     }
     this.data = valid({ ...raw, ...extra });
+    /** fantasmas já lidos ou gravados agora: valem mesmo quando o navegador não deixa guardar. */
+    this.ghosts = new Map();
   }
 
   set(patch) {
@@ -124,23 +131,53 @@ export class Guarda {
     return this.data.best[spot(map, route, vehicle)] ?? null;
   }
 
-  /** melhor colocação no percurso, com qualquer veículo. */
+  /** melhor colocação no percurso, com qualquer veículo. nulo = nunca correu ali, ou só treinou. */
   place(map, route) {
     let p = null;
     for (const v of CHOICES.vehicle) {
       const b = this.best(map, route, v);
-      if (b && (p === null || b.position < p)) p = b.position;
+      if (b?.position && (p === null || b.position < p)) p = b.position;
     }
     return p;
   }
 
-  /** anota o resultado do veículo escolhido. devolve se foi recorde e qual era o tempo anterior. */
+  /** anota o resultado do veículo escolhido. no treino a posição é nula. devolve se foi recorde e qual era o tempo anterior. */
   record(map, route, time, position) {
     const old = this.best(map, route);
     const faster = !old || time < old.time;
-    const best = { time: faster ? time : old.time, position: old ? Math.min(old.position, position) : position };
+    const places = [old?.position, position].filter(Boolean);
+    const best = { time: faster ? time : old.time, position: places.length ? Math.min(...places) : null };
     this.set({ best: { ...this.data.best, [spot(map, route, this.data.vehicle)]: best } });
     return { first: !old, record: faster, previous: old?.time ?? null };
+  }
+
+  /** a corrida gravada do veículo escolhido neste percurso, ou nulo. fica fora do resto porque é grande e só serve na pista. */
+  ghost(map, route, vehicle = this.data.vehicle) {
+    const key = GHOST + spot(map, route, vehicle);
+    if (!this.ghosts.has(key)) {
+      let raw = null;
+      try {
+        raw = JSON.parse(localStorage.getItem(key));
+      } catch {
+        // nada guardado, ou texto estragado
+      }
+      this.ghosts.set(key, raw);
+    }
+    return this.ghosts.get(key);
+  }
+
+  /** guarda a corrida gravada, se for mais rápida do que a que já estava lá. */
+  haunt(map, route, raw) {
+    const old = this.ghost(map, route);
+    if (!raw || old?.time <= raw.time) return false;
+    const key = GHOST + spot(map, route, this.data.vehicle);
+    this.ghosts.set(key, raw);
+    try {
+      localStorage.setItem(key, JSON.stringify(raw));
+    } catch {
+      // sem espaço ou sem permissão: vale até fechar a página
+    }
+    return true;
   }
 }
 
