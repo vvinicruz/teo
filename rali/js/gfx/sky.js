@@ -96,6 +96,42 @@ export const SKIES = {
     fog: [0, 0.01, 1, 0.0088, 0.4], exposure: 1.0, disc: 6, head: 0.6, shafts: 0.4, wind: 1.9, gale: 1,
     grade: { shadow: [0.98, 0.97, 1.02], light: [1.03, 1.0, 0.95], sat: 1.02, contrast: 1.12 },
   },
+  azul: {
+    sun: [38, 27], sunCol: [5.6, 4.9, 4.0], zenith: [0.1, 0.22, 0.56], horizon: [0.72, 0.86, 1.02], anti: [0.42, 0.6, 0.9], fall: 3.2, fill: 0.8,
+    glow: [0.5, 0.35], cloud: [0.4, 0.8, 0.7, 1.6], cloudLit: [1.7, 1.66, 1.6], cloudDark: [0.42, 0.5, 0.66],
+    fog: [0.0011, 0.03, 0.9, 0.00006, 0.35], exposure: 0.62, disc: 24, head: 0, shafts: 0.5, wind: 0.5,
+    grade: { shadow: [0.86, 0.95, 1.2], light: [1.04, 1.0, 0.95], sat: 1.08, contrast: 1.13 },
+  },
+  ouro: {
+    sun: [-22, 17], sunCol: [7.4, 4.5, 2.2], zenith: [0.17, 0.27, 0.46], horizon: [1.15, 0.86, 0.56], anti: [0.5, 0.56, 0.62], fall: 2.7,
+    glow: [1.0, 0.6], cloud: [0.42, 0.7, 0.7, 1.7], cloudLit: [1.8, 1.32, 0.9], cloudDark: [0.42, 0.4, 0.46],
+    fog: [0.0034, 0.035, 0.95, 0.00045, 0.6], exposure: 0.88, disc: 20, head: 0.25, shafts: 1.2, wind: 0.4, wet: 0.35,
+    grade: { shadow: [0.92, 0.99, 1.08], light: [1.06, 1.0, 0.9], sat: 1.1, contrast: 1.1 },
+  },
+  claro: {
+    sun: [34, 24], sunCol: [6.4, 4.9, 3.3], zenith: [0.12, 0.26, 0.6], horizon: [0.98, 0.92, 0.84], anti: [0.56, 0.7, 0.92], fall: 3.2,
+    glow: [0.7, 0.45], cloud: [0.28, 0.75, 0.85, 1.3], cloudLit: [2.1, 1.95, 1.75], cloudDark: [0.6, 0.6, 0.68],
+    fog: [0.0011, 0.012, 0.94, 0.0003, 0.4], exposure: 0.84, disc: 24, head: 0, shafts: 0.5, wind: 0.7,
+    grade: { shadow: [0.94, 0.98, 1.12], light: [1.05, 1.0, 0.93], sat: 1.1, contrast: 1.08 },
+  },
+  praia: {
+    sun: [-52, 33], sunCol: [5.9, 5.0, 3.8], zenith: [0.09, 0.24, 0.62], horizon: [0.74, 0.92, 1.08], anti: [0.5, 0.72, 0.98], fall: 3.3, fill: 1.1,
+    glow: [0.6, 0.4], cloud: [0.36, 0.85, 0.8, 1.1], cloudLit: [2.2, 2.1, 1.95], cloudDark: [0.56, 0.62, 0.72],
+    fog: [0.0009, 0.012, 0.92, 0.00022, 0.35], exposure: 0.82, disc: 24, head: 0, shafts: 0.4, wind: 0.6,
+    grade: { shadow: [0.92, 0.98, 1.12], light: [1.05, 1.01, 0.94], sat: 1.14, contrast: 1.08 },
+  },
+  entardecer: {
+    sun: [24, 13], sunCol: [8.2, 4.4, 2.0], zenith: [0.16, 0.22, 0.44], horizon: [1.4, 0.84, 0.52], anti: [0.5, 0.44, 0.6], fall: 2.5, fill: 1.5,
+    glow: [1.1, 0.6], cloud: [0.44, 0.8, 0.6, 2.2], cloudLit: [1.8, 1.0, 0.64], cloudDark: [0.3, 0.26, 0.38],
+    fog: [0.0013, 0.02, 0.92, 0.0003, 0.55], exposure: 1.02, disc: 18, head: 0.45, shafts: 0.8, wind: 0.5,
+    grade: { shadow: [0.9, 0.95, 1.2], light: [1.05, 1.0, 0.92], sat: 1.06, contrast: 1.1 },
+  },
+  virada: {
+    sun: [-62, 31], sunCol: [0.34, 0.44, 0.66], zenith: [0.016, 0.022, 0.05], horizon: [0.12, 0.1, 0.13], anti: [0.075, 0.07, 0.1], fall: 2.6, fill: 1.2,
+    glow: [0.14, 0.12], cloud: [0.34, 0.55, 0.65, 1.8], cloudLit: [0.17, 0.17, 0.23], cloudDark: [0.03, 0.03, 0.05],
+    fog: [0.0008, 0.014, 0.9, 0.00025, 0.14], exposure: 2.1, disc: 13, moon: 1, stars: 0.6, head: 1, shafts: 0.3, wind: 0.5, wet: 0.25, night: 1, party: 1,
+    grade: { shadow: [0.9, 0.96, 1.18], light: [1.04, 1.0, 0.95], sat: 1.12, contrast: 1.06 },
+  },
 };
 
 /** o vento forte vem em rajadas: a neblina uniforme fica entre estas duas frações do valor do céu. */

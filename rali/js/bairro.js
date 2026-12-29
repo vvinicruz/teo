@@ -153,6 +153,16 @@ export function povoar(track, amount, { list, canopy }) {
     }
   }
 
+  const nets = [];
+  for (let u = PONTAS[0] + 60; u < PONTAS[1]; u += 118 + r() * 60) {
+    const v = -(AREIA + 20 + r() * 14);
+    if (!near(u, v, 180)) continue;
+    const q = { ...at(u, v), th: city.th(u) + Math.PI * 0.5 };
+    nets.push(q);
+    // ninguém arma guarda-sol no meio da quadra
+    for (let k = shades.length - 1; k >= 0; k--) if (Math.hypot(shades[k].x - q.x, shades[k].z - q.z) < 8) shades.splice(k, 1);
+  }
+
   // --- quem assiste: nas calçadas, e em peso atrás das grades
   const people = [];
   const fan = (q, s, d, look) => people.push({ ...q, th: 0, s, d, look: look + (r() - 0.5) * 0.9, look2: r(), seed: r(), h: 1.55 + r() * 0.3, flag: r() < 0.16 });
@@ -223,6 +233,6 @@ export function povoar(track, amount, { list, canopy }) {
   return {
     trees, colliders, shade: canopy(trees, 0.4), tufts: [], rocks: [],
     decor: { signs, houses: [], people, arches, flags: [] },
-    city: { lots, fences, posts, phones, kiosks, towers, shades },
+    city: { lots, fences, posts, phones, kiosks, towers, shades, nets },
   };
 }

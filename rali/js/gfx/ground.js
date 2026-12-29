@@ -410,6 +410,15 @@ void main() {
   alb = mix(alb, rock * 0.7, smoothstep(0.6, 0.45, N0.y));
   n = normalize(N0 + vec3(mid.r - 0.5, 0.0, mid.g - 0.5) * 1.2 * fN + vec3(crown - 0.5) * 0.4 * fN);
   vec3 flatC = vec3(0.09, 0.42, 0.12);
+#elif MAP == 3
+  // mata atlântica por cima e granito escorrido onde é íngreme demais para ela
+  float crown = texture(uNoise, vP.xz / 47.0).b;
+  vec3 alb = mix(vec3(0.026, 0.05, 0.016), vec3(0.09, 0.135, 0.036), crown * 0.7 + mid.r * 0.4);
+  float bare = smoothstep(0.7, 0.52, N0.y + (mid.g - 0.5) * 0.34 + (big.r - 0.5) * 0.24);
+  vec4 face = mix(texture(uRock, vP.xy / 210.0), texture(uRock, vP.zy / 210.0), kx);
+  alb = mix(alb, face.rgb * face.rgb * 1.15, bare);
+  n = normalize(mix(N0 + vec3(mid.r - 0.5, 0.0, mid.g - 0.5) * 1.2 * fN + vec3(crown - 0.5) * 0.4 * fN, N0 + dn * fN * 0.45, bare));
+  vec3 flatC = mix(vec3(0.1, 0.42, 0.14), vec3(0.52, 0.5, 0.48), bare);
 #else
   float lay = texture(uNoise, vec2(0.13, vP.y / 90.0)).r;
   vec3 alb = mix(vec3(0.42, 0.18, 0.095), vec3(0.72, 0.42, 0.25), smoothstep(0.32, 0.68, lay));
@@ -772,10 +781,12 @@ export function buildMountains(track, group, material, sun) {
 /** materiais do chão. `G` = valores compartilhados por todos os shaders. */
 export function groundMaterials(G, own, mapIndex, { heads, blockers, taps, gale }) {
   const defines = { MAP: mapIndex, BLOCKERS: blockers, TAPS: taps };
-  if (heads) defines.HEADS = 1;
+  if (heads) defines.HEADS = heads;
   if (gale) defines.GALE = 1;
   const make = (extra, fragmentShader) => new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader, uniforms: { ...G, ...own }, defines: { ...defines, ...extra },
   });
-  return { road: make({ ROAD: 1 }, FS), land: make({}, FS), far: make({}, MOUNT_FS) };
+  const far = make({}, MOUNT_FS);
+  // na cidade o chão é outro: só o morro lá atrás vem daqui
+  return mapIndex === 3 ? { far } : { road: make({ ROAD: 1 }, FS), land: make({}, FS), far };
 }

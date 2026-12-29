@@ -5,7 +5,7 @@ const SEV = { 1: 'grampo', 2: 'muito fechada', 3: 'fechada', 4: 'média', 5: 'ab
 const SAY = { 1: 'grampo', 2: 'dois', 3: 'três', 4: 'quatro', 5: 'cinco' };
 const TIP = {
   gelo: 'segure a direção reta', poca: 'água na pista', areia: 'não alivie', salto: 'segura que vai voar',
-  lago: 'freie bem antes de virar', vau: 'entre devagar', monte: '', rola: '',
+  lago: 'freie bem antes de virar', vau: 'entre devagar', monte: '', rola: '', mega: 'pé embaixo e volante reto', lombada: 'alivie ou decole',
 };
 
 /** `side` no obstáculo: -1 = vem da esquerda, então o caminho livre é a direita. */
@@ -16,9 +16,11 @@ export function buildCalls(track) {
   for (const n of track.notes) {
     const left = n.kind === 'L';
     const where = left ? 'esquerda' : 'direita';
+    // na cidade a curva fechada é uma esquina
+    const tight = track.city ? 'esquina' : 'grampo';
     calls.push({
-      s: n.s, end: n.s + n.len * 0.6, kind: 'curva', left, sev: n.sev, angle: n.angle, title: n.sev === 1 ? `grampo à ${where}` : `${where} ${SEV[n.sev]}`,
-      tip: '', say: n.sev === 1 ? `grampo ${where}` : `${where} ${SAY[n.sev]}`,
+      s: n.s, end: n.s + n.len * 0.6, kind: 'curva', left, sev: n.sev, angle: n.angle, title: n.sev === 1 ? `${tight} à ${where}` : `${where} ${SEV[n.sev]}`,
+      tip: '', say: n.sev === 1 ? `${tight} ${where}` : `${where} ${SAY[n.sev]}`,
     });
   }
   for (const h of track.hazards) {

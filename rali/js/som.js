@@ -141,6 +141,8 @@ const GROUND = {
   serra: { roll: [260, 0.5], skid: [1050, 0.7, 0.34], grain: [520, true, 0.5] },
   mata: { roll: [210, 0.62], skid: [620, 0.6, 0.4], grain: [240, true, 0.34] },
   chapada: { roll: [320, 0.56], skid: [1500, 0.6, 0.36], grain: [330, false, 0.44] },
+  // asfalto: o pneu canta fino e quase não há cascalho
+  rio: { roll: [420, 0.3], skid: [1250, 7, 0.5], grain: [60, false, 0.08] },
 };
 
 export class Som {
@@ -400,7 +402,8 @@ export class Som {
       return s;
     };
     const gale = sky === 'nevasca' || sky === 'vendaval';
-    bed('bandpass', map === 'mata' ? 420 : 330, 0.6, gale ? 0.15 : sky === 'temporal' ? 0.1 : map === 'chapada' ? 0.075 : 0.055, 0.5);
+    if (map === 'rio') this.sea(bed);
+    else bed('bandpass', map === 'mata' ? 420 : 330, 0.6, gale ? 0.15 : sky === 'temporal' ? 0.1 : map === 'chapada' ? 0.075 : 0.055, 0.5);
     if (gale) {
       // o vento assobia em rajadas: o tom e o volume sobem e descem juntos
       const v = gain(0.1, this.ambient);
@@ -421,7 +424,7 @@ export class Som {
       bed('lowpass', 420, 0.4, 0.11, 0.9);
     }
     const night = sky === 'aurora' || sky === 'luar' || sky === 'vagalumes';
-    if (!gale && (map === 'chapada' || sky === 'limpo' || sky === 'manha' || sky === 'vagalumes')) {
+    if (!gale && (map === 'chapada' || sky === 'ouro' || sky === 'limpo' || sky === 'manha' || sky === 'vagalumes')) {
       // cigarras de dia, grilos à noite: chiado agudo que pulsa
       const v = gain(night ? 0.014 : 0.022, this.ambient);
       const pulse = gain(0.5, v);
@@ -436,6 +439,22 @@ export class Som {
       this.air.push(s, lfo);
     }
     this.ambient.gain.setTargetAtTime(this.on ? 1 : 0.55, now, 0.5);
+  }
+
+  /** o mar de copacabana: ondas que chegam e recuam, com a cidade zumbindo baixinho atrás. */
+  sea(bed) {
+    const { gain, filter, loop } = this.make;
+    bed('lowpass', 190, 0.4, 0.075, 0.5);
+    for (const [f, rate, vol] of [[520, 0.105, 0.055], [1300, 0.077, 0.03]]) {
+      const v = gain(vol, this.ambient);
+      const surge = this.ctx.createOscillator();
+      surge.frequency.value = rate;
+      const depth = this.ctx.createGain();
+      depth.gain.value = vol * 0.85;
+      surge.connect(depth).connect(v.gain);
+      surge.start();
+      this.air.push(loop(this.noise, filter('bandpass', f, 0.5, v), 0.6), surge);
+    }
   }
 
   /** `s` = { rpm, throttle, boost, speed, slide, off, kind, air, rivals: [{ dist, side, rpm, throttle }] } */
@@ -638,6 +657,14 @@ export class Som {
     this.burst('lowpass', 520, 45, 0.4, 3.4, 0.8, delay);
     this.burst('lowpass', 1500, 120, 0.4, 0.5, 0.42, delay);
     this.burst('lowpass', 240, 40, 0.4, 2.6, 0.55, delay + 0.7);
+  }
+
+  /** um rojão estourou a `far` metros: o estalo chega depois do clarão, e mais abafado quanto mais longe. */
+  rocket(far) {
+    const late = Math.min(far / 340, 1.6);
+    const near = Math.max(0.12, 1 - far / 620);
+    this.burst('lowpass', 420, 60, 0.6, 1.1, 0.2 * near, late);
+    this.burst('bandpass', 2600, 900, 0.8, 0.7, 0.045 * near, late + 0.1);
   }
 
   wave() {

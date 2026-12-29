@@ -323,6 +323,11 @@ vec3 fogColor(vec3 rd) {
 
 /** faróis: usados à noite, na tempestade e no fim de tarde. */
 export const HEAD = /* glsl */ `
+#ifdef HEADS
+#if HEADS == 2
+#define POSTES
+#endif
+#endif
 uniform vec4 uHeadP[4];  // posição, força
 uniform vec4 uHeadD[4];  // direção, 0
 uniform vec4 uTail[4];   // posição da traseira, força da luz de freio
@@ -340,8 +345,47 @@ float headCone(vec3 P, int i) {
   float wide = exp(-(lat * lat) * 7.0 - (up + 0.05) * (up + 0.05) * 44.0) * 0.42;
   return step(0.0, c) * (core + wide) * uHeadP[i].w * 260.0 / (r2 + 90.0) * smoothstep(0.0, 2.5, r);
 }
+#ifdef POSTES
+#ifndef CITY_U
+#define CITY_U
+uniform vec4 uCity;
+#endif
+/** um poste aceso: a lâmpada está a h metros do chão, side para o lado e run para a frente. */
+float lamp(vec3 n, float run, float side, float h) {
+  vec3 l = vec3(run, h, side);
+  float r2 = dot(l, l);
+  return max(dot(n, l), 0.0) / (r2 * sqrt(r2));
+}
+/** os dois postes mais próximos de cada calçada da rua onde o ponto está. as distâncias são as de ../bairro.js. */
+vec3 lamps(vec3 P, vec3 N, vec3 alb) {
+  float dx = (P.x - uCity.x) * uCity.z, dz = P.z - uCity.y, a = atan(dz, dx), c = cos(a), s = sin(a);
+  float u = uCity.w + uCity.z * 1800.0 * a, v = length(vec2(dx, dz)) - 1800.0;
+  vec3 n = vec3(uCity.z * (N.z * c - N.x * uCity.z * s), N.y, N.x * uCity.z * c + N.z * s);
+  float line = clamp(floor(v / 110.0 + 0.5), 0.0, 4.0) * 110.0, col = floor(u / 130.0 + 0.5) * 130.0;
+  float dv = v - line, du = u - col, sea = step(line, 1.0), e = 0.0, tall = mix(8.6, 11.4, sea);
+  float k = floor(u / 26.0);
+  for (int i = 0; i < 2; i++) {
+    float at = k + float(i), on = step(0.5, mod(at + 500.0, 5.0));
+    float run = at * 26.0 - u, h = tall - P.y;
+    if (h > 0.2) e += on * (lamp(n, run, -dv - 6.3, h) + lamp(n, run, -dv + 6.3, h)) * h * h * mix(1.0, 1.9, sea);
+  }
+  if (abs(du) < 30.0 && v > 4.0) {
+    float j = floor(v / 27.5);
+    for (int i = 0; i < 2; i++) {
+      float at = j + float(i), on = step(0.5, mod(at + 400.0, 4.0)) * step(at, 15.5);
+      float run = at * 27.5 - v, h = 8.6 - P.y;
+      vec3 m = n.zyx;
+      if (h > 0.2) e += on * (lamp(m, run, -du - 6.3, h) + lamp(m, run, -du + 6.3, h)) * h * h;
+    }
+  }
+  return alb * e * mix(vec3(1.0, 0.66, 0.34), vec3(1.0, 0.85, 0.66), sea) * 0.85;
+}
+#endif
 vec3 headlights(vec3 P, vec3 N, vec3 V, vec3 alb, float rough) {
   vec3 sum = vec3(0.0);
+#ifdef POSTES
+  sum += lamps(P, N, alb) / max(uHeadOn, 0.01);
+#endif
   for (int i = 0; i < 4; i++) {
     if (uHeadP[i].w > 0.001) {
       vec3 v = uHeadP[i].xyz - P;

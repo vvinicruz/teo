@@ -28,7 +28,7 @@ export function sharedUniforms() {
     uShadowM0: { value: new THREE.Matrix4() }, uShadowM1: { value: new THREE.Matrix4() }, uShadowS0: v4(), uShadowS1: v4(),
     uSoft: { value: 0.012 }, uLightX: v3(), uLightY: v3(), uNoise: { value: null }, uSky: { value: null },
     uHeadP: list4(4), uHeadD: list4(4), uTail: list4(4), uHeadOn: { value: 1 }, uPrevVP: { value: new THREE.Matrix4() },
-    uEye: v3(), uWind: v4(), uFlat: { value: 3 },
+    uEye: v3(), uWind: v4(), uFlat: { value: 3 }, uCity: v4(),
   };
 }
 

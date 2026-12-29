@@ -14,6 +14,7 @@ const TONES = {
   serra: [[0.9, 0.92, 0.95, 0], [0.75, 0.82, 0.88, 0], [0.5, 0.5, 0.53, 0], [9, 3.2, 0.7, 1], [0.12, 0.08, 0.05, 0], [12, 5.5, 1.6, 1]],
   mata: [[0.17, 0.085, 0.045, 0], [0.52, 0.5, 0.45, 0], [0.4, 0.42, 0.42, 0], [9, 3.2, 0.7, 1], [0.12, 0.13, 0.035, 0], [12, 5.5, 1.6, 1]],
   chapada: [[0.62, 0.36, 0.215, 0], [0.7, 0.72, 0.74, 0], [0.45, 0.43, 0.42, 0], [9, 3.2, 0.7, 1], [0.2, 0.13, 0.075, 0], [12, 5.5, 1.6, 1]],
+  rio: [[0.66, 0.54, 0.39, 0], [0.66, 0.72, 0.75, 0], [0.62, 0.62, 0.64, 0], [9, 3.2, 0.7, 1], [0.3, 0.27, 0.23, 0], [12, 5.5, 1.6, 1]],
 };
 
 const LIT = /* glsl */ `
@@ -226,6 +227,13 @@ const WEATHER = {
   manha: { n: 150, vel: [0.12, -0.04, 0.08], drop: [0.007, 0.005, 0.7, 0.8] },
   vagalumes: { n: 420, vel: [0.1, 0.02, 0.08], drop: [0.16, 0, 1, 0.9], box: [84, 9, 84], bugs: true },
   vendaval: { n: 3600, vel: [10.5, -0.5, 8.8], drop: [0.014, 0.006, 1.1, 0.9] },
+  azul: { n: 220, vel: [0.3, -0.5, 0.2], drop: [0.01, 0.006, 0.7, 0.5] },
+  ouro: { n: 190, vel: [0.15, -0.05, 0.1], drop: [0.008, 0.005, 0.7, 0.9] },
+  claro: { n: 150, vel: [0.7, -0.05, 0.4], drop: [0.007, 0.005, 0.45, 0.8] },
+  praia: { n: 60, vel: [0.6, -0.03, 0.3], drop: [0.006, 0.004, 0.35, 0.6] },
+  entardecer: { n: 90, vel: [0.4, -0.03, 0.2], drop: [0.007, 0.004, 0.5, 0.9] },
+  // papel picado da virada caindo devagar
+  virada: { n: 260, vel: [0.5, -0.7, 0.3], drop: [0.016, 0.006, 1.2, 0.3] },
 };
 
 class Pool {
@@ -275,6 +283,8 @@ const GELO = [0.4, 0.9];
 const BARRO = [0.5, 1.1];
 const POEIRA = [1.1, 2.7];
 const NUVEM = [0.8, 1.9];
+const BORRACHA = [1.0, 2.6];
+const RASTRO = [0.6, 1.5];
 
 export class Particles {
   constructor(view, mapId, skyName, { heads }) {
@@ -293,7 +303,7 @@ export class Particles {
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, premultipliedAlpha: true,
     };
-    const defines = { BLOCKERS: 1, TAPS: 1, ...(heads ? { HEADS: 1 } : {}) };
+    const defines = { BLOCKERS: 1, TAPS: 1, ...(heads ? { HEADS: heads } : {}) };
     const quad = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
     this.quad = quad;
     const set = (pool) => {
@@ -404,6 +414,16 @@ export class Particles {
           puffs += fast * 15;
           alpha = 0.2;
         }
+      } else if (mapId === 'rio' && kind !== 'areia') {
+        // asfalto não levanta nada: só a borracha queimando quando o pneu desliza
+        const burn = Math.max(0, slide - 1.8);
+        fam = P.FUMACA;
+        puffs = burn * 5.5;
+        chips = burn * 0.8 + fast * 1.2;
+        s1 = BORRACHA;
+        life = RASTRO;
+        alpha = 0.24;
+        up = 0.8;
       } else {
         puffs = fast * (17 + 12 * off) + slide * 4.5 + (kind === 'areia' ? fast * 22 : 0);
         chips = fast * 10 + slide * 4 + (kind === 'areia' ? fast * 30 : 0);
@@ -428,7 +448,7 @@ export class Particles {
           s * 0.22, s, rnd(life[0], life[1]), alpha * rnd(0.7, 1.1), fam, 2.4, mapId === 'serra' || fam === P.AGUA ? 2.0 : 0.25,
         );
       }
-      const cf = mapId === 'mata' && kind !== 'agua' ? P.CHAO : fam;
+      const cf = (mapId === 'mata' && kind !== 'agua') || fam === P.FUMACA ? P.CHAO : fam;
       for (let k = this.due(base + 1, chips * part * spray.chip, dt); k > 0; k--) {
         const o = h.side || (Math.random() < 0.5 ? 1 : -1);
         const outX = cos * o;

@@ -2,15 +2,23 @@
 import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { MAPS } from '../routes.js';
 import { populate } from '../world.js';
+import { Cidade } from './cidade.js';
 import { Flora } from './flora.js';
+import { textAtlas } from './kit.js';
+import { Mobilia } from './mobilia.js';
 import { Props } from './props.js';
+import { Rua } from './transito.js';
 import { buildMountains, buildRibbon, buildTerrain, groundMaterials } from './ground.js';
 import { STILL_FS } from './glsl.js';
 import { makeTextures, retire } from './textures.js';
 import { SKIES } from './sky.js';
 
 /** cor média do chão de cada mapa: é a luz que rebate de baixo para cima. */
-const ALBEDO = { serra: [0.8, 0.83, 0.88], mata: [0.2, 0.15, 0.075], chapada: [0.55, 0.34, 0.2] };
+const ALBEDO = { serra: [0.8, 0.83, 0.88], mata: [0.2, 0.15, 0.075], chapada: [0.55, 0.34, 0.2], rio: [0.34, 0.32, 0.29] };
+const WASH = { serra: 'cobrindo tudo de neve', mata: 'molhando o barro', chapada: 'levantando a poeira', rio: 'assentando a pedra portuguesa' };
+
+/** como a noite é iluminada neste percurso: vira o `HEADS` dos shaders. */
+export const lights = (track, preset) => (!preset.night ? 0 : track.city ? 2 : 1);
 
 const DEPTH_VS = 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 
@@ -21,9 +29,12 @@ export class Stage {
     this.group = new THREE.Group();
     this.shade = new THREE.Group();
     this.back = new THREE.Group();
+    /** sombra de quem anda na rua. */
+    this.moving = new THREE.Group();
     view.main.add(this.group);
     view.still.add(this.shade);
     view.mirrored.add(this.back);
+    view.casters.add(this.moving);
     this.trash = [];
   }
 
@@ -33,13 +44,15 @@ export class Stage {
     const { map, route } = track;
     const mapIndex = MAPS.indexOf(map);
     const preset = SKIES[route.sky];
-    const heads = !!preset.night;
+    /** 0 = de dia, 1 = noite só com os faróis, 2 = noite com os postes da cidade. */
+    const heads = lights(track, preset);
+    this.text = textAtlas();
     const gale = !!preset.gale;
     yield [0.04, 'acendendo o céu'];
     await view.setLight(vez, route.sky, ALBEDO[map.id], route.seed, track.y[track.startS] - 2);
     yield [0.16, 'espalhando as árvores'];
     this.world = populate(track, view.q.trees);
-    const wash = map.id === 'serra' ? 'cobrindo tudo de neve' : map.id === 'mata' ? 'molhando o barro' : 'levantando a poeira';
+    const wash = WASH[map.id];
     yield [0.22, wash];
     for await (const f of this.skins(mapIndex, vez)) yield [0.22 + f * 0.2, wash];
     const { tex } = view.skins;
@@ -49,6 +62,32 @@ export class Stage {
       own[`u${k[0].toUpperCase()}${k.slice(1)}N`] = { value: tex[`${k}N`].texture };
     }
     this.ground = groundMaterials(view.G, own, mapIndex, { heads, blockers: view.q.blockers, taps: view.q.taps, gale });
+    if (track.city) yield * this.town(tex, { heads, gale, mapIndex });
+    else yield * this.country(gale);
+    for (const k of this.mountains) {
+      k.twin = new THREE.Mesh(k.mesh.geometry, this.ground.far);
+      k.twin.frustumCulled = false;
+      k.twin.matrixAutoUpdate = false;
+      k.twin.renderOrder = 5;
+      this.back.add(k.twin);
+    }
+    yield [0.76, track.city ? 'plantando as amendoeiras' : 'plantando a mata'];
+    this.flora = new Flora(view, map.id, mapIndex, this.world, { heads });
+    await this.flora.bake(vez);
+    yield [0.9, 'espalhando obstáculos'];
+    this.props = new Props(view, map.id, mapIndex, track, this.world, tex, this.flora, { heads, text: this.text });
+    view.caster = (q) => {
+      this.flora.cast(q);
+      this.props.cast(q);
+      this.mobilia?.shadow(q);
+    };
+    view.mover = (q) => this.props.move(q);
+    yield [0.96, 'chamando a torcida'];
+  }
+
+  /** estrada, terreno e montanhas dos mapas de natureza. */
+  * country(gale) {
+    const { view, track } = this;
     yield [0.42, 'abrindo a estrada'];
     buildRibbon(track, this.group, this.ground.road);
     yield [0.5, 'subindo o morro'];
@@ -69,24 +108,30 @@ export class Stage {
     yield [0.68, 'desenhando o horizonte'];
     // na nevasca e no vento de areia o horizonte nunca aparece
     this.mountains = gale ? [] : buildMountains(track, this.group, this.ground.far, view.light.sun);
-    for (const k of this.mountains) {
-      k.twin = new THREE.Mesh(k.mesh.geometry, this.ground.far);
-      k.twin.frustumCulled = false;
-      k.twin.matrixAutoUpdate = false;
-      k.twin.renderOrder = 5;
-      this.back.add(k.twin);
+  }
+
+  /** ruas, calçadão, praia e prédios de copacabana. */
+  * town(tex, { heads, mapIndex }) {
+    const { view, track } = this;
+    const { q } = view;
+    yield [0.42, 'asfaltando a avenida'];
+    const defines = { MAP: mapIndex, BLOCKERS: q.blockers, TAPS: q.taps, ...(heads ? { HEADS: heads } : {}) };
+    this.city = new Cidade(view, track, this.world, tex, this.ground.far, { defines, trash: this.trash });
+    const words = (f) => (f < 0.4 ? 'asfaltando a avenida' : f < 0.85 ? 'subindo os prédios' : 'enchendo o mar');
+    const it = this.city.build(this.group, this.shade);
+    let r = it.next();
+    for (; !r.done; r = it.next()) yield [0.42 + r.value * 0.32, words(r.value)];
+    this.mountains = r.value;
+    const { trash, group, shade: still } = this;
+    this.mobilia = new Mobilia(view, track, this.world, this.text, { defines, trash, own: view.own, group, still, night: !!heads });
+    this.rua = new Rua(view, { defines, trash, group, casters: this.moving, lamps: heads ? 1 : view.light.sun.y < 0.3 ? 0.6 : 0, count: 16 });
+    const box = new THREE.Box3();
+    for (const m of this.shade.children) {
+      if (m.geometry.isInstancedBufferGeometry) continue;
+      m.geometry.computeBoundingBox();
+      box.union(m.geometry.boundingBox);
     }
-    yield [0.76, 'plantando a mata'];
-    this.flora = new Flora(view, map.id, mapIndex, this.world, { heads });
-    await this.flora.bake(vez);
-    yield [0.9, 'espalhando obstáculos'];
-    this.props = new Props(view, map.id, mapIndex, track, this.world, tex, this.flora, { heads });
-    view.caster = (q) => {
-      this.flora.cast(q);
-      this.props.cast(q);
-    };
-    view.mover = (q) => this.props.move(q);
-    yield [0.96, 'chamando a torcida'];
+    view.span(box);
   }
 
   /** as texturas do chão são do mapa, não do percurso: só refaz quando o mapa muda. */
@@ -105,10 +150,12 @@ export class Stage {
     }
   }
 
-  /** devolve as placas derrubadas neste quadro. */
-  update(camera, cars, dt) {
+  /** devolve as placas derrubadas neste quadro. `traffic` = quem está andando na rua, só na cidade. */
+  update(camera, cars, dt, traffic = null) {
     this.flora.update(camera);
     this.horizon(camera);
+    this.mobilia?.update(camera);
+    this.rua?.update(traffic ?? [], camera, dt);
     return this.props.update(camera, cars, dt);
   }
 
@@ -144,7 +191,11 @@ export class Stage {
   dispose() {
     this.flora?.dispose();
     this.props?.dispose();
-    for (const g of [this.group, this.shade, this.back]) {
+    this.city?.dispose();
+    this.mobilia?.dispose();
+    this.rua?.dispose();
+    this.text?.dispose();
+    for (const g of [this.group, this.shade, this.back, this.moving]) {
       g.traverse((o) => o.geometry?.dispose());
       g.removeFromParent();
     }

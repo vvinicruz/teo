@@ -10,10 +10,11 @@ import { Driver } from './driver.js';
 import { Fantasma, Gravacao } from './fantasma.js';
 import { acrobacia } from './gfx/acrobacia.js';
 import { GHOST, Garage, PAINTS, RIVAL_PAINTS } from './gfx/garage.js';
+import { Fogos } from './gfx/fogos.js';
 import { P, Particles } from './gfx/particles.js';
 import { GUST } from './gfx/sky.js';
 import { PAROU, Quedas, Vez, abrir, comecar, medir } from './gfx/placa.js';
-import { Stage } from './gfx/stage.js';
+import { Stage, lights } from './gfx/stage.js';
 import { View } from './gfx/view.js';
 import { Manobras } from './manobras.js';
 import { AJUDAS } from './physics.js';
@@ -48,7 +49,8 @@ const PALE = new THREE.Color('#ffffff');
 /** o motor de um rival que não está na pista. */
 const SILENCE = { dist: 1e4, side: 0, rpm: 1000, throttle: 0, doppler: 1 };
 
-const DIRT = { serra: [0.16, 0.62], mata: [0.12, 0.85], chapada: [0.1, 0.7] };
+/** quanto de sujeira o veículo já traz na largada e até onde ela chega. */
+const DIRT = { serra: [0.16, 0.62], mata: [0.12, 0.85], chapada: [0.1, 0.7], rio: [-0.5, -0.05] };
 
 export class Jogo {
   /** `ui` recebe os avisos: progress, opened, live, failed, lost, blind, count, message, award, trick, frame, finish, results, table, film, filmEnd. */
@@ -208,6 +210,8 @@ export class Jogo {
   }
 
   drop() {
+    this.fogos?.dispose();
+    this.fogos = null;
     this.particles?.dispose();
     this.garage?.dispose();
     this.stage?.dispose();
@@ -330,7 +334,8 @@ export class Jogo {
       this.track = track;
       this.report(0.54, this.kind.prep);
       await pause();
-      this.particles = new Particles(view, map.id, route.sky, { heads: !!view.light.preset.night });
+      this.particles = new Particles(view, map.id, route.sky, { heads: lights(track, view.light.preset) });
+      if (view.light.preset.party) this.fogos = new Fogos(view, track, this.particles.scene, stage.city.party);
       this.copilot = new Copiloto(track);
       this.enter(this.fleet());
       this.report(0.58, 'acertando a luz');
@@ -367,7 +372,7 @@ export class Jogo {
     const { map } = this.track;
     const { view, kind } = this;
     const rivals = RIVAL_PAINTS.map((r) => ({ ...r, name: r.name.toUpperCase() }));
-    return new Garage(view, map.id, MAPS.indexOf(map), { heads: !!view.light.preset.night, type: kind.id }, [this.look(), ...rivals, this.pale()]);
+    return new Garage(view, map.id, MAPS.indexOf(map), { heads: lights(this.track, view.light.preset), type: kind.id }, [this.look(), ...rivals, this.pale()]);
   }
 
   /** estes quatro passam a ser os da corrida. */
@@ -991,7 +996,7 @@ export class Jogo {
     garage.update(this.shape, Math.max(dt, 0.001), { lamps, ghost, inside: this.inside, close: this.state !== 'corrida' });
     // quem escolhe o que aparece precisa da câmera deste quadro, não da do anterior
     view.camera.updateMatrixWorld();
-    const down = stage.update(view.camera, race.cars, live);
+    const down = stage.update(view.camera, race.cars, live, race.traffic?.cars);
     for (const k of down) {
       particles.burst(k.x, k.y + 0.5, k.z, 4, race.player.vx * 0.6, race.player.vz * 0.6, P.LASCA);
       const far = Math.hypot(k.x - me.x, k.z - me.z);
@@ -1001,6 +1006,7 @@ export class Jogo {
     if (live > 0) particles.update(live, race.cars, view.camera, race.moving);
     this.storm(live);
     this.gale(live);
+    if (this.fogos && live > 0) for (const far of this.fogos.update(view.camera)) this.som.rocket(far);
     this.focus.set(me.x, me.y, me.z);
     this.ahead.set(Math.sin(me.yaw), 0, Math.cos(me.yaw));
     // corte de câmera não é movimento: sem isso o quadro seguinte sairia todo borrado

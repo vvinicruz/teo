@@ -197,6 +197,56 @@ Mat rock(vec2 uv) {
   m.mask = moss;
   return m;
 }
+#elif MAP == 3
+// ------------------------------------------------------------------ cidade
+/** pedra portuguesa: pedrinhas de um palmo, quase brancas. a máscara é o tom de cada uma. */
+Mat side(vec2 uv) {
+  Mat m;
+  float big = fb(uv, ivec2(4), 4);
+  vec2 w = 0.0016 * vec2(fb(uv, ivec2(40), 3), fb(uv + 0.5, ivec2(40), 3));
+  vec4 c = cell(uv + w, ivec2(72), 0.62);
+  float gap = smoothstep(0.02, 0.17, c.y - c.x);
+  float grain = fb(uv, ivec2(150), 3);
+  m.h = gap * 0.007 * (0.8 + 0.4 * c.z) + big * 0.012 + grain * 0.0012;
+  m.alb = mix(vec3(0.17, 0.15, 0.125), mix(vec3(0.56, 0.54, 0.5), vec3(0.76, 0.745, 0.71), c.z) * (0.9 + 0.2 * grain + 0.14 * big), gap);
+  m.rough = mix(0.95, 0.62, gap);
+  m.mask = c.z;
+  return m;
+}
+/** asfalto: brita miúda, remendo, trinca e mancha de óleo. a máscara é o quanto o chão é liso. */
+Mat road(vec2 m2) {
+  Mat m;
+  vec2 uv = vec2(m2.x / ${ROAD_W.toFixed(1)}, m2.y / ${ROAD_L.toFixed(1)});
+  float big = fb(uv, ivec2(3, 9), 5);
+  float mid = fb(uv, ivec2(26, 80), 4);
+  vec4 g = cell(uv, ivec2(260, 800), 1.0);
+  float stone = (1.0 - smoothstep(0.1, 0.62, g.x));
+  float patchy = smoothstep(0.62, 0.66, h1(ivec2(floor(uv.y * 5.0), floor(uv.x * 2.0 + 0.5) + 40.0))) * step(0.06, fract(uv.y * 5.0)) * step(fract(uv.y * 5.0), 0.62);
+  vec2 w = 0.02 * vec2(fb(uv, ivec2(18, 55), 4), 0.33 * fb(uv + 0.5, ivec2(18, 55), 4));
+  vec4 c = cell(uv + w, ivec2(4, 12), 1.0);
+  float crack = (1.0 - smoothstep(0.0, 0.012, c.y - c.x)) * smoothstep(-0.02, 0.22, gn(uv * vec2(3.0, 9.0), ivec2(3, 9)));
+  float oil = smoothstep(0.16, 0.5, fb(uv + 0.3, ivec2(7, 21), 4)) * smoothstep(1.9, 0.5, abs(abs(m2.x) - 3.4));
+  m.h = stone * 0.0022 * (0.4 + g.z) + mid * 0.004 + big * 0.012 - crack * 0.012 + patchy * 0.004;
+  vec3 tar = mix(vec3(0.082, 0.083, 0.088), vec3(0.135, 0.133, 0.13), sat(0.5 + big * 1.3 + mid * 0.4));
+  m.alb = mix(tar, tar * 0.72, patchy) * (0.82 + 0.5 * stone * g.w) * (1.0 - 0.55 * crack) * (1.0 - 0.34 * oil);
+  m.rough = mix(0.86, 0.7, patchy) - 0.22 * oil;
+  m.mask = oil;
+  m.h += 0.0;
+  return m;
+}
+/** granito dos morros do rio: liso, escorrido de preto, com fresta comprida. */
+Mat rock(vec2 uv) {
+  Mat m;
+  float big = fb(uv, ivec2(3), 5);
+  float run = fb(vec2(uv.x, uv.y), ivec2(26, 2), 5);
+  float n = fb(uv, ivec2(14), 5);
+  m.h = big * 0.3 + run * 0.05 + n * 0.06;
+  float stain = smoothstep(-0.05, 0.4, run + big * 0.5);
+  m.alb = mix(vec3(0.42, 0.385, 0.35), vec3(0.2, 0.185, 0.175), stain) * (0.86 + 0.3 * n);
+  m.rough = 0.84;
+  m.mask = 0.0;
+  return m;
+}
 #else
 // ------------------------------------------------------------------ chapada
 Mat side(vec2 uv) {

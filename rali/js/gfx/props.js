@@ -1,8 +1,9 @@
 /** objetos do percurso: obstáculos, arcos de largada e chegada, placas de curva, casas e torcida. */
 import * as THREE from '../../vendor/three-0.187.0.min.js';
-import { TAU, clamp, lerp, rng } from '../util.js';
+import { TAU, clamp, lerp, rng, smooth } from '../util.js';
 import { BASE, DEPTH_FS, HEAD, LIGHT, OUT, PACK, SKY, STILL_FS, VS_COMMON } from './glsl.js';
 import { Mesher, NEAR_FS, NEAR_VS, bough, frond, leafCard } from './flora.js';
+import { Copias, K, Kit, LIME, PAINT_FS, PAINT_VS, SNOW, arch, banner, house, person, signGeo, textAtlas } from './kit.js';
 import { ROCK_M, retire } from './textures.js';
 
 const norm = (a) => {
@@ -224,7 +225,7 @@ void main() {
   float moss = smoothstep(0.3, 0.75, N0.y * 0.6 + n * 0.75);
   alb = mix(alb * 0.75, vec3(0.075, 0.12, 0.022), moss * 0.85);
   rough = mix(rough, 0.35, uWet * (1.0 - moss) * 0.7);
-#else
+#elif MAP == 2
   alb = mix(alb, vec3(0.55, 0.32, 0.19), smoothstep(0.55, 0.95, N0.y + (n - 0.5) * 0.4) * 0.5);
 #endif
   alb = mix(flatC, alb, FXV(FX_RUIDO));
@@ -238,426 +239,13 @@ void main() {
 }
 `;
 
-// ------------------------------------------------------------------ peças pintadas
-
-/** tipos de superfície pintada, escolhidos por vértice. */
-const K = { LISO: 0, TABUA: 1, JANELA: 2, SETA: 3, TEXTO: 4, PANO: 5, FITA: 6, TELHA: 7, XADREZ: 8, PEDRA: 9, CASACO: 10, CALCA: 11, GORRO: 12, BRACO: 13 };
-
-/** montador de peças simples já nas coordenadas finais. */
-class Kit {
-  constructor() {
-    this.pos = [];
-    this.nor = [];
-    this.uv = [];
-    this.col = [];
-    this.fx = [];
-    this.idx = [];
-    this.at(0, 0, 0, 0);
-  }
-
-  at(x, y, z, rot) {
-    this.o = [x, y, z];
-    this.c = Math.cos(rot);
-    this.s = Math.sin(rot);
-    return this;
-  }
-
-  v(p, n, u, v, col, kind, ao = 1, sway = 0, seed = 0) {
-    const { c, s, o } = this;
-    this.pos.push(o[0] + p[0] * c + p[2] * s, o[1] + p[1], o[2] - p[0] * s + p[2] * c);
-    this.nor.push(n[0] * c + n[2] * s, n[1], -n[0] * s + n[2] * c);
-    this.uv.push(u, v);
-    this.col.push(...col);
-    this.fx.push(kind, ao, sway, seed);
-    return this.pos.length / 3 - 1;
-  }
-
-  quad(a, b, c, d, col, kind, { u0 = 0, v0 = 0, u1 = 1, v1 = 1, ao = 1, sway = 0, seed = 0, both = false } = {}) {
-    const e1 = b.map((v, i) => v - a[i]);
-    const e2 = d.map((v, i) => v - a[i]);
-    const n = norm([e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]);
-    const put = (nn, flip) => {
-      const i = [[a, u0, v0], [b, u1, v0], [c, u1, v1], [d, u0, v1]].map(([p, u, v]) => this.v(p, nn, u, v, col, kind, ao, sway, seed));
-      if (flip) this.idx.push(i[0], i[2], i[1], i[0], i[3], i[2]);
-      else this.idx.push(i[0], i[1], i[2], i[0], i[2], i[3]);
-    };
-    put(n, false);
-    if (both) put(n.map((v) => -v), true);
-  }
-
-  /** caixa. as faces de frente e de trás têm uv legível para textos e setas. */
-  box(c, h, col, kind, { rx = 0, faces = null, ao = 1, seed = 0 } = {}) {
-    const cs = Math.cos(rx);
-    const sn = Math.sin(rx);
-    const P = (x, y, z) => [c[0] + x * h[0], c[1] + y * h[1] * cs - z * h[2] * sn, c[2] + y * h[1] * sn + z * h[2] * cs];
-    const o = { ao, seed };
-    const side = faces ?? kind;
-    this.quad(P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), col, kind, o);
-    this.quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), col, kind, o);
-    this.quad(P(1, -1, 1), P(1, -1, -1), P(1, 1, -1), P(1, 1, 1), col, side, o);
-    this.quad(P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1), col, side, o);
-    this.quad(P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1), col, side, o);
-    this.quad(P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), P(-1, -1, 1), col, side, { ...o, ao: ao * 0.4 });
-  }
-
-  tube(pts, rad, sides, col, kind, { ao = 1, sway = 0, seed = 0, colors = null } = {}) {
-    let prev = null;
-    let ref = [0.02, 0, 1];
-    pts.forEach((p, i) => {
-      const a = pts[Math.max(0, i - 1)];
-      const b = pts[Math.min(pts.length - 1, i + 1)];
-      const t = norm(b.map((v, k) => v - a[k]));
-      const x = norm([ref[1] * t[2] - ref[2] * t[1], ref[2] * t[0] - ref[0] * t[2], ref[0] * t[1] - ref[1] * t[0]]);
-      const y = [t[1] * x[2] - t[2] * x[1], t[2] * x[0] - t[0] * x[2], t[0] * x[1] - t[1] * x[0]];
-      ref = y;
-      const row = [];
-      for (let k = 0; k <= sides; k++) {
-        const q = (k / sides) * TAU;
-        const n = [0, 1, 2].map((j) => x[j] * Math.cos(q) + y[j] * Math.sin(q));
-        row.push(this.v(p.map((v, j) => v + n[j] * (Array.isArray(rad) ? rad[i] : rad)), n, k / sides, i / (pts.length - 1), colors ? colors[i] : col, kind, ao, sway, seed));
-      }
-      if (prev) for (let k = 0; k < sides; k++) this.idx.push(prev[k], prev[k + 1], row[k], prev[k + 1], row[k + 1], row[k]);
-      prev = row;
-    });
-  }
-
-  ball(c, r, col, kind, { squash = 1, half = false, sway = 0 } = {}) {
-    const rows = 7;
-    const sides = 10;
-    let prev = null;
-    for (let j = 0; j <= rows; j++) {
-      const a = lerp(half ? 0 : -Math.PI / 2, Math.PI / 2, j / rows);
-      const row = [];
-      for (let k = 0; k <= sides; k++) {
-        const q = (k / sides) * TAU;
-        const n = [Math.cos(a) * Math.sin(q), Math.sin(a), Math.cos(a) * Math.cos(q)];
-        row.push(this.v([c[0] + n[0] * r, c[1] + n[1] * r * squash, c[2] + n[2] * r], n, k / sides, j / rows, col, kind, 1, sway));
-      }
-      if (prev) for (let k = 0; k < sides; k++) this.idx.push(prev[k], prev[k + 1], row[k], prev[k + 1], row[k + 1], row[k]);
-      prev = row;
-    }
-  }
-
-  geometry() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.nor), 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2));
-    g.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(this.col), 3));
-    g.setAttribute('aFx', new THREE.BufferAttribute(new Float32Array(this.fx), 4));
-    g.setIndex(this.idx);
-    return g;
-  }
-}
-
-const PAINT_VS = /* glsl */ `
-${VS_COMMON}
-in vec3 aCol; in vec4 aFx;
-uniform float uTime; uniform vec4 uWind;
-#if INST == 1
-in vec4 iA; // x, y, z, rumo
-in vec4 iB; // lado, tombo, semente
-#elif INST == 2
-in vec4 iA;
-in vec4 iB; // altura, animação, semente, quanto some
-uniform vec4 uCarA[4];
-#endif
-out vec3 vP; out vec3 vN; out vec2 vT; out vec3 vC; flat out vec4 vF; flat out vec4 vI;
-void main() {
-  vec3 p = position, n = normal;
-  vT = uv; vC = aCol; vF = aFx; vI = vec4(0.0);
-#if INST > 0
-  vI = iB;
-#if INST == 1
-  // placa atropelada deita para a frente
-  float f = iB.y * 1.5, cf = cos(f), sf = sin(f);
-  p = vec3(p.x, p.y * cf - p.z * sf, p.y * sf + p.z * cf);
-  n = vec3(n.x, n.y * cf - n.z * sf, n.y * sf + n.z * cf);
-  p.y += 0.04 * iB.y;
-#else
-  float sd = iB.z, t = uTime;
-  // braços: giram em volta do ombro
-  if (aFx.z > 0.0) {
-    float q = aFx.w;
-    vec2 pv = vec2(0.2 * q, 1.36);
-    float up = mix(0.15, 1.0, step(0.35, fract(sd * 7.0)));
-    float a = q * (mix(2.3, 0.15, up) + sin(t * (5.0 + sd * 4.0) + sd * 40.0 + q) * 0.42 * up);
-    float ca = cos(a), sa = sin(a);
-    vec2 r = p.xy - pv;
-    p.xy = pv + vec2(ca * r.x + sa * r.y, -sa * r.x + ca * r.y);
-    n.xy = vec2(ca * n.x + sa * n.y, -sa * n.x + ca * n.y);
-  }
-  float jump = max(0.0, sin(t * (4.0 + 3.0 * sd) + sd * 60.0)) * step(0.55, fract(sd * 3.7)) * 0.13;
-  p *= iB.x / 1.75;
-  p.y += jump;
-  p.x += sin(t * 1.4 + sd * 30.0) * 0.03 * p.y;
-#endif
-  float c = cos(iA.w), s = sin(iA.w);
-  p = vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
-  n = vec3(n.x * c + n.z * s, n.y, -n.x * s + n.z * c);
-  p += iA.xyz;
-#if INST == 2
-  // torcida pula para trás quando um carro vem em cima
-  for (int i = 0; i < 4; i++) {
-    vec2 d = iA.xz - uCarA[i].xz;
-    float r = length(d);
-    p.xz += d / max(r, 0.1) * max(0.0, 4.6 - r) * 0.85;
-  }
-#endif
-#else
-  if (aFx.z > 0.0) {
-    float w = sin(uTime * 4.2 + p.y * 2.1 + p.x * 1.3 + aFx.w * 20.0) + 0.5 * sin(uTime * 7.7 + p.y * 3.7 + aFx.w * 9.0);
-    p += n * w * aFx.z * 0.09 * (0.5 + uWind.z);
-  }
-#endif
-  vN = n; vP = p;
-  place(p, p);
-}
-`;
-const PAINT_FS = /* glsl */ `
-precision highp float; precision highp int; precision highp sampler2DShadow;
-${BASE}${SKY}${LIGHT}${HEAD}${OUT}
-in vec3 vP; in vec3 vN; in vec2 vT; in vec3 vC; flat in vec4 vF; flat in vec4 vI;
-uniform sampler2D uText;
-uniform float uGlow, uWet;
-float aa(float d) { float w = fwidth(d) * 0.75 + 1e-5; return 1.0 - smoothstep(-w, w, d); }
-vec3 hue(float h) { return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
-void main() {
-  fxBegin(vP);
-  vec3 N = normalize(vN), V = normalize(cameraPosition - vP);
-  vec3 N0 = N;
-#if INST == 2
-  // quem fica entre a câmera e o jogador some aos poucos
-  if (vI.w > 0.0 && ign(gl_FragCoord.xy) < vI.w) discard;
-#endif
-  float k = floor(vF.x + 0.5), rough = 0.6, ao = vF.y, thin = 0.0, f0 = 0.04;
-  vec3 alb = vC, emit = vec3(0.0);
-  float n1 = texture(uNoise, vP.xz * 0.31 + vP.y * 0.21).g;
-  float snowy = 1.0;
-  if (k == 1.0) {
-    float b = fract(vT.y * vF.w), id = floor(vT.y * vF.w);
-    float gap = smoothstep(0.0, 0.09, b) * smoothstep(1.0, 0.93, b);
-    float g = texture(uNoise, vec2(vT.x * 1.1 + id * 0.37, vT.y * 7.0)).g;
-    alb *= mix(0.35, 1.0, gap) * (0.62 + 0.75 * g) * mix(0.85, 1.12, fract(id * 0.617));
-    N = normalize(N + vec3(0.0, (b < 0.5 ? 1.0 : -1.0) * (1.0 - gap) * 0.7, 0.0) * FXV(FX_NORMAIS));
-    rough = 0.82; snowy = 0.6;
-  } else if (k == 2.0) {
-    vec2 q = abs(fract(vT * vec2(2.0, 2.0)) - 0.5);
-    float bar = 1.0 - aa(max(q.x, q.y) - 0.44);
-    float edge = max(abs(vT.x - 0.5), abs(vT.y - 0.5));
-    bar = max(bar, step(0.46, edge));
-    alb = mix(vec3(0.05), vec3(0.62, 0.58, 0.5), bar);
-    float lamp = 0.55 + 0.6 * smoothstep(0.1, 0.9, vT.y) * texture(uNoise, vec2(vT.x * 0.4 + vF.w, 0.2)).r;
-    emit = vec3(1.0, 0.56, 0.2) * (1.0 - bar) * lamp * uGlow;
-    rough = 0.12; snowy = 0.0;
-  } else if (k == 3.0) {
-    // seta tripla apontando para dentro da curva
-    float x = vI.x > 0.0 ? 1.0 - vT.x : vT.x;
-    float m = fract(x * 3.0 - abs(vT.y - 0.5) * 1.15 * -1.0 - 0.62 + 0.0);
-    float arrow = step(0.42, m);
-    vec2 e = abs(vT - 0.5);
-    float rim = step(0.455, max(e.x, e.y));
-    alb = mix(vec3(0.92, 0.92, 0.88), vec3(0.72, 0.02, 0.018), max(arrow, rim));
-    rough = 0.32; snowy = 0.25;
-#ifdef HEADS
-    emit = alb * 0.02;
-#endif
-  } else if (k == 4.0) {
-    float ink = texture(uText, vec2(vT.x, vT.y * 0.5 + (vF.w > 0.5 ? 0.0 : 0.5))).a;
-    alb = mix(vC, vec3(0.94), ink); rough = 0.45; snowy = 0.0;
-    emit = alb * uGlow * 0.12;
-  } else if (k == 5.0) {
-    alb = mix(vC, vec3(0.95), aa(abs(vT.y - 0.52) - 0.09)); thin = 0.6; rough = 0.7; snowy = 0.0;
-  } else if (k == 6.0) {
-    alb = mix(vec3(0.92), vec3(0.78, 0.03, 0.02), step(0.5, fract(vT.x))); thin = 0.5; rough = 0.4; snowy = 0.0;
-  } else if (k == 7.0) {
-#if MAP == 0
-    alb = vec3(0.09, 0.075, 0.07); snowy = 1.6;
-#else
-    // telha de barro
-    float c = sin(vT.x * TAU * vF.w) * 0.5 + 0.5;
-    float r = fract(vT.y * vF.w * 0.55);
-    alb = vC * mix(0.42, 1.1, c) * mix(0.6, 1.0, smoothstep(0.0, 0.16, r)) * (0.7 + 0.6 * n1);
-    rough = 0.85;
-#endif
-  } else if (k == 8.0) {
-    vec2 g = floor(vT * vec2(vF.w, 2.0));
-    alb = mod(g.x + g.y, 2.0) < 0.5 ? vec3(0.02) : vec3(0.92); rough = 0.4; snowy = 0.0;
-  } else if (k == 9.0) {
-    alb *= 0.6 + 0.8 * texture(uNoise, vT * 3.0).g; rough = 0.9;
-  } else if (k >= 10.0) {
-    float h = fract(vI.z * 5.31);
-    if (k == 10.0 || k == 13.0) alb = mix(mix(vec3(0.05, 0.06, 0.09), hue(h) * vec3(0.62, 0.5, 0.6) + 0.02, step(0.3, fract(vI.z * 11.0))), vec3(0.7), step(0.9, fract(vI.z * 17.0)));
-    else if (k == 11.0) alb = mix(vec3(0.03, 0.035, 0.05), vec3(0.12, 0.1, 0.085), fract(vI.z * 23.0));
-    else alb = hue(fract(vI.z * 9.7)) * vec3(0.7, 0.55, 0.6) + 0.03;
-    rough = 0.85; snowy = 0.0;
-    if (k == 13.0 && vF.y > 1.5) { alb = vec3(0.5, 0.3, 0.2); ao = 1.0; }
-  }
-  float dn = FXV(FX_RUIDO), sss = 0.0;
-#if MAP == 0
-  float cap = smoothstep(0.42, 0.62, N0.y * snowy + (n1 - 0.5) * 0.5) * step(0.05, snowy);
-  alb = mix(alb, vec3(0.85, 0.88, 0.93), cap * dn); rough = mix(rough, 0.6, cap); sss = cap;
-#elif MAP == 1
-  alb *= 1.0 - 0.3 * uWet * dn; rough = mix(rough, rough * 0.5, uWet);
-#else
-  if (k < 10.0) alb = mix(alb, vec3(0.5, 0.29, 0.17), smoothstep(0.35, 1.0, n1 * 0.8 + max(N0.y, 0.0) * 0.4) * 0.35 * dn);
-#endif
-  sss = max(sss, thin);
-  float sh = sunShadow(vP, N0, -0.4);
-  Surf sf = Surf(alb, rough, 0.0, N, min(ao, 1.0), sss, mix(vec3(1.0, 0.66, 0.52), alb * 1.4, step(0.01, thin)), f0, thin);
-  vec3 col = shade(sf, vP, V, sh) + emit;
-#ifdef HEADS
-  col += headlights(vP, N, V, alb, rough) * uHeadOn * (k == 3.0 ? 2.2 : 1.0);
-#endif
-  emitPixel(col, gFrac, N, vP);
-}
-`;
-
-function textAtlas() {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 256;
-  const x = c.getContext('2d');
-  x.fillStyle = '#fff';
-  x.textAlign = 'center';
-  x.textBaseline = 'middle';
-  x.font = '800 104px "Archivo", "Arial Black", "Helvetica Neue", Arial, sans-serif';
-  x.letterSpacing = '6px';
-  x.fillText('largada', 512, 66);
-  x.fillText('chegada', 512, 194);
-  const t = new THREE.CanvasTexture(c);
-  t.generateMipmaps = true;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.anisotropy = 4;
-  t.colorSpace = THREE.NoColorSpace;
-  return t;
-}
-
-const LIME = [0.2, 0.64, 0.035];
-const INK = [0.012, 0.016, 0.02];
-const SNOW = [0.9, 0.9, 0.88];
-
-function arch(kit, a) {
-  kit.at(a.x, a.y, a.z, a.th);
-  const W = a.w + 1.25;
-  const H = 5.5;
-  const end = a.kind === 'chegada';
-  const pts = [];
-  const colors = [];
-  const add = (x, y) => {
-    pts.push([x, y, 0]);
-  };
-  for (let y = -0.8; y < H - 1.2; y += 0.55) add(W, y);
-  for (let k = 0; k <= 7; k++) {
-    const q = (k / 7) * Math.PI * 0.5;
-    add(W - 1.2 + Math.cos(q) * 1.2, H - 1.2 + Math.sin(q) * 1.2);
-  }
-  for (let x = W - 1.8; x > -(W - 1.5); x -= 0.6) add(x, H);
-  for (let k = 7; k >= 0; k--) {
-    const q = (k / 7) * Math.PI * 0.5;
-    add(-(W - 1.2 + Math.cos(q) * 1.2), H - 1.2 + Math.sin(q) * 1.2);
-  }
-  for (let y = H - 1.4; y > -0.9; y -= 0.55) add(-W, y);
-  pts.forEach((p, i) => colors.push(Math.floor(i / 3) % 2 ? (end ? INK : LIME) : SNOW));
-  kit.tube(pts, 0.46, 14, null, K.LISO, { colors });
-  kit.box([0, H - 1.02, 0], [W - 1.15, 0.52, 0.06], end ? INK : [0.018, 0.09, 0.024], K.TEXTO, { faces: K.LISO, seed: end ? 1 : 0 });
-  if (end) kit.box([0, H - 1.72, 0], [W - 1.15, 0.17, 0.055], SNOW, K.XADREZ, { faces: K.LISO, seed: 28 });
-}
-
-function banner(kit, q, col, seed) {
-  kit.at(q.x, q.y, q.z, q.rot);
-  kit.tube([[0, -0.3, 0], [0, 3.5, 0]], [0.028, 0.014], 6, [0.12, 0.12, 0.13], K.LISO);
-  for (let j = 0; j < 6; j++) {
-    const y0 = 0.9 + j * 0.43;
-    const y1 = y0 + 0.43;
-    const w = (y) => 0.02 + 0.72 * Math.sqrt(clamp((3.5 - y) / 1.1, 0, 1));
-    const sway = 0.55;
-    kit.quad([0.02, y0, 0], [w(y0), y0, 0], [w(y1), y1, 0], [0.02, y1, 0], col, K.PANO, { v0: j / 6, v1: (j + 1) / 6, sway, seed, both: true });
-  }
-}
-
-function house(kit, h, mapId) {
-  kit.at(h.x, h.y, h.z, h.rot);
-  const style = {
-    serra: { wall: h.seed < 0.5 ? [0.3, 0.045, 0.03] : [0.2, 0.12, 0.065], kind: K.TABUA, boards: 13, trim: [0.8, 0.78, 0.72], roof: [0.1, 0.08, 0.07], pitch: 0.92 },
-    mata: { wall: h.seed < 0.5 ? [0.82, 0.78, 0.68] : [0.7, 0.62, 0.36], kind: K.LISO, boards: 1, trim: [0.05, 0.2, 0.42], roof: [0.52, 0.2, 0.1], pitch: 0.6 },
-    chapada: { wall: h.seed < 0.5 ? [0.66, 0.4, 0.24] : [0.78, 0.7, 0.58], kind: K.LISO, boards: 1, trim: [0.1, 0.3, 0.32], roof: [0.55, 0.25, 0.14], pitch: 0.52 },
-  }[mapId];
-  const X = 3.3;
-  const Z = 2.4;
-  const H = 2.55 + h.rise;
-  const base = -0.9;
-  const seed = style.boards;
-  kit.box([0, (H + base) / 2, 0], [X, (H - base) / 2, Z], style.wall, style.kind, { seed });
-  const top = H + Z * style.pitch;
-  // empenas
-  for (const s of [-1, 1]) {
-    const a = [s * X, H, s * Z];
-    const b = [s * X, H, -s * Z];
-    const c = [s * X, top, 0];
-    kit.quad(a, b, c, c, style.wall, style.kind, { seed: seed * 0.5 });
-  }
-  // telhado com beiral
-  const ex = X + 0.45;
-  const ez = Z + 0.6;
-  const drop = H - 0.6 * style.pitch;
-  for (const s of [-1, 1]) {
-    const o = { seed: 9 };
-    kit.quad([-s * ex, drop, s * ez], [s * ex, drop, s * ez], [s * ex, top + 0.02, 0], [-s * ex, top + 0.02, 0], style.roof, K.TELHA, o);
-    kit.quad([s * ex, drop - 0.14, s * ez], [-s * ex, drop - 0.14, s * ez], [-s * ex, top - 0.12, 0], [s * ex, top - 0.12, 0], style.trim, K.LISO, { ao: 0.45 });
-    kit.quad([-s * ex, drop - 0.14, s * ez], [s * ex, drop - 0.14, s * ez], [s * ex, drop, s * ez], [-s * ex, drop, s * ez], style.trim, K.LISO);
-    for (const q of [-1, 1]) {
-      const A = [q * ex, drop - 0.14, s * ez];
-      const B = [q * ex, top - 0.12, 0];
-      const C = [q * ex, top + 0.02, 0];
-      const D = [q * ex, drop, s * ez];
-      if (q * s > 0) kit.quad(A, B, C, D, style.trim, K.LISO);
-      else kit.quad(B, A, D, C, style.trim, K.LISO);
-    }
-  }
-  const floor = h.rise * 0.6;
-  // porta, janelas e chaminé
-  kit.box([-0.2, floor + 1.02, Z + 0.02], [0.46, 1.0, 0.04], style.trim, K.LISO);
-  for (const [x, z, s] of [[-2.0, Z, 1], [1.7, Z, 1], [-1.6, -Z, -1], [1.6, -Z, -1]]) {
-    kit.box([x, floor + 1.42, z + s * 0.015], [0.58, 0.5, 0.035], style.trim, K.JANELA, { faces: K.LISO, seed: h.seed + x * 0.1 });
-  }
-  for (const s of [-1, 1]) {
-    const y0 = floor + 0.95;
-    const p = (z, y) => [s * (X + 0.03), y, z];
-    kit.quad(p(s * 0.55, y0), p(-s * 0.55, y0), p(-s * 0.55, y0 + 0.95), p(s * 0.55, y0 + 0.95), style.trim, K.JANELA, { seed: h.seed + s * 0.3 });
-  }
-  kit.box([1.7, top - 0.1, -0.75], [0.3, 0.85, 0.3], [0.32, 0.26, 0.23], K.PEDRA);
-}
-
-function person() {
-  const k = new Kit();
-  for (const s of [-1, 1]) {
-    k.tube([[s * 0.1, 0, 0.02], [s * 0.1, 0.42, 0.015], [s * 0.085, 0.86, 0]], [0.062, 0.07, 0.095], 7, INK, K.CALCA, { ao: 0.8 });
-    k.box([s * 0.1, 0.045, 0.06], [0.055, 0.05, 0.13], [0.03, 0.025, 0.02], K.LISO);
-    k.tube([[s * 0.2, 1.36, 0], [s * 0.22, 1.6, 0.03], [s * 0.23, 1.82, 0.05]], [0.062, 0.052, 0.045], 6, INK, K.BRACO, { sway: 1, seed: s });
-    k.tube([[s * 0.23, 1.8, 0.05], [s * 0.232, 1.92, 0.055]], [0.045, 0.03], 6, INK, K.BRACO, { sway: 1, seed: s, ao: 2 });
-  }
-  k.tube([[0, 0.8, 0], [0, 0.98, 0], [0, 1.24, 0], [0, 1.4, 0], [0, 1.47, 0]], [0.17, 0.185, 0.21, 0.185, 0.08], 10, INK, K.CASACO);
-  k.tube([[0, 1.44, 0], [0, 1.54, 0.01]], [0.055, 0.055], 6, [0.5, 0.3, 0.2], K.LISO);
-  k.ball([0, 1.62, 0.01], 0.108, [0.5, 0.3, 0.2], K.LISO, { squash: 1.15 });
-  k.ball([0, 1.65, -0.005], 0.122, INK, K.GORRO, { half: true, squash: 1.0 });
-  return k.geometry();
-}
-
-function signGeo() {
-  const k = new Kit();
-  k.box([0, 0.98, 0], [0.62, 0.33, 0.018], [0.6, 0.6, 0.6], K.SETA, { faces: K.LISO });
-  for (const s of [-1, 1]) k.box([s * 0.42, 0.38, 0.04], [0.028, 0.62, 0.02], [0.24, 0.17, 0.1], K.LISO);
-  return k.geometry();
-}
-
 export class Props {
-  constructor(view, mapId, mapIndex, track, world, tex, flora, { heads }) {
+  constructor(view, mapId, mapIndex, track, world, tex, flora, { heads, text }) {
     this.view = view;
     this.track = track;
     this.world = world;
     const { G, own, q } = view;
-    const defines = { MAP: mapIndex, BLOCKERS: q.blockers, TAPS: q.taps, ...(heads ? { HEADS: 1 } : {}) };
+    const defines = { MAP: mapIndex, BLOCKERS: q.blockers, TAPS: q.taps, ...(heads ? { HEADS: heads } : {}) };
     this.group = new THREE.Group();
     /** sombra de quem se mexe (`shade`) e do que fica parado (`rest`). */
     this.shade = new THREE.Group();
@@ -671,7 +259,6 @@ export class Props {
     this.geos = [];
     this.sets = [];
     const night = heads || view.light.sun.y < 0.3;
-    this.text = textAtlas();
     const glow = { value: night ? (view.light.preset.night ? 1.5 : 2.6) : 0.35 };
     const mk = (vs, fs, uniforms, extra = {}) => {
       const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms: { ...G, ...uniforms }, defines: { ...defines, ...extra.defines }, side: extra.side ?? THREE.FrontSide });
@@ -755,21 +342,33 @@ export class Props {
     this.rockRoll = [];
     for (let i = 0; i < 3; i++) {
       const base = keep(boulder(i + 1, 2));
-      this.rockSets.push(this.instanced(keep(boulder(i + 1, 3)), 60, rockMat, null, names));
-      this.rockFar.push(this.instanced(base, 90, rockMat, null, names));
+      this.rockSets.push(this.copies(keep(boulder(i + 1, 3)), 60, rockMat, names));
+      this.rockFar.push(this.copies(base, 90, rockMat, names));
       // as paradas entram no mapa parado; as que rolam, no de cada quadro
       const mine = list.filter((k) => k.shape === i);
       const roll = this.rolling.filter((k) => k.item.shape === i).length;
-      this.rockRest.push({ ...this.sown(base, Math.max(1, mine.length - roll), rockStill, this.rest, names), list: mine.filter((k) => !this.rolling.some((r) => r.item === k)) });
-      if (roll) this.rockRoll.push({ ...this.sown(base, roll, rockCast, this.shade, names), list: this.rolling.filter((k) => k.item.shape === i).map((k) => k.item) });
+      const rest = this.copies(base, Math.max(1, mine.length - roll), rockStill, names, { parent: this.rest });
+      rest.list = mine.filter((k) => !this.rolling.some((r) => r.item === k));
+      this.rockRest.push(rest);
+      if (!roll) continue;
+      const loose = this.copies(base, roll, rockCast, names, { parent: this.shade });
+      loose.list = this.rolling.filter((k) => k.item.shape === i).map((k) => k.item);
+      this.rockRoll.push(loose);
     }
 
     // --- placas de curva
     this.signs = world.decor.signs.map((k) => ({ ...k, fall: 0, going: 0 }));
-    const uText = { uText: { value: this.text }, uGlow: glow, uWet: own.uWet, uCarA: own.uCarA };
-    this.signSet = this.instanced(keep(signGeo()), Math.max(1, this.signs.length), mk(PAINT_VS, PAINT_FS, uText, { defines: { INST: 1 } }), mk(PAINT_VS, DEPTH_FS, uText, { defines: { INST: 1 } }), ['iA', 'iB']);
+    const uText = { uText: { value: text }, uGlow: glow, uWet: own.uWet, uCarA: own.uCarA };
+    this.signSet = this.copies(keep(signGeo()), Math.max(1, this.signs.length), mk(PAINT_VS, PAINT_FS, uText, { defines: { INST: 1 } }), ['iA', 'iB'], { cast: mk(PAINT_VS, DEPTH_FS, uText, { defines: { INST: 1 } }) });
     this.people = world.decor.people;
-    this.crowd = this.instanced(keep(person()), 70, mk(PAINT_VS, PAINT_FS, uText, { defines: { INST: 2 } }), mk(PAINT_VS, DEPTH_FS, uText, { defines: { INST: 2 } }), ['iA', 'iB']);
+    // a torcida de perto e a de longe, que é a maior parte e quase não custa
+    const skin = mk(PAINT_VS, PAINT_FS, uText, { defines: { INST: 2 } });
+    const shadow = mk(PAINT_VS, DEPTH_FS, uText, { defines: { INST: 2 } });
+    const summer = mapId === 'rio';
+    this.crowd = [
+      { reach: 34, set: this.copies(keep(person({ summer })), 46, skin, ['iA', 'iB'], { cast: shadow }) },
+      { reach: 150, set: this.copies(keep(person({ summer, far: true })), 170, skin, ['iA', 'iB'], { cast: shadow }) },
+    ];
 
     // --- arcos, bandeiras, fitas e casas: peças fixas
     const paint = mk(PAINT_VS, PAINT_FS, uText, { defines: { INST: 0 } });
@@ -833,64 +432,16 @@ export class Props {
     this.frame = 0;
   }
 
-  /** muitas cópias de uma malha, cada uma com os seus números. */
-  sown(base, cap, material, parent, names) {
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.index = base.index;
-    for (const [k, a] of Object.entries(base.attributes)) geo.setAttribute(k, a);
-    const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * names.length * 4), names.length * 4, 1).setUsage(THREE.DynamicDrawUsage);
-    names.forEach((n, i) => geo.setAttribute(n, new THREE.InterleavedBufferAttribute(buf, 4, i * 4)));
-    geo.instanceCount = 0;
-    const mesh = new THREE.Mesh(geo, material);
-    mesh.frustumCulled = false;
-    mesh.matrixAutoUpdate = false;
-    parent.add(mesh);
-    this.sets.push(geo);
-    return { geo, buf, mesh, cap, n: 0, w: names.length * 4 };
-  }
-
-  /** o mesmo, com a sombra ao lado quando ela se mexe junto. */
-  instanced(base, cap, material, castMaterial, names) {
-    const set = this.sown(base, cap, material, this.group, names);
-    if (!castMaterial) return set;
-    const cast = new THREE.Mesh(set.geo, castMaterial);
-    cast.frustumCulled = false;
-    cast.matrixAutoUpdate = false;
-    this.shade.add(cast);
-    return { ...set, cast };
-  }
-
-  put(set, a, b, c, d, e, f, g, h, i = 0, j = 0) {
-    if (set.n >= set.cap) return;
-    const v = set.buf.array;
-    const o = set.n * set.w;
-    v[o] = a;
-    v[o + 1] = b;
-    v[o + 2] = c;
-    v[o + 3] = d;
-    v[o + 4] = e;
-    v[o + 5] = f;
-    v[o + 6] = g;
-    v[o + 7] = h;
-    if (set.w > 8) {
-      v[o + 8] = i;
-      v[o + 9] = j;
-    }
-    set.n++;
-  }
-
-  flush(set) {
-    set.geo.instanceCount = set.n;
-    set.mesh.visible = set.n > 0;
-    if (set.cast) set.cast.visible = set.n > 0;
-    if (!set.n) return;
-    set.buf.clearUpdateRanges();
-    set.buf.addUpdateRange(0, set.n * set.w);
-    set.buf.needsUpdate = true;
+  /** muitas cópias de uma malha, com a sombra ao lado quando ela se mexe junto. */
+  copies(base, cap, material, names, { parent = this.group, cast = null } = {}) {
+    const set = new Copias(base, cap, names, parent, material);
+    if (cast) set.show(this.shade, cast);
+    this.sets.push(set.geo);
+    return set;
   }
 
   sow(set, k) {
-    this.put(set, k.x, k.y, k.z, k.r, k.q.x, k.q.y, k.q.z, k.q.w, k.ground, k.seed);
+    set.put(k.x, k.y, k.z, k.r, k.q.x, k.q.y, k.q.z, k.q.w, k.ground, k.seed, 0, 0);
   }
 
   /** quem faz sombra dentro do pedaço `q`: pedras em `sets`, árvores conforme `still`. */
@@ -900,7 +451,7 @@ export class Props {
     for (const s of sets) {
       s.n = 0;
       for (const k of s.list) if (view.falls(q, k.x, k.y, k.z, k.r * 1.6)) this.sow(s, k);
-      this.flush(s);
+      s.flush();
     }
   }
 
@@ -970,7 +521,7 @@ export class Props {
       }
       seen.sort((a, b) => a[0] - b[0]);
       for (const [d, k] of seen) this.sow((d < (k.r * 24) ** 2 ? this.rockSets : this.rockFar)[k.shape], k);
-      for (const s of [...this.rockSets, ...this.rockFar]) this.flush(s);
+      for (const s of [...this.rockSets, ...this.rockFar]) s.flush();
     }
     // placas
     const set = this.signSet;
@@ -990,28 +541,50 @@ export class Props {
           }
         }
       } else if (k.fall < 1) k.fall = Math.min(1, k.fall + dt * 5.5);
-      this.put(set, k.x, k.y, k.z, k.th, k.side, k.fall, k.s % 1, 0);
+      set.put(k.x, k.y, k.z, k.th, k.side, k.fall, k.s % 1, 0);
     }
-    this.flush(set);
-    const c = this.crowd;
-    const [me] = cars;
+    set.flush();
+    this.cheer(e, cars[0], dt);
+    return hit;
+  }
+
+  /** a torcida perto da câmera `e`. quem está entre ela e o jogador `me` some aos poucos, e quem levou um susto cai para o lado. */
+  cheer(e, me, dt) {
+    const [near, far] = this.crowd;
     const vx = me.x - e.x;
     const vz = me.z - e.z;
     const l2 = vx * vx + vz * vz || 1;
-    c.n = 0;
+    near.set.n = 0;
+    far.set.n = 0;
     for (const k of this.people) {
       const px = k.x - e.x;
       const pz = k.z - e.z;
-      const far = px * px + pz * pz;
-      if (far > 130 * 130) continue;
+      const dd = px * px + pz * pz;
+      if (dd > far.reach * far.reach) {
+        k.hit = null;
+        continue;
+      }
       // distância até a linha que vai da câmera ao jogador
       const t = clamp((px * vx + pz * vz) / l2, 0, 0.8);
-      const block = Math.hypot(px - vx * t, pz - vz * t) < 1.5 + t * 0.9 || far < 5.3;
+      const block = Math.hypot(px - vx * t, pz - vz * t) < 1.5 + t * 0.9 || dd < 5.3;
       k.fade = clamp((k.fade ?? 0) + (block ? 0.12 : -0.12), 0, 1);
-      if (k.fade < 1) this.put(c, k.x, k.y, k.z, k.look, k.h, 0, k.seed, k.fade);
+      if (k.fade >= 1) continue;
+      let [x, z, look, down] = [k.x, k.z, k.look, 0];
+      if (k.hit) {
+        const h = k.hit;
+        h.on = (h.on ?? 0) + dt;
+        // pula, escorrega e depois volta andando para onde estava
+        const away = smooth(0, 0.55, h.on) * (1 - smooth(2.5, 4.5, h.on)) * (1.3 + h.power * 1.3);
+        x += h.x * away;
+        z += h.z * away;
+        down = Math.max(h.on, 0.01);
+        look = Math.atan2(h.x, h.z);
+        if (h.on > 4.6) k.hit = null;
+      }
+      (dd < near.reach * near.reach && near.set.n < near.set.cap ? near : far).set.put(x, k.y, z, look, k.h, down, k.seed, k.fade);
     }
-    this.flush(c);
-    return hit;
+    near.set.flush();
+    far.set.flush();
   }
 
   reset() {
@@ -1019,6 +592,7 @@ export class Props {
       k.fall = 0;
       k.going = 0;
     }
+    for (const k of this.people) k.hit = null;
     for (const t of this.trees) this.poseTree(t, true);
     for (const k of this.rolling) {
       k.last = { ...k.h.pos };
@@ -1031,6 +605,5 @@ export class Props {
     for (const g of [this.group, this.shade, this.rest, this.back]) g.removeFromParent();
     retire(this.view.renderer, new Set(this.mats));
     for (const g of [...this.geos, ...this.sets]) g.dispose();
-    this.text.dispose();
   }
 }

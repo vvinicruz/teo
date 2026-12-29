@@ -89,7 +89,7 @@ function textAtlas(name, number) {
 /** daqui para longe, em metros, o rival troca para a malha simples. */
 const AFAR = 17;
 
-const DIRT = { serra: [0.8, 0.84, 0.9], mata: [0.2, 0.092, 0.046], chapada: [0.5, 0.28, 0.16] };
+const DIRT = { serra: [0.8, 0.84, 0.9], mata: [0.2, 0.092, 0.046], chapada: [0.5, 0.28, 0.16], rio: [0.3, 0.27, 0.22] };
 
 export class Garage {
   /**
@@ -110,7 +110,7 @@ export class Garage {
     const { G, own, q } = view;
     const model = MODELS[type];
     this.model = model;
-    const defines = { MAP: mapIndex, BLOCKERS: q.blockers, TAPS: q.taps, ...(heads ? { HEADS: 1 } : {}) };
+    const defines = { MAP: mapIndex, BLOCKERS: q.blockers, TAPS: q.taps, ...(heads ? { HEADS: heads } : {}) };
     const bones = model.bones ? { RIG: model.bones } : {};
     this.level = q.tex >= 1024 ? FINE : PLAIN;
     const fragmentShader = bodyFS(model.paint);

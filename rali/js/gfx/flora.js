@@ -225,18 +225,19 @@ export function frond(m, base, a, len, rise, droop, width, q, r, ao0 = 0.5, sway
   }
 }
 
-function palm(seed) {
+/** `trunk` = até que altura vai o tronco; `frond` = tamanho das folhas. */
+function palm(seed, { trunk = 0.735, frond: grow = 1 } = {}) {
   const r = rng(seed);
   const m = new Mesher();
   const b = r.range(-0.1, 0.1);
   const axis = (y) => [b * y * y, y, b * 0.6 * y * y];
   const pts = [];
-  for (let i = 0; i <= 6; i++) pts.push(axis(lerp(-0.03, 0.74, i / 6)));
+  for (let i = 0; i <= 6; i++) pts.push(axis(lerp(-0.03, trunk + 0.005, i / 6)));
   m.tube(pts, [0.022, 0.0165, 0.014, 0.0135, 0.013, 0.0125, 0.017], 8, 0, { ao: (t) => lerp(0.8, 0.5, t), sway: (t) => t * 0.6, vScale: 9 });
-  const top = axis(0.735);
+  const top = axis(trunk);
   for (let k = 0; k < 19; k++) {
     const t = k / 18;
-    frond(m, top, k * 2.39996, r.range(0.34, 0.44), lerp(1.35, -0.1, t), lerp(1.0, 1.0, t), 0.2, 1, r, 0.45, 0.6, 5);
+    frond(m, top, k * 2.39996, r.range(0.34, 0.44) * grow, lerp(1.35, -0.1, t), 1, 0.2, 1, r, 0.45, 0.6, 5);
   }
   return m;
 }
@@ -333,6 +334,12 @@ export function floraModels(mapId) {
       { mesh: broadleaf(23, { blobs: 7, trunk: 0.44, size: 0.23, cards: 24, card: 0.18, up: 0.8 }), box: 1.0 },
       { mesh: palm(9), box: 0.94 },
       { mesh: fern(31), box: 1.9 },
+    ];
+  }
+  if (mapId === 'rio') {
+    return [
+      { mesh: broadleaf(41, { blobs: 8, trunk: 0.4, size: 0.27, cards: 22, card: 0.2, up: 0.55 }), box: 1.14 },
+      { mesh: palm(17, { trunk: 0.84, frond: 0.8 }), box: 0.8 },
     ];
   }
   return [
@@ -455,7 +462,7 @@ function leafAtlas(mapId, size = 1024) {
       };
       for (let k = 0; k < 5; k++) rec(256 + r.range(-20, 20), 510, -Math.PI / 2 + r.range(-0.7, 0.7), 110, 9, 4);
     });
-  } else if (mapId === 'mata') {
+  } else if (mapId === 'mata' || mapId === 'rio') {
     const g = [() => hsl(r.range(78, 104), r.range(42, 62), r.range(17, 32)), () => hsl(r.range(66, 88), r.range(48, 66), r.range(24, 40)), () => hsl(r.range(96, 130), r.range(32, 48), r.range(13, 24))];
     cell(0, () => cluster(120, 92, 25, g));
     cell(1, () => {
@@ -607,7 +614,7 @@ void plant(vec2 uv, vec4 ext, vec3 lp, float tint, bool face, float hue, inout v
     alpha = max(alpha, snow * smoothstep(0.18, 0.42, t.a + clump * 0.25) * step(0.12, t.a + 0.1 * clump));
     rough = mix(0.6, 0.55, snow);
     thin = mix(0.4, 0.75, snow);
-#elif MAP == 1
+#elif MAP == 1 || MAP == 3
     alb *= mix(vec3(0.75, 0.9, 0.8), vec3(1.25, 1.12, 0.8), tint);
     rough = 0.42; thin = 0.9;
 #else
@@ -624,7 +631,7 @@ void plant(vec2 uv, vec4 ext, vec3 lp, float tint, bool face, float hue, inout v
     alb = mix(vec3(0.045, 0.034, 0.03), vec3(0.17, 0.13, 0.11), groove);
     snow = smoothstep(0.56, 0.68, f * 0.75 + max(n.y, 0.0) * 0.8 + max(dot(n, normalize(vec3(0.6, 0.0, -0.8))), 0.0) * 0.16);
     alb = mix(alb, vec3(0.84, 0.88, 0.93), snow);
-#elif MAP == 1
+#elif MAP == 1 || MAP == 3
     alb = mix(vec3(0.05, 0.04, 0.03), vec3(0.22, 0.18, 0.13), groove);
     float moss = smoothstep(0.45, 0.7, f + max(n.y, 0.0) * 0.4);
     alb = mix(alb, vec3(0.09, 0.14, 0.03), moss * 0.8);
@@ -669,7 +676,7 @@ void main() {
   vec3 flatC = vExt.x > 0.5 ? vec3(0.02, 0.4, 0.13) : vec3(0.3, 0.17, 0.1);
   float sss = snow;
   vec3 tint = mix(vec3(0.16, 0.24, 0.08), vec3(1.0, 0.74, 0.55), snow);
-#elif MAP == 1
+#elif MAP == 1 || MAP == 3
   vec3 flatC = vExt.x > 0.5 ? vec3(0.05, 0.42, 0.08) : vec3(0.32, 0.19, 0.11);
   float sss = vExt.x > 0.5 ? 0.6 : 0.0;
   vec3 tint = alb * vec3(2.6, 3.1, 0.9);
@@ -855,7 +862,7 @@ void main() {
   float sss = snow, thin = mix(0.4, 0.75, snow), rough = 0.6;
   vec3 tint = mix(vec3(0.16, 0.24, 0.08), vec3(1.0, 0.74, 0.55), snow);
   vec3 flatC = vec3(0.02, 0.4, 0.13);
-#elif MAP == 1
+#elif MAP == 1 || MAP == 3
   alb *= mix(vec3(0.8, 0.92, 0.85), vec3(1.2, 1.1, 0.85), vIn.y);
   float sss = 0.6, thin = 0.9, rough = 0.5;
   vec3 tint = alb * vec3(2.6, 3.1, 0.9);
@@ -957,9 +964,9 @@ export class Flora {
     this.leaf = leafAtlas(mapId, q.tex >= 1024 ? 1024 : 512);
     const models = floraModels(mapId);
     this.models = models;
-    const defines = { MAP: mapIndex, BLOCKERS: 1, TAPS: 1, MATTE: 1, ...(heads ? { HEADS: 1 } : {}) };
+    const defines = { MAP: mapIndex, BLOCKERS: 1, TAPS: 1, MATTE: 1, ...(heads ? { HEADS: heads } : {}) };
     this.defines = defines;
-    const own = { uLeaf: { value: this.leaf }, uBoxes: { value: models.map((m) => m.box) } };
+    const own = { uLeaf: { value: this.leaf }, uBoxes: { value: [0, 1, 2, 3].map((k) => (models[k] ?? models[0]).box) } };
     this.own = own;
     const mk = (vs, fs, extra = {}, more = {}) => new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms: { ...G, ...own, ...more }, defines, side: THREE.DoubleSide, ...extra,
@@ -986,7 +993,7 @@ export class Flora {
     const quad = new THREE.BufferGeometry();
     quad.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
     quad.setIndex([0, 1, 2, 0, 2, 3]);
-    const farMat = mk(FAR_VS, FAR_FS, {}, { ...shots, uHull: { value: models.flatMap((m, k) => outline(this.geos[k], m.box).map((v) => new THREE.Vector2(...v))) } });
+    const farMat = mk(FAR_VS, FAR_FS, {}, { ...shots, uHull: { value: [0, 1, 2, 3].flatMap((k) => { const i = Math.min(k, models.length - 1); return outline(this.geos[i], models[i].box).map((v) => new THREE.Vector2(...v)); }) } });
     this.midSet = this.instanced(hull, 2400, farMat);
     this.farSet = this.instanced(quad, 7000, farMat);
     this.castMat = mk(CAST_VS, CAST_FS, {}, { uShotS: { value: this.sunShot.texture } });
