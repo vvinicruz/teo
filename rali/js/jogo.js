@@ -10,7 +10,7 @@ import { Driver } from './driver.js';
 import { Entrada } from './entrada.js';
 import { Fantasma, Gravacao } from './fantasma.js';
 import { acrobacia } from './gfx/acrobacia.js';
-import { GHOST, Garage, PAINTS, RIVAL_PAINTS } from './gfx/garage.js';
+import { GHOST, Garage, RIVAL_PAINTS } from './gfx/garage.js';
 import { Fogos } from './gfx/fogos.js';
 import { P, Particles } from './gfx/particles.js';
 import { GUST } from './gfx/sky.js';
@@ -27,6 +27,7 @@ import { doppler } from './som.js';
 import { Filme, Tecnicas } from './tecnicas.js';
 import { buildTrack } from './track.js';
 import { clamp, damp, lerp, smooth, wrapAngle } from './util.js';
+import { aparencia, cor } from './visual.js';
 
 /** deixa a tela respirar entre duas etapas pesadas do carregamento. */
 const breathe = () => new Promise((ok) => {
@@ -49,6 +50,19 @@ const SLOW = 90;
 const PALE = new THREE.Color('#ffffff');
 /** o motor de um rival que não está na pista. */
 const SILENCE = { dist: 1e4, side: 0, rpm: 1000, throttle: 0, doppler: 1 };
+
+/** de onde a câmera olha o veículo no menu. na garagem ela vai de uma ponta à outra, bem perto para não sair da fita; no visual, cada ficha tem o seu lugar. */
+const OLHAR = {
+  inicio: { angle: 2.62, sway: 0.34, height: 0.95, size: 0.84, aim: 0.7 },
+  garagem: { angle: 1.52, sway: 1.08, height: 1.05, size: 0.88, aim: 0.78, rate: 0.42, lens: 72, room: 0.9 },
+  cor: { angle: 2.25, sway: 0.62, height: 1.25, size: 0.88, aim: 0.75, rate: 0.3, lens: 60, room: 0.85 },
+  desenho: { angle: 1.85, sway: 0.55, height: 1.2, size: 0.92, aim: 0.75, rate: 0.3, lens: 72, room: 0.9 },
+  adesivo: { angle: 1.02, sway: 0.42, height: 1.75, size: 0.94, aim: 0.85, rate: 0.3, lens: 66, room: 0.9 },
+  carroceria: { angle: 1.6, sway: 1.1, height: 1.35, size: 0.9, aim: 0.85, rate: 0.36, lens: 72, room: 0.9 },
+  rodas: { angle: 1.62, sway: 0.42, height: 0.42, size: 1, aim: 0.55, rate: 0.3, lens: 78, room: 1 },
+  luz: { angle: 2.05, sway: 0.7, height: 0.75, size: 0.84, aim: 0.5, rate: 0.3, lens: 72, room: 0.9 },
+  nome: { angle: 0.44, sway: 0.24, height: 1.35, size: 0.84, aim: 0.85, rate: 0.35 },
+};
 
 /** quanto de sujeira o veículo já traz na largada e até onde ela chega. */
 const DIRT = { serra: [0.16, 0.62], mata: [0.12, 0.85], chapada: [0.1, 0.7], rio: [-0.5, -0.05] };
@@ -231,21 +245,27 @@ export class Jogo {
   }
 
   look() {
-    const d = this.guarda.data;
-    const paint = PAINTS.find((p) => p.id === d.paint) ?? PAINTS[0];
-    return { ...paint, name: d.name.trim() || 'RALI', num: d.num || '0', model: this.kind.model };
+    const d = { ...this.guarda.data, ...this.trying };
+    const { id, model } = this.kind;
+    return { ...aparencia(d, id, model), name: d.name.trim() || 'RALI', num: d.num || '0', model };
+  }
+
+  /** experimenta no veículo algo do visual, sem guardar. nulo = volta ao que é seu. */
+  dress(patch) {
+    this.trying = patch;
+    this.repaint();
   }
 
   repaint() {
     this.garage?.repaint(0, this.look());
   }
 
-  /** as cores de quem gravou, já desbotadas. */
+  /** as cores de quem gravou, já desbotadas, e mais nada: o fantasma é só um aviso. */
   pale({ paint, model } = {}) {
     const look = this.look();
-    const own = PAINTS.find((p) => p.id === paint) ?? look;
+    const own = paint ? cor(paint) : look;
     const fade = (hex) => `#${new THREE.Color(hex).lerp(PALE, 0.55).getHexString()}`;
-    return { ...look, a: fade(own.a), b: fade(own.b), c: fade(own.c), rim: fade(own.rim), model: model ?? look.model };
+    return { name: look.name, num: look.num, a: fade(own.a), b: fade(own.b), c: fade(own.c), rim: fade(own.rim), model: model ?? look.model };
   }
 
   /** põe na pista o fantasma do seu melhor tempo aqui, se houver um e a pessoa quiser. */
@@ -1010,10 +1030,7 @@ export class Jogo {
     this.inside = false;
     camera.mode = guarda.data.camera;
     if (state === 'menu') {
-      // escolhendo o modelo, a câmera vai de uma ponta à outra, bem perto para não sair da fita; na pintura, fica no nome do aerofólio
-      if (this.scene === 'garagem') camera.orbit(dt, me, track, { angle: 1.52, sway: 1.08, height: 1.05, size: 0.88, aim: 0.78, rate: 0.42, lens: 72, room: 0.9 });
-      else if (this.scene === 'pintura') camera.orbit(dt, me, track, { angle: 0.44, sway: 0.24, height: 1.35, size: 0.84, aim: 0.85, rate: 0.35 });
-      else camera.orbit(dt, me, track, { angle: 2.62, sway: 0.34, height: 0.95, size: 0.84, aim: 0.7 });
+      camera.orbit(dt, me, track, OLHAR[this.scene]);
     } else if (state === 'pausa') {
       camera.orbit(dt, me, track, { angle: 2.72, sway: 0.3, height: 1.2, size: 0.72, aim: 0.6, rate: 0.2 });
     } else if (state === 'fim' || (state === 'corrida' && race.state === 'chegada' && this.ending > 0.7)) {

@@ -2,6 +2,7 @@
 import { TAU, lerp, smooth } from '../util.js';
 import { MOTOS } from './motos.js';
 import { Parts, curve, join } from './parts.js';
+import { kitMoto } from './pecas.js';
 import { CASCO, Corpo, MOTO, OCULTO, OSSO, OSSOS, ROUPA, TORSO, sculptRider } from './rider.js';
 import { turned } from './wheel.js';
 
@@ -67,7 +68,7 @@ const ABAS = {
   wide: (s, t) => lerp(0.094, 0.182, s ** 0.75) * (1 - 0.2 * (2 * t - 1) ** 2) - 0.03 * s * t,
 };
 
-function buildBike(cell, id) {
+function buildBike(cell, id, kit = '') {
   const line = MOTOS[id];
   const has = (k) => !line?.sem?.includes(k);
   const few = cell > 0.024;
@@ -264,7 +265,9 @@ function buildBike(cell, id) {
     });
     p.path(rim, 0.0068, 1, { sides: 6, seg: 1, caps: false });
   }
-  line?.parts(p, few, { blade, hull, fork, both, hold: (b) => p.hold(b), OSSO, M: { PLASTICO, MOTOR, QUADRO, PLACA, BANCO, LANTERNA, VIDRO, BAU, PISCA } });
+  const tools = { blade, hull, fork, both, hold: (b) => p.hold(b), OSSO, M: { PLASTICO, MOTOR, QUADRO, PLACA, BANCO, LANTERNA, VIDRO, BAU, PISCA } };
+  line?.parts(p, few, tools);
+  kitMoto(p, kit, few, tools);
   return join(piloto(cell), p, { bones: true });
 }
 
@@ -294,6 +297,7 @@ const MORE = /* glsl */ `
       else band = max(aa(abs(o.y - 0.9 - o.z * 0.16) - 0.012), aa(abs(o.y - 0.868 - o.z * 0.16) - 0.006));
     }
     alb = mix(uColA, uColB, band);
+    if (uArt > 0.5) { bool up = abs(on.x) < 0.45; alb = estampa((o.z + 0.05) / 1.05, (o.y - 0.68) / 0.36, o.x / 0.1, vec2(o.z, up ? o.x : o.y) * 2.2, up); }
     if (o.y < 0.79 && o.z > 0.53) {
       // canela do garfo clara; para-lama colado na roda, na cor da moto
       bool hug = uForm > 4.5 || (uForm > 0.5 && uForm < 1.5);
@@ -306,6 +310,7 @@ const MORE = /* glsl */ `
       q = vec2(q.x * cos(a) + q.y * sin(a), q.y * cos(a) - q.x * sin(a));
       vec2 u = q / vec2(0.36, 0.046) + 0.5;
       if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) alb = mix(alb, uColC, texture(uText, vec2(u.x * 0.5, 0.25 + u.y * 0.125)).a);
+      alb = colar(alb, (q + vec2(-0.03 * sign(o.x), 0.098)) / 0.14 + 0.5);
     }
   } else if (m < 10.5) {
     // alumínio fundido do motor, das mesas e da balança
@@ -387,6 +392,7 @@ const MORE = /* glsl */ `
     if (h.z > 0.05 && h.y > 0.055 && ax < 0.1) alb = mix(uColB, uColA, aa(abs(ax - 0.045) - 0.012));
     float strap = aa(abs(h.y - 0.006 + min(h.z, 0.0) * 0.06) - 0.019) * step(h.z, 0.085);
     alb = mix(alb, vec3(0.02), strap); coat *= 1.0 - strap; rough = mix(rough, 0.8, strap);
+    if (h.z < 0.0) alb = colar(alb, vec2(-h.x, h.y - 0.062) / 0.115 + 0.5);
     float vent = aa(boxD(vec2(ax, h.y), vec2(0.0, -0.086), vec2(0.04, 0.02), 0.012)) * step(0.14, h.z);
     alb = mix(alb, vec3(0.012) + 0.03 * step(0.5, fract(h.y * 120.0)), vent); coat *= 1.0 - vent;
     if (h.y < -0.098) { alb = vec3(0.015); coat = 0.0; rough = 0.7; }

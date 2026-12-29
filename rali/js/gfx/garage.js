@@ -2,6 +2,7 @@
 import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { montar } from '../modelos.js';
 import { clamp, damp, lerp, smooth } from '../util.js';
+import { adesivo } from '../visual.js';
 import { MOTINHA } from './bike.js';
 import { CARRO } from './car.js';
 import { DEPTH_FS } from './glsl.js';
@@ -10,13 +11,6 @@ import { retire } from './textures.js';
 import { CAMINHONETE } from './truck.js';
 import { RODA_CARRO, WHEEL_DEPTH_VS, WHEEL_VS, wheelFS } from './wheel.js';
 
-export const PAINTS = [
-  { id: 'limao', name: 'limão', a: '#7ed321', b: '#16341a', c: '#f2f5ea', rim: '#f4f4f0' },
-  { id: 'laranja', name: 'laranja', a: '#ff6a13', b: '#20242c', c: '#fff4e4', rim: '#f4f4f0' },
-  { id: 'amarelo', name: 'amarelo', a: '#ffc400', b: '#12306b', c: '#ffffff', rim: '#e9b200' },
-  { id: 'turquesa', name: 'turquesa', a: '#17c3b2', b: '#0d2f47', c: '#fdf6e8', rim: '#f4f4f0' },
-  { id: 'preto', name: 'preto', a: '#1b1d22', b: '#c9a24b', c: '#f3ead6', rim: '#c9a24b' },
-];
 export const RIVAL_PAINTS = [
   { a: '#2546b8', b: '#e8ecf4', c: '#ffffff', rim: '#f0f0ee', num: '27', name: 'azul' },
   { a: '#eceef0', b: '#d3222a', c: '#ffffff', rim: '#2a2c30', num: '14', name: 'branco' },
@@ -31,9 +25,10 @@ const [FINE, PLAIN, RACE, LIGHT] = [0, 1, 2, 3];
 const SHAPES = new Map();
 const KEEP = 18;
 
-function shape(type, id, level) {
-  const key = `${type}/${id}/${level}`;
-  const geo = SHAPES.get(key) ?? MODELS[type].build(MODELS[type].cells[level], id);
+/** `kit` = as peças de carroceria compradas, que entram na mesma malha. */
+function shape(type, id, level, kit) {
+  const key = `${type}/${id}/${level}/${kit}`;
+  const geo = SHAPES.get(key) ?? MODELS[type].build(MODELS[type].cells[level], id, kit);
   SHAPES.delete(key);
   SHAPES.set(key, geo);
   return geo;
@@ -56,8 +51,8 @@ const col = (hex) => {
   return new THREE.Vector3(c.r, c.g, c.b);
 };
 
-/** textos do veículo: nome grande, nome pequeno, número e placa. */
-function textAtlas(name, number) {
+/** textos do veículo: nome grande, nome pequeno, número e placa. e o adesivo, com a borda branca de quem foi recortado. */
+function textAtlas(name, number, badge) {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 512;
@@ -78,6 +73,19 @@ function textAtlas(name, number) {
   fit(name, 256, 352, 490, 58, 800, 8); // nome pequeno
   fit(number, 640, 384, 236, 236, 900); // número da porta
   fit(number, 896, 450, 232, 112, 800, 8); // placa
+  x.save();
+  x.translate(768 + 7, 256 + 7);
+  x.scale(1.14, 1.14);
+  x.lineJoin = 'round';
+  x.lineWidth = 9;
+  x.strokeStyle = '#fff';
+  const art = adesivo(badge).art.map(([color, d]) => [color, new Path2D(d)]);
+  for (const [, d] of art) x.stroke(d);
+  for (const [color, d] of art) {
+    x.fillStyle = color;
+    x.fill(d);
+  }
+  x.restore();
   const t = new THREE.CanvasTexture(c);
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -119,8 +127,9 @@ export class Garage {
     this.cars = looks.map((look, i) => {
       const u = {
         uModel: { value: new THREE.Matrix4() }, uPrevModel: { value: new THREE.Matrix4() }, uText: { value: null },
-        uColA: { value: col(look.a) }, uColB: { value: col(look.b) }, uColC: { value: col(look.c) }, uBrake: { value: 0 }, uLampOn: { value: 0 },
+        uColA: { value: new THREE.Vector3() }, uColB: { value: new THREE.Vector3() }, uColC: { value: new THREE.Vector3() }, uBrake: { value: 0 }, uLampOn: { value: 0 },
         uGhost: { value: 0 }, uSoul: { value: i === GHOST ? 1 : 0 }, uKind: { value: i === GHOST ? 0 : i }, uForm: { value: 0 }, uDirt: { value: 0.1 }, uDirtCol: this.dirt,
+        uArt: { value: 0 }, uBadge: { value: 0 },
       };
       const rig = model.rig ? new model.rig(kind) : null;
       if (rig) Object.assign(u, { uBone: { value: rig.bones }, uBlind: { value: 0 }, uHide: { value: model.hide.map((h) => new THREE.Vector4(...h)) } });
@@ -138,10 +147,10 @@ export class Garage {
       cast.frustumCulled = false;
       this.shade.add(cast);
       const car = {
-        u, mesh, twin, cast, mat, dm, look, rig, text: null, rim: col(look.rim),
+        u, mesh, twin, cast, mat, dm, look, rig, text: null, rim: null,
         wheels: Array.from({ length: pairs }, () => ({ m: new THREE.Matrix4(), p: new THREE.Matrix4() })), first: true,
       };
-      this.setText(car, look.name, look.num);
+      this.dye(car, i);
       this.fit(car, i);
       return car;
     });
@@ -198,11 +207,12 @@ export class Garage {
     const { type, model, kind } = this;
     const { spec, model: id } = montar(type, c.look.model);
     const line = model.lines?.[id];
-    c.id = id;
+    const kit = (c.look.kit ?? []).join('+');
+    c.id = `${id}/${kit}`;
     // só o jogador é visto de perto. o fantasma, nunca
-    c.fine = i === 0 ? shape(type, id, this.level) : null;
-    c.coarse = shape(type, id, RACE);
-    c.light = shape(type, id, LIGHT);
+    c.fine = i === 0 ? shape(type, id, this.level, kit) : null;
+    c.coarse = shape(type, id, RACE, kit);
+    c.light = shape(type, id, LIGHT, kit);
     c.mesh.geometry = c.fine ?? c.coarse;
     c.twin.geometry = c.light;
     c.cast.geometry = c.light;
@@ -210,7 +220,7 @@ export class Garage {
     c.lamp = line?.lamp ?? model.lamp;
     c.tail = line?.tail ?? model.tail;
     c.foot = line?.foot ?? model.foot;
-    c.style = line?.rim ?? 0;
+    c.style = c.look.style ?? line?.rim ?? 0;
     c.tyre = spec.wheel;
     c.size = spec.wheel / kind.spec.wheel;
     // o rival anda com a física do modelo de fábrica: as rodas dele vão para onde ficam as deste desenho
@@ -218,11 +228,12 @@ export class Garage {
     c.shift = rival ? [spec.half - kind.spec.half, spec.front - kind.spec.front, kind.spec.rear - spec.rear] : [0, 0, 0];
   }
 
-  /** troca o modelo do carro `i`. só as malhas mudam: os shaders são os mesmos, então não engasga. */
-  refit(i, model) {
+  /** troca o modelo ou as peças de carroceria do carro `i`. só as malhas mudam: os shaders são os mesmos, então não engasga. */
+  refit(i, look) {
     const c = this.cars[i];
-    if (c.id === model) return;
-    c.look = { ...c.look, model };
+    c.look = look;
+    c.style = look.style ?? this.model.lines?.[look.model]?.rim ?? 0;
+    if (c.id === `${look.model}/${(look.kit ?? []).join('+')}`) return;
     this.fit(c, i);
     c.first = true;
     if (i === 0) this.view.own.uFoot.value.set(...c.foot);
@@ -240,22 +251,33 @@ export class Garage {
     }
   }
 
-  setText(car, name, num) {
-    car.text?.dispose();
-    car.text = textAtlas(name, num);
-    car.u.uText.value = car.text;
+  /** cores, desenho, adesivo, textos, rodas e a luz embaixo do carro `i`. */
+  dye(c, i) {
+    const { u, look } = c;
+    const { name, num, badge = 'nenhum' } = look;
+    u.uColA.value.copy(col(look.a));
+    u.uColB.value.copy(col(look.b));
+    u.uColC.value.copy(col(look.c));
+    u.uArt.value = look.art ?? 0;
+    u.uBadge.value = badge === 'nenhum' ? 0 : 1;
+    c.rim = col(look.rim);
+    const words = `${name}|${num}|${badge}`;
+    if (c.words !== words) {
+      c.words = words;
+      c.text?.dispose();
+      c.text = textAtlas(name, num, badge);
+      u.uText.value = c.text;
+    }
+    if (i === 0) {
+      const n = look.glow ? col(look.glow) : null;
+      this.view.own.uNeon.value.set(n?.x ?? 0, n?.y ?? 0, n?.z ?? 0, n ? 1.6 / (this.view.light?.preset.exposure ?? 1) : 0);
+    }
   }
 
-  /** troca a pintura no menu, e o modelo quando for outro. */
+  /** troca a aparência no menu, e o modelo quando for outro. */
   repaint(i, look) {
-    this.refit(i, look.model);
-    const c = this.cars[i];
-    c.look = look;
-    c.u.uColA.value.copy(col(look.a));
-    c.u.uColB.value.copy(col(look.b));
-    c.u.uColC.value.copy(col(look.c));
-    c.rim = col(look.rim);
-    this.setText(c, look.name, look.num);
+    this.refit(i, look);
+    this.dye(this.cars[i], i);
   }
 
   /** ponto do mundo preso ao veículo `i`, na pose `c`: [direita, altura, frente] em metros. */

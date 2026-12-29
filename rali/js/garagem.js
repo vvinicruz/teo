@@ -1,13 +1,12 @@
-/** a página da garagem: escolher e comprar veículos, melhorar as peças na oficina e pintar. */
+/** a página da garagem: escolher e comprar veículos, melhorar as peças na oficina e mudar o visual. */
 import { completo, dinheiro } from './caixa.js';
-import { PAINTS } from './gfx/garage.js';
-import { cleanName, cleanNumber } from './guarda.js';
 import { EXTRAS, MODELOS, NIVEL_MAX, PECAS, instalados, modelo, montar, niveis } from './modelos.js';
 import { barras } from './provas.js';
 import { make } from './svg.js';
+import { Vitrine } from './vitrine.js';
 
 export class Garagem {
-  /** `act` = o que muda no jogo: look (só olhar um modelo), buy, tune, paint, tap, scene (de onde a câmera olha). */
+  /** `act` = o que muda no jogo: look (só olhar um modelo), buy, tune, dress (experimentar o visual), levar, tap, scene (de onde a câmera olha). */
   constructor($, guarda, caixa, act) {
     this.$ = $;
     this.guarda = guarda;
@@ -29,7 +28,7 @@ export class Garagem {
     });
     this.parts = PECAS.map((p, i) => this.part(p, i));
     this.extras = EXTRAS.map((p, i) => this.extra(p, i));
-    this.paints();
+    this.vitrine = new Vitrine($, guarda, caixa, { tap: act.tap, dress: act.dress, scene: act.scene, levar: act.levar, foot: () => this.foot() });
   }
 
   get type() {
@@ -66,10 +65,11 @@ export class Garagem {
 
   open(tab) {
     this.tab = tab;
-    this.act.scene(tab === 'pintura' ? 'pintura' : 'garagem');
+    this.vitrine.drop();
+    this.act.scene('garagem');
     for (const i of this.$('#garagem-abas').querySelectorAll('input')) i.checked = i.value === tab;
     for (const a of this.$('[data-pagina="garagem"]').querySelectorAll('[data-aba]')) a.hidden = a.dataset.aba !== tab;
-    // na oficina e na pintura quem aparece é o seu
+    // na oficina e no visual quem aparece é o seu
     if (tab !== 'veiculos') this.pick(this.guarda.data.models[this.type]);
     this.$('[data-pagina="garagem"] .rolagem').scrollTop = 0;
     this.refresh();
@@ -78,6 +78,7 @@ export class Garagem {
   refresh() {
     if (this.tab === 'veiculos') this.models();
     if (this.tab === 'oficina') this.shop();
+    if (this.tab === 'visual') this.vitrine.open();
     this.foot();
   }
 
@@ -220,6 +221,14 @@ export class Garagem {
 
   foot() {
     const go = this.$('#garagem-acao');
+    const dress = this.tab === 'visual' ? this.vitrine.sale : null;
+    if (dress) {
+      const { item, rival, short } = dress;
+      go.dataset.faz = 'comprar';
+      go.disabled = !!rival || short > 0;
+      go.textContent = rival ? `vença ${rival.name} na história` : short > 0 ? `faltam ${dinheiro(short)}` : `comprar por ${dinheiro(item.price)}`;
+      return;
+    }
     const m = modelo(this.type, this.seen);
     const short = m.price - this.caixa.saldo;
     const sale = this.tab === 'veiculos' && !this.guarda.owns(m.id);
@@ -230,55 +239,12 @@ export class Garagem {
   }
 
   buy() {
+    if (this.tab === 'visual') {
+      this.vitrine.buy();
+      return;
+    }
     if (!this.caixa.comprar(this.seen)) return;
     this.act.buy(this.seen);
     this.refresh();
-  }
-
-  // ------------------------------------------------------------------ pintura
-
-  paints() {
-    const box = this.$('#pinturas');
-    const { data } = this.guarda;
-    for (const p of PAINTS) {
-      const l = make('label', 'pintura');
-      const i = Object.assign(make('input'), { type: 'radio', name: 'pintura', value: p.id, checked: p.id === data.paint });
-      i.addEventListener('change', () => {
-        this.act.tap();
-        this.guarda.set({ paint: p.id });
-        this.act.paint();
-      });
-      const s = make('span', 'amostra');
-      s.style.setProperty('--a', p.a);
-      s.style.setProperty('--b', p.b);
-      l.append(i, s, make('span', '', p.name));
-      box.append(l);
-    }
-    const name = this.$('#nome');
-    const num = this.$('#numero');
-    name.value = data.name;
-    num.value = data.num;
-    let t = 0;
-    const save = () => {
-      clearTimeout(t);
-      t = setTimeout(() => {
-        this.guarda.set({ name: name.value.trim() || 'RALI', num: num.value || '0' });
-        this.act.paint();
-      }, 180);
-    };
-    name.addEventListener('input', () => {
-      const at = name.selectionStart;
-      name.value = cleanName(name.value);
-      name.setSelectionRange(at, at);
-      save();
-    });
-    num.addEventListener('input', () => {
-      num.value = cleanNumber(num.value);
-      save();
-    });
-    this.$('#form-garagem').addEventListener('submit', (e) => {
-      e.preventDefault();
-      document.activeElement?.blur();
-    });
   }
 }

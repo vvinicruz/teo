@@ -21,7 +21,7 @@ function ponteira(p, few, pts, r = 0.048) {
 }
 
 /** bolha: a chapa transparente e a borda dela. `line` = [altura, frente, meia largura], de baixo para cima. */
-function bolha(p, few, { VIDRO }, line, curve = 0.1) {
+export function bolha(p, few, { VIDRO }, line, curve = 0.1) {
   const k = few ? 4 : 10;
   p.sheet(line.map(([y, z, w]) => Array.from({ length: k + 1 }, (_, j) => {
     const u = (j / k) * 2 - 1;

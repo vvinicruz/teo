@@ -25,6 +25,10 @@
 <link rel="modulepreload" href="js/som.js">
 <link rel="modulepreload" href="js/veiculos.js">
 <link rel="modulepreload" href="js/modelos.js">
+<link rel="modulepreload" href="js/visual.js">
+<link rel="modulepreload" href="js/rivais.js">
+<link rel="modulepreload" href="js/vitrine.js">
+<link rel="modulepreload" href="js/gfx/pecas.js">
 <link rel="modulepreload" href="js/util.js">
 <link rel="modulepreload" href="js/conquistas.js">
 <link rel="modulepreload" href="vendor/three-0.187.0.min.js">
@@ -234,7 +238,7 @@ de mão</button>
       <fieldset class="abas soltas" id="garagem-abas"><legend class="so-leitor">o que você quer mexer</legend>
         <label><input type="radio" name="aba" value="veiculos" checked><span>veículos</span></label>
         <label><input type="radio" name="aba" value="oficina"><span>oficina</span></label>
-        <label><input type="radio" name="aba" value="pintura"><span>pintura</span></label>
+        <label><input type="radio" name="aba" value="visual"><span>visual</span></label>
       </fieldset>
       <div class="rolagem">
         <div class="aba" data-aba="veiculos">
@@ -250,9 +254,11 @@ de mão</button>
           <div class="titulo"><h3>mais força</h3></div>
           <ul id="extras"></ul>
         </div>
-        <form class="aba" data-aba="pintura" id="form-garagem" hidden>
-          <fieldset id="pinturas"><legend>pintura</legend></fieldset>
-          <div class="campos">
+        <form class="aba" data-aba="visual" id="form-garagem" hidden>
+          <fieldset id="fichas"><legend class="so-leitor">o que você quer mudar</legend></fieldset>
+          <p id="vitrine-frase" class="apoio"></p>
+          <div id="vitrine"></div>
+          <div class="campos" id="campos" hidden>
             <label><span data-veiculo="tag">nome no aerofólio</span><input id="nome" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"></label>
             <label>número<input id="numero" type="text" inputmode="numeric" maxlength="2" autocomplete="off" enterkeyhint="done"></label>
           </div>

@@ -182,17 +182,25 @@ export const RODA_CARRO = {
     ],
     faces: [[[0.198, W * 0.42], [0.14, W * 0.62], [0.075, W * 0.72], [0.0001, W * 0.74]]],
   }),
-  face: /* glsl */ `    // três desenhos: oito raios grossos, cinco pontas de estrela e doze raios finos em v
+  face: /* glsl */ `    // cinco desenhos: oito raios grossos, cinco pontas de estrela, doze raios finos em v, disco com furos na beira e favo
     float r = vM.y;
     float many = vS < 0.5 ? 8.0 : vS < 1.5 ? 5.0 : 12.0;
     float a = abs(fract(vT.x * many) - 0.5) / many * TAU * r;
     float wide = vS < 0.5 ? mix(0.021, 0.03, smoothstep(0.17, 0.05, r)) : vS < 1.5 ? mix(0.024, 0.046, smoothstep(0.19, 0.06, r)) : 0.0115;
     if (vS > 1.5) a = abs(abs(fract(vT.x * 12.0) - 0.5) / 12.0 * TAU * r - 0.05 * smoothstep(0.04, 0.19, r) * 0.55);
     float spoke = smoothstep(wide + 0.003, wide - 0.003, a);
+    float full = 0.36;
+    if (vS > 3.5) {
+      vec2 k = abs(fract(vT.x * 11.0 + vec2(r, -r) * 27.0) - 0.5);
+      spoke = smoothstep(0.36, 0.4, max(k.x, k.y)); a = 1.0; full = 0.42;
+    } else if (vS > 2.5) {
+      float d = length(vec2(r - 0.152, (fract(vT.x * 12.0) - 0.5) / 12.0 * TAU * r));
+      spoke = smoothstep(0.011, 0.014, d); a = smoothstep(0.02, 0.011, d) + smoothstep(0.006, 0.0, abs(r - 0.118)); full = 0.93;
+    }
     spoke = max(spoke, smoothstep(0.052, 0.046, r));
     spoke = max(spoke, smoothstep(0.178, 0.184, r));
-    float edge = smoothstep(wide - 0.009, wide, a) * spoke;
-    float cover = mix(spoke, 0.36 + 0.64 * smoothstep(0.17, 0.045, r), spin);
+    float edge = vS > 2.5 ? clamp(a, 0.0, 1.0) * spoke * step(vS, 3.5) : smoothstep(wide - 0.009, wide, a) * spoke;
+    float cover = mix(spoke, full + (1.0 - full) * smoothstep(0.17, 0.045, r), spin);
     vec3 disc = mix(vec3(0.02), vec3(0.2, 0.19, 0.18), smoothstep(0.15, 0.14, r) * smoothstep(0.05, 0.06, r) * 0.7);
     alb = mix(disc, vC.rgb, cover);
     rough = mix(0.6, 0.35, cover); ao = mix(0.35, 1.0, cover);

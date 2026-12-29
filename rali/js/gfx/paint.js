@@ -61,6 +61,84 @@ float crust(vec3 o, vec3 n, float bias) {
 `;
 
 /**
+ * desenhos comprados na garagem, os mesmos para os três tipos de veículo. u = de trás (-1) para a frente (1), v = da soleira (0)
+ * à cintura (1), w = de lado a lado (-1 a 1), q = o mesmo ponto em metros, up = a chapa olha para cima.
+ */
+const ESTAMPA = /* glsl */ `
+uniform float uArt, uBadge;
+float hash1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
+vec3 estampa(float u, float v, float w, vec2 q, bool up) {
+  int k = int(uArt + 0.5);
+  float b = 0.0, c = 0.0;
+  if (k == 2) {
+    // faixas de corrida: duas largas por cima e uma embaixo, dos lados
+    b = up ? aa(abs(abs(w) - 0.25) - 0.13) : aa(abs(v - 0.13) - 0.09);
+    c = up ? 0.0 : aa(abs(v - 0.27) - 0.02);
+  } else if (k == 3) {
+    // meio a meio: corte inclinado, com um filete claro
+    float d = up ? u + 0.18 : u + (v - 0.5) * 0.42 + 0.18;
+    b = aa(d);
+    c = aa(abs(d - 0.05) - 0.02);
+  } else if (k == 4) {
+    // xadrez que se desfaz para a frente
+    vec2 g = q / 0.115, i = floor(g);
+    float few = clamp(0.5 - u * 0.95, 0.0, 1.0);
+    b = mod(i.x + i.y, 2.0) * step(hash1(i.x * 7.0 + i.y * 31.0), few);
+    b = mix(b, 0.5 * few, smoothstep(0.35, 1.1, fwidth(g.x) + fwidth(g.y)));
+  } else if (k == 5) {
+    // raio de ponta a ponta, mais grosso atrás
+    float f = fract(u * 1.35 + 0.1);
+    float line = f < 0.7 ? mix(0.4, 0.82, f / 0.7) : mix(0.82, 0.4, (f - 0.7) / 0.3);
+    float d = abs(up ? w - (line - 0.6) * 2.2 : v - line) - mix(0.2, 0.05, clamp(u * 0.5 + 0.5, 0.0, 1.0));
+    b = aa(d);
+    c = aa(abs(d - 0.05) - 0.018);
+  } else if (k == 6) {
+    // chamas que nascem na frente e se esticam para trás
+    float n = texture(uNoise, vec2(u * 0.3, v * 0.2 + w * 0.17)).r;
+    float t = abs(fract((up ? w * 1.7 + 0.5 : v * 1.9) + (n - 0.5) * 1.2) - 0.5) * 2.0;
+    float d = 0.84 - 1.75 * pow(1.0 - t, 1.6) * (0.3 + n) - u;
+    b = aa(d);
+    c = aa(abs(d - 0.035) - 0.018);
+  } else if (k == 7) {
+    // camuflada em três tons
+    float n = texture(uNoise, q * 0.21).r, m = texture(uNoise, q * 0.25 + 0.41).r;
+    vec3 t = mix(uColA, mix(uColA, uColB, 0.55) * 0.62, smoothstep(0.51, 0.53, m));
+    return mix(t, uColB, smoothstep(0.53, 0.55, n));
+  } else if (k == 8) {
+    // geada: pontas de gelo que sobem da soleira
+    float x = q.x * 4.4, y = q.x * 7.7 + 0.35, e = up ? 1.0 - abs(w) : v;
+    float d = e - (0.16 + (up ? 0.34 : 0.7) * hash1(floor(x))) * (1.0 - abs(fract(x) - 0.5) * 2.0);
+    float g = e - (0.08 + (up ? 0.18 : 0.36) * hash1(floor(y) + 50.0)) * (1.0 - abs(fract(y) - 0.5) * 2.0);
+    b = aa(d * 0.2);
+    c = aa(g * 0.2);
+  } else if (k == 9) {
+    // o calçadão de copacabana
+    float f = (q.y + 0.05 * sin(q.x * 10.5)) / 0.17, e = fwidth(f) * 0.75 + 1e-4;
+    b = mix(1.0 - smoothstep(-e, e, abs(fract(f) - 0.5) - 0.25), 0.5, smoothstep(0.5, 1.2, e));
+  } else if (k == 10) {
+    // malhada de boi
+    b = smoothstep(0.515, 0.53, texture(uNoise, q * 0.24 + 0.23).r);
+  } else if (k == 11) {
+    // onça: rosetas partidas
+    float n = texture(uNoise, q * 0.28).r + 0.5 * texture(uNoise, q * 0.65 + 0.3).g, f = fract(n * 5.0);
+    b = smoothstep(0.42, 0.5, f) * smoothstep(0.86, 0.78, f) * 0.94;
+  } else if (k == 12) {
+    // vento: riscos que afinam para a frente
+    float r = (up ? w * 4.5 : v * 6.5) + 40.0, i = floor(r), e = 0.75 * fwidth(r) + 1e-4;
+    float d = abs(fract(r) - 0.5) - (0.2 + 0.26 * hash1(i + 9.0)) * clamp((1.7 * hash1(i) - 0.75 - u) * 1.3, 0.0, 1.0);
+    b = 1.0 - smoothstep(-e, e, d);
+  }
+  return mix(mix(uColA, uColB, b), uColC, c);
+}
+/** o adesivo escolhido, por cima da tinta. t = o quadrado dele, de 0 a 1. */
+vec3 colar(vec3 alb, vec2 t) {
+  if (uBadge < 0.5 || t.x <= 0.0 || t.x >= 1.0 || t.y <= 0.0 || t.y >= 1.0) return alb;
+  vec4 e = texture(uText, vec2(0.75 + t.x * 0.125, 0.25 + t.y * 0.25));
+  return mix(alb, pow(min(e.rgb / max(e.a, 0.004), 1.0), vec3(2.2)), e.a);
+}
+`;
+
+/**
  * pintura de um veículo. `base` = o que vai na lataria (material 0); `more` = materiais só dele, do 9 em diante;
  * `dirt` = até que altura e a partir de onde a sujeira gruda.
  */
@@ -71,6 +149,7 @@ in vec3 vP; in vec3 vN; in vec3 vO; in vec3 vON; in vec2 vT; in vec2 vM;
 uniform sampler2D uText;
 uniform vec3 uColA, uColB, uColC;
 uniform float uBrake, uLampOn, uGhost, uSoul, uKind, uForm;
+uniform vec4 uNeon; // a luz embaixo do carro do jogador, que também sobe um pouco pela lataria
 ${grime(dirt)}
 // o teto evita um fio aceso na beira de cada "if", onde o vizinho não calculou a mesma conta
 float aa(float d) { float w = min(fwidth(d) * 0.75, 0.05) + 1e-5; return 1.0 - smoothstep(-w, w, d); }
@@ -91,6 +170,7 @@ vec3 relief(vec3 N, float h) {
   return normalize(abs(det) * N - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * FXV(FX_NORMAIS));
 }
 float seg(vec2 p, vec2 a, vec2 b) { vec2 ab = b - a; return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0)); }
+${ESTAMPA}
 void main() {
   if (uGhost > 0.0 && ign(gl_FragCoord.xy) < uGhost) discard;
   fxBegin(vP);
@@ -172,6 +252,7 @@ ${more}
 #ifdef HEADS
   col += headlights(vP, N, V, alb, rough) * uHeadOn * step(0.0, 1.0 - m * 0.0) * 0.6;
 #endif
+  if (uKind < 0.5) col += uNeon.rgb * uNeon.a * (alb * 0.8 + 0.03) * smoothstep(0.75, 0.2, o.y) * (0.45 - 0.55 * normalize(vN).y) * (1.0 - glass);
   emitPixel(col, gFrac, N, vP);
 }
 `.replace('N0_()', 'normalize(vN)');

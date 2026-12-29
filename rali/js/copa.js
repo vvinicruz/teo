@@ -1,12 +1,13 @@
 /** a página do campeonato: as escolhas antes da primeira etapa, a classificação entre uma e outra e o pódio no fim. */
 import { dinheiro } from './caixa.js';
 import { PONTOS, premios, somar } from './campeonato.js';
-import { PAINTS, RIVAL_PAINTS } from './gfx/garage.js';
+import { RIVAL_PAINTS } from './gfx/garage.js';
 import { LEVELS } from './race.js';
 import { MAPS } from './routes.js';
 import { copa as desenho, taca } from './selos.js';
 import { make } from './svg.js';
 import { VEICULOS } from './veiculos.js';
+import { cor } from './visual.js';
 
 const LUGAR = ['campeão', 'vice-campeão', 'terceiro lugar', 'quarto lugar'];
 /** "da serra gelada", "da mata fechada", "da chapada", "do rio de janeiro". */
@@ -138,7 +139,7 @@ export class PaginaCopa {
 
   standing(over) {
     const { name, paint } = this.guarda.data;
-    const own = PAINTS.find((p) => p.id === paint);
+    const own = cor(paint);
     const rows = somar(this.copa.of(this.map.id).now.runs);
     const mine = rows.find((r) => r.i === 0).points;
     const tied = rows.filter((r) => r.points === mine).length > 1;

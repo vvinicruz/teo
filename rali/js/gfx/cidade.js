@@ -84,11 +84,12 @@ precision highp float; precision highp int; precision highp sampler2DShadow;
 ${BASE}${SKY}${LIGHT}${HEAD}${OUT}${GRID}${SUNNY}
 in vec3 vP; in vec3 vN; in vec2 vQ;
 uniform sampler2D uSide, uSideN, uRoad, uRoadN, uTrail;
-uniform vec4 uTrailC, uCarA[4], uFoot;
+uniform vec4 uTrailC, uCarA[4], uFoot, uNeon;
 uniform float uWet;
 vec2 slope(vec4 n) { return (n.rg * 2.0 - 1.0) * 1.6; }
 float aa(float d, float w) { return 1.0 - smoothstep(-w, w, d); }
-/** sombra de contato embaixo de cada carro. */
+/** sombra de contato embaixo de cada carro, e a luz colorida do carro do jogador. */
+float gNeon = 0.0;
 float under(vec3 P) {
   float k = 1.0;
   for (int i = 0; i < 4; i++) {
@@ -99,6 +100,7 @@ float under(vec3 P) {
       vec2 b = abs(l) - uFoot.xy;
       float o = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0);
       k = min(k, mix(1.0, 0.2 + 0.8 * smoothstep(-uFoot.z, uFoot.w, o), exp(-max(-q.y, 0.0) * 2.0)));
+      if (i == 0) gNeon = uNeon.a * exp(-max(o, 0.0) * 2.6 - max(-q.y, 0.0) * 1.2);
     }
   }
   return k;
@@ -202,6 +204,7 @@ void main() {
 #ifdef HEADS
   col += headlights(vP, n, V, alb, rough) * uHeadOn;
 #endif
+  col += uNeon.rgb * gNeon * (alb * 0.9 + 0.1);
   emitPixel(col, gFrac, n, vP);
 }
 `;
@@ -296,6 +299,7 @@ void main() {
 #ifdef HEADS
   col += headlights(vP, n, V, alb, rough) * uHeadOn;
 #endif
+  col += uNeon.rgb * gNeon * (alb * 0.9 + 0.1);
   emitPixel(col, gFrac, n, vP);
 }
 `;

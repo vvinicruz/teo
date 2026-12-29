@@ -3,6 +3,7 @@ import { clamp, lerp } from '../util.js';
 import { CARROS } from './carros.js';
 import { dobra } from './dobra.js';
 import { Parts, join } from './parts.js';
+import { kitCarro } from './pecas.js';
 import { box, polygon, sculpt, smax, smin } from './sculpt.js';
 
 const WF = 1.27;
@@ -64,9 +65,9 @@ const lataria = (cell) => {
 };
 
 /** números de material: 0 lataria, 1 plástico preto, 2 aerofólio, 3 placa, 4 lente de farol, 5 metal, 6 borracha, 7 cor da lataria lisa. */
-function buildCar(cell, id) {
+function buildCar(cell, id, kit = '') {
   const line = CARROS[id];
-  const has = (k) => !line?.sem?.includes(k);
+  const has = (k) => !line?.sem?.includes(k) && !(k === 'asa' && kit.includes('asa'));
   const s = lataria(cell);
   const p = new Parts();
   p.plain = cell > 0.06;
@@ -103,10 +104,12 @@ function buildCar(cell, id) {
   p.tube([-0.2, 0.945, 0.74], [-0.6, 1.0, 0.6], 0.007, 0.005, 1, 5);
   // piso escuro por baixo
   p.bevel([0, 0.3, 0.02], [0.52, 0.03, 1.7], 0.01, 6);
-  if (!line) return join([{ s }], p);
+  const few = cell > 0.04;
   const extra = new Parts();
   extra.plain = p.plain;
-  line.parts(extra, cell > 0.04);
+  kitCarro(p, extra, kit, few, id);
+  if (!line) return join([{ s }], p, { extra });
+  line.parts(extra, few, kit);
   return join([{ s }], p, { bend: dobra(FORMA, line), extra });
 }
 
@@ -161,6 +164,7 @@ const PAINT = /* glsl */ `
       band = max(band, aa(o.y - 0.44));
     }
     alb = mix(uColA, uColB, band);
+    if (uArt > 0.5) alb = estampa(o.z / 1.9, (o.y - 0.36) / 0.57, o.x / 0.72, vec2(abs(on.z) > 0.6 && !side ? o.z + o.y : o.z, side ? o.y : o.x), !side);
     // números nas portas, no capô e no teto
     vec4 ink = vec4(0.0);
     if (side && ax > 0.6) {
@@ -177,6 +181,9 @@ const PAINT = /* glsl */ `
       t = vec2(1.0 - t.x, 1.0 - t.y);
       alb = mix(alb, uColC, aa(boxD(vec2(o.x, o.z), vec2(0.0, 1.55), vec2(0.17, 0.12), 0.02)) * step(1.42, o.z) * 0.0);
     }
+    // adesivo: atrás da porta, no capô (para quem olha de frente) e no teto (para quem vem atrás)
+    if (side) alb = colar(alb, vec2(sign(o.x) * -(o.z + 0.64), o.y - 0.71) / 0.28 + 0.5);
+    else if (top) alb = colar(alb, o.y > 1.25 ? vec2(-o.x, o.z + 0.72) / 0.62 + 0.5 : vec2(o.x, 1.43 - o.z) / 0.42 + 0.5);
     // vidros
     vec2 c1 = s;
     float w1 = quadD(c1, vec2(0.52, 0.975), vec2(0.095, 1.295), vec2(-0.335, 1.31), vec2(-0.335, 0.965)) ;

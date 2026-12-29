@@ -240,7 +240,7 @@ export class View {
     this.mirrorCam.matrixAutoUpdate = false;
     this.own = {
       uMirror: { value: null }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorP: v4(), uTrail: { value: this.trails.rt.texture },
-      uTrailC: { value: this.trails.info }, uCarA: list4(4), uFoot: v4(), uWet: { value: 0 },
+      uTrailC: { value: this.trails.info }, uCarA: list4(4), uFoot: v4(), uNeon: v4(), uWet: { value: 0 },
     };
     this.invVP = new THREE.Matrix4();
     this.vp = new THREE.Matrix4();

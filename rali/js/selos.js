@@ -5,6 +5,13 @@ const METAL = { 1: 'ouro', 2: 'prata', 3: 'bronze' };
 /** como cada colocação é dita. */
 export const TACA = { 1: 'taça de ouro', 2: 'taça de prata', 3: 'taça de bronze' };
 
+/** desenho de cada veículo de lado: traços e rodas [x, y, raio]. */
+export const PERFIL = {
+  carro: ['M3 17.6v-5l3.4-1.3 4.8-5.1h11.2l6 5.1 6.6 1.2c1.2.3 2 1.1 2 2.2v2.9M13.8 18h11.8M12.6 11.3h12.6M3.2 6.4h5.2M5.4 6.6v4.6', [10, 18, 3.4], [29.4, 18, 3.4]],
+  caminhonete: ['M2.6 17.4v-6.2h15.2V4.6h8.4l4.8 6.5 5.4 1.1c.9.2 1.4.8 1.4 1.7v3.5M14 18h12M17.8 11.2h12.6M14.4 11V5.4', [9.8, 18, 3.9], [30.2, 18, 3.9]],
+  moto: ['M8.6 16.6l8.2-1.4h6.4l4-8.4M26.4 4.4l5 12.2M23.8 4.6l3.4-.6M6 8.4l10.4 1.5 8.8-1.3M29.2 9.8l6.4.7M16.8 15.2l1.2-5.1', [8.6, 16.6, 5], [31.4, 16.6, 5]],
+};
+
 /** a taça de uma colocação. sem colocação de pódio, fica só o contorno do lugar vago. */
 export function taca(place, cls = 'taca') {
   const metal = METAL[place];

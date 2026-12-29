@@ -11,20 +11,13 @@ import { modelo } from './modelos.js';
 import { fitRoute } from './painel.js';
 import { LEVELS } from './race.js';
 import { HAZARDS, MAPS, findRoute } from './routes.js';
-import { TACA, copa as trofeu, selo, taca } from './selos.js';
+import { PERFIL, TACA, copa as trofeu, selo, taca } from './selos.js';
 import { make, svg } from './svg.js';
 import { TECNICAS, lineOf } from './tecnicas.js';
 import { FROTA, VEICULOS } from './veiculos.js';
 
 const km = (m) => `${(m / 1000).toFixed(1).replace('.', ',')} km`;
 const ORDINAL = ['1º', '2º', '3º', '4º'];
-/** desenho de cada veículo de lado: traços e rodas [x, y, raio]. */
-const PERFIL = {
-  carro: ['M3 17.6v-5l3.4-1.3 4.8-5.1h11.2l6 5.1 6.6 1.2c1.2.3 2 1.1 2 2.2v2.9M13.8 18h11.8M12.6 11.3h12.6M3.2 6.4h5.2M5.4 6.6v4.6', [10, 18, 3.4], [29.4, 18, 3.4]],
-  caminhonete: ['M2.6 17.4v-6.2h15.2V4.6h8.4l4.8 6.5 5.4 1.1c.9.2 1.4.8 1.4 1.7v3.5M14 18h12M17.8 11.2h12.6M14.4 11V5.4', [9.8, 18, 3.9], [30.2, 18, 3.9]],
-  moto: ['M8.6 16.6l8.2-1.4h6.4l4-8.4M26.4 4.4l5 12.2M23.8 4.6l3.4-.6M6 8.4l10.4 1.5 8.8-1.3M29.2 9.8l6.4.7M16.8 15.2l1.2-5.1', [8.6, 16.6, 5], [31.4, 16.6, 5]],
-};
-
 /** resumo dos obstáculos do percurso, sem repetir. */
 function hazardsOf(route) {
   const seen = new Map();
@@ -36,7 +29,7 @@ function hazardsOf(route) {
 const FOLHAS = ['percursos', 'campeonato', 'trofeus', 'garagem', 'manobras', 'ajustes', 'tecnicas'];
 
 export class Menu {
-  /** `act` = o que cada botão faz: pick, start, stage, view, change, vehicle, look, buy, tune, paint, resume, restart, valer, copa, quit, home, film, toggle, all. */
+  /** `act` = o que cada botão faz: pick, start, stage, view, change, vehicle, look, buy, tune, dress, levar, resume, restart, valer, copa, quit, home, film, toggle, all. */
   constructor(root, guarda, caixa, copa, act) {
     this.root = root;
     this.guarda = guarda;
@@ -48,8 +41,12 @@ export class Menu {
     this.trail = [];
     this.$ = (sel) => root.querySelector(sel);
     this.garagem = new Garagem(this.$, guarda, caixa, {
-      tap: act.tap, paint: act.paint, look: act.look,
+      tap: act.tap, dress: act.dress, look: act.look,
       scene: (name) => this.page === 'garagem' && act.scene(name),
+      levar: () => {
+        act.levar();
+        this.dress();
+      },
       buy: (id) => {
         act.buy(id);
         this.dress();

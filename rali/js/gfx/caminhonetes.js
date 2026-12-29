@@ -13,7 +13,7 @@ export function estepe(p, few, at, lean, face = -1) {
 }
 
 /** barra de luz: moldura preta e a fileira de lentes. */
-function barra(p, few, y, z, half, n, h = 0.034) {
+export function barra(p, few, y, z, half, n, h = 0.034) {
   p.bevel([0, y, z], [half, h + 0.014, 0.034], 0.014, 1);
   const w = (half - 0.02) / n;
   for (let i = 0; i < n; i++) p.bevel([(i * 2 + 1 - n) * w, y, z + 0.03], [w - 0.008, h, 0.01], 0.006, 4);

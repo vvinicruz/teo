@@ -3,6 +3,7 @@ import { TAU, clamp, lerp } from '../util.js';
 import { CAMINHONETES, estepe } from './caminhonetes.js';
 import { dobra } from './dobra.js';
 import { Parts, join } from './parts.js';
+import { kitCaminhonete } from './pecas.js';
 import { box, polygon, sculpt, smax, smin } from './sculpt.js';
 import { turned } from './wheel.js';
 
@@ -64,7 +65,7 @@ const lataria = (cell) => {
   return molde.get(cell);
 };
 
-function buildTruck(cell, id) {
+function buildTruck(cell, id, kit = '') {
   const line = CAMINHONETES[id];
   const has = (k) => !line?.sem?.includes(k);
   const s = lataria(cell);
@@ -119,6 +120,7 @@ function buildTruck(cell, id) {
   p.tube([-0.79, 1.27, 0.86], [-0.8, 2.12, 0.62], 0.007, 0.0025, 1, 5);
   p.tube([0.1, 1.292, 0.9], [-0.36, 1.36, 0.8], 0.008, 0.006, 1, 5);
   p.tube([0.46, 1.292, 0.9], [0.02, 1.36, 0.8], 0.008, 0.006, 1, 5);
+  kitCaminhonete(p, kit, few);
   if (!line) return join([{ s }], p);
   const extra = new Parts();
   extra.plain = p.plain;
@@ -182,6 +184,7 @@ const PAINT = /* glsl */ `
       band *= step(-2.2, o.z);
     }
     alb = mix(uColA, uColB, band);
+    if (uArt > 0.5) alb = estampa(o.z / 2.25, (o.y - 0.66) / 0.6, o.x / 0.84, vec2(abs(on.z) > 0.6 && !side ? o.z + o.y : o.z, side ? o.y : o.x), !side);
     // número nas portas e o nome embaixo dele
     if (side && ax > 0.7 && o.z > -0.6) {
       vec2 q = vec2(o.x > 0.0 ? -(o.z - 0.17) : (o.z - 0.17), o.y - 0.955);
@@ -191,6 +194,9 @@ const PAINT = /* glsl */ `
       vec2 u = (q - vec2(0.0, -0.245)) / vec2(0.5, 0.064) + 0.5;
       if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) alb = mix(alb, uColC, texture(uText, vec2(u.x * 0.5, 0.25 + u.y * 0.125)).a);
     }
+    // adesivo: na caçamba, no capô (para quem olha de frente) e no teto (para quem vem atrás)
+    if (side) alb = colar(alb, vec2(sign(o.x) * -(o.z + 1.02), o.y - 1.085) / 0.27 + 0.5);
+    else if (top) alb = colar(alb, o.y > 1.72 ? vec2(-o.x, o.z + 0.14) / 0.52 + 0.5 : vec2(o.x, 1.38 - o.z) / 0.5 + 0.5);
     // nome grande na tampa traseira
     if (rear && o.z < -2.2) {
       vec2 u = vec2(-o.x, o.y - 0.972) / vec2(1.5, 0.42) + 0.5;
@@ -351,7 +357,7 @@ const RODA = {
       faces: [[[0.202, W * 0.24], [0.17, W * 0.34], [0.11, W * 0.56], [0.068, W * 0.6], [0.062, W * 0.78], [0.036, W * 0.82], [0.0001, W * 0.82]]],
     });
   },
-  face: /* glsl */ `    // disco de aço com oito furos; liga de seis raios; ou disco cheio com o anel de parafusos
+  face: /* glsl */ `    // disco de aço com oito furos; liga de seis raios; disco cheio com o anel de parafusos; calota lisa; ou cinco janelas de trilha
     float r = vM.y;
     float u = (fract(vT.x * 8.0) - 0.5) / 8.0 * TAU * r;
     float hole = smoothstep(0.029, 0.025, length(vec2(r - 0.143, u * 0.92)));
@@ -361,8 +367,13 @@ const RODA = {
       float d = length(max(abs(vec2(r - 0.138, u)) - vec2(vS < 1.5 ? 0.034 : 0.012, vS < 1.5 ? r * 0.26 : 0.036), 0.0));
       hole = smoothstep(0.012, 0.008, d); edge = smoothstep(0.02, 0.012, d) * (1.0 - hole);
       if (vS > 1.5) { float b = length(vec2(r - 0.187, (fract(vT.x * 18.0) - 0.5) / 18.0 * TAU * r)); edge = max(edge, (0.4 + 2.0 * smoothstep(0.0075, 0.005, b)) * step(0.176, r)); }
+      if (vS > 3.5) {
+        u = abs(fract(vT.x * 5.0) - 0.5) / 5.0 * TAU * r;
+        d = max(abs(r - 0.135) - 0.043, u - r * 0.4 + 0.012);
+        hole = smoothstep(0.003, -0.003, d); edge = smoothstep(0.014, 0.004, d) * (1.0 - hole);
+      } else if (vS > 2.5) { hole = 0.0; edge = 2.4 * smoothstep(0.005, 0.0, abs(r - 0.165)) + 1.6 * smoothstep(0.004, 0.0, abs(r - 0.112)); }
     }
-    float blur = 0.34 * smoothstep(0.034, 0.012, abs(r - 0.143));
+    float blur = vS > 2.5 && vS < 3.5 ? 0.0 : 0.34 * smoothstep(0.034, 0.012, abs(r - 0.143));
     float cover = 1.0 - mix(hole, blur, spin);
     alb = mix(vec3(0.012), vC.rgb * (1.0 - 0.25 * edge * (1.0 - spin)), cover);
     rough = mix(0.7, 0.36, cover); ao = mix(0.3, 1.0, cover) * mix(0.62, 1.0, smoothstep(0.2, 0.15, r));

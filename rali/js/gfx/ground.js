@@ -40,6 +40,7 @@ uniform vec4 uMirrorP;   // altura do espelho, ligado, 0, 0
 uniform vec4 uTrailC;    // centro x, z, 1 / tamanho, alcance
 uniform vec4 uCarA[4];   // x, y, z, rumo
 uniform vec4 uFoot;      // sombra de contato: metade da largura e do comprimento, quanto entra e quanto sai da borda
+uniform vec4 uNeon;      // luz embaixo do carro do jogador: cor e força
 uniform float uWet;
 #ifdef GALE
 uniform vec4 uWind;
@@ -340,7 +341,7 @@ void main() {
   ao *= 1.0 - 0.4 * forest;
 
   // sombra de contato embaixo de cada carro
-  float under = 1.0;
+  float under = 1.0, neon = 0.0;
   for (int i = 0; i < 4; i++) {
     vec3 q = vP - uCarA[i].xyz;
     if (dot(q, q) < 16.0) {
@@ -349,6 +350,7 @@ void main() {
       vec2 b = abs(l) - uFoot.xy;
       float o = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0);
       under = min(under, mix(1.0, 0.2 + 0.8 * smoothstep(-uFoot.z, uFoot.w, o), exp(-max(-q.y, 0.0) * 2.0)));
+      if (i == 0) neon = uNeon.a * exp(-max(o, 0.0) * 2.6 - max(-q.y, 0.0) * 1.2);
     }
   }
   ao *= under;
@@ -370,6 +372,7 @@ void main() {
 #ifdef HEADS
   col += headlights(vP, n, V, alb, rough) * uHeadOn;
 #endif
+  col += uNeon.rgb * neon * (alb * 0.9 + 0.1);
   emitPixel(col, gFrac, n, vP);
 }
 `;

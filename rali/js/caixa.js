@@ -1,6 +1,7 @@
 /** o dinheiro do jogo: quanto cada coisa rende, quanto custa e o que muda ao comprar. aqui só há conta, quem mostra é o menu. */
 import { PERCURSOS } from './conquistas.js';
 import { EXTRAS, NIVEL_MAX, PECAS, TODOS, instalados, niveis, precoPeca } from './modelos.js';
+import { ITENS, chave, usar } from './visual.js';
 
 /** prêmio de cada chegada, do primeiro ao quarto, e o quanto a dificuldade muda nele. */
 const CHEGADA = [600, 400, 250, 120];
@@ -84,6 +85,16 @@ export class Caixa {
     list[i]++;
     guarda.set({ cash: this.saldo - price, extras: { ...guarda.data.extras, [id]: list } });
     return list[i];
+  }
+
+  /** compra um item de personalização e já deixa ele no veículo. devolve se deu certo. */
+  levar(part, id, type) {
+    const { data } = this.guarda;
+    const key = chave(part, id, type);
+    const price = ITENS.get(key)?.price;
+    if (!price || data.items.includes(key) || price > this.saldo) return false;
+    this.guarda.set({ cash: this.saldo - price, items: [...data.items, key], ...usar(data, part, id, type) });
+    return true;
   }
 }
 

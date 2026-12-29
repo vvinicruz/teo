@@ -8,6 +8,7 @@ import { CONQUISTAS } from './conquistas.js';
 import { MODELOS, TIPOS, TODOS, instalados, montar, niveis } from './modelos.js';
 import { MAPS } from './routes.js';
 import { VEICULOS } from './veiculos.js';
+import { VISUAL, lerVisual } from './visual.js';
 
 const KEY = 'rali:v1';
 /** começo do endereço de cada fantasma. */
@@ -21,7 +22,6 @@ const CHOICES = {
   side: ['direita', 'esquerda'],
   camera: ['perto', 'longe', 'capo'],
   quality: ['leve', 'media', 'alta'],
-  paint: ['limao', 'laranja', 'amarelo', 'turquesa', 'preto'],
   help: Object.keys(NIVEIS),
   vehicle: Object.keys(VEICULOS),
   mode: ['corrida', 'treino'],
@@ -37,7 +37,9 @@ export const DEFAULTS = {
   /** versão do que está guardado. */
   v: 2,
   map: 'serra', route: 'bosque', level: 1,
-  vehicle: 'carro', paint: 'limao', name: 'BRAVO', num: '88',
+  vehicle: 'carro', name: 'BRAVO', num: '88',
+  /** cor, desenho, adesivo, rodas, luz e peças de carroceria em uso, e o que é seu. */
+  ...VISUAL,
   steer: 'arrastar', sense: 'normal', side: 'direita', auto: true, help: 'completa',
   camera: 'perto', quality: small ? 'leve' : 'media', volume: 0.8, voice: false, fps: false,
   /** a qualidade já foi escolhida: pela pessoa, pela medida da placa ou porque ela caiu. */
@@ -63,7 +65,7 @@ export const cleanName = (text) => String(text ?? '').normalize('NFC').toUpperCa
 export const cleanNumber = (text) => String(text ?? '').replace(/\D/g, '').slice(0, 2);
 
 function valid(raw) {
-  const out = { ...DEFAULTS, best: {}, sharp: { ...DEFAULTS.sharp }, feitos: [], soma: { ...DEFAULTS.soma }, models: { ...FABRICA }, owned: [], parts: {}, extras: {} };
+  const out = { ...DEFAULTS, ...lerVisual(null), best: {}, sharp: { ...DEFAULTS.sharp }, feitos: [], soma: { ...DEFAULTS.soma }, models: { ...FABRICA }, owned: [], parts: {}, extras: {} };
   if (!raw || typeof raw !== 'object') return out;
   const map = MAPS.find((m) => m.id === raw.map);
   if (map) {
@@ -73,6 +75,7 @@ function valid(raw) {
   if ([0, 1, 2].includes(raw.level)) out.level = raw.level;
   out.copas = Object.fromEntries(MAPS.map((m) => [m.id, lerCopa(raw.copas?.[m.id], m.id)]));
   for (const [k, list] of Object.entries(CHOICES)) if (list.includes(raw[k])) out[k] = raw[k];
+  Object.assign(out, lerVisual(raw));
   // antes a ajuda só ligava e desligava
   if (raw.help === false) out.help = 'desligada';
   for (const k of ['auto', 'voice', 'fps', 'taught', 'ghost', 'intro']) if (typeof raw[k] === 'boolean') out[k] = raw[k];

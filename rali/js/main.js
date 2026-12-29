@@ -188,8 +188,11 @@ function start(saved) {
       // saiu da página enquanto o percurso era montado: desistiu de largar
       if (waiting && name && name !== desk) forget();
       if (name !== 'garagem') jogo.scene = 'inicio';
-      // o modelo que só estava sendo olhado fica na loja
-      if (name !== 'garagem') jogo.look3d(null);
+      // o modelo e o visual que só estavam sendo olhados ficam na loja
+      if (name !== 'garagem') {
+        jogo.dress(null);
+        jogo.look3d(null);
+      }
       frame();
     },
     change(key) {
@@ -219,7 +222,11 @@ function start(saved) {
       if (!jogo.live) photo(data.map, data.route);
       jogo.swap();
     },
-    paint: () => jogo.repaint(),
+    dress: (patch) => jogo.dress(patch),
+    levar() {
+      som.cash();
+      jogo.trofeus.check();
+    },
     look: (id) => jogo.look3d(id),
     scene(name) {
       jogo.scene = name;
