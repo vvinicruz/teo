@@ -338,3 +338,15 @@ export const findRoute = (mapId, routeId) => {
   const route = map.routes.find((r) => r.id === routeId) ?? map.routes[0];
   return { map, route };
 };
+
+/**
+ * onde passa o filme das 12 técnicas. ele precisa de água parada que espelhe, como no vídeo: vale o percurso escolhido, outro
+ * do mesmo mapa ou, em copacabana, que não tem nenhum, o lago da serra.
+ */
+export function palco(mapId, routeId) {
+  const wet = (r) => /!(lago|vau)/.test(r.path);
+  const { map, route } = findRoute(mapId, routeId);
+  if (wet(route)) return { map, route };
+  const near = map.routes.find(wet);
+  return near ? { map, route: near } : findRoute('serra', 'lago');
+}

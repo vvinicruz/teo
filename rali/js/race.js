@@ -250,7 +250,9 @@ export class Race {
     }
 
     for (let i = 0; i < cars.length; i++) {
-      if (this.done[i] === null && cars[i].s >= track.finishS && this.state !== 'largada') {
+      // na história a corrida pode parar metros antes da linha: passar por ela depois não é chegar outra vez
+      const over = i === 0 && this.state === 'chegada';
+      if (this.done[i] === null && !over && cars[i].s >= track.finishS && this.state !== 'largada') {
         this.done[i] = this.clock;
         // para na ordem de chegada, um de cada lado: o primeiro vai mais longe
         const place = this.done.filter((t) => t !== null).length - 1;

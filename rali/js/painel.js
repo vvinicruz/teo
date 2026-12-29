@@ -120,6 +120,7 @@ export class Painel {
     this.el.total.textContent = '';
     this.el.gap.textContent = '';
     this.el.needle.removeAttribute('data-on');
+    this.root.removeAttribute('data-agulha');
     this.el.tank.hidden = true;
     this.after = 0;
     this.wait = 0;
@@ -292,6 +293,8 @@ export class Painel {
     if (this.was.needle !== !!n) {
       this.was.needle = !!n;
       needle.toggleAttribute('data-on', !!n);
+      // equilibrando ninguém lê: a dica some e, na tela deitada, o rádio vai para baixo
+      this.root.toggleAttribute('data-agulha', !!n);
       // na caminhonete o medidor deita, e a ponta que cai fica do lado para onde ela vai cair
       if (n && me.spec.lean) needle.removeAttribute('data-lado');
       else if (n) {

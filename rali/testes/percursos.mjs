@@ -1,6 +1,6 @@
 /** confere se todos os percursos são válidos: sem cruzar, sem subida impossível, sempre com passagem livre para os três veículos. */
 import { performance } from 'node:perf_hooks';
-import { MAPS } from '../js/routes.js';
+import { MAPS, palco } from '../js/routes.js';
 import { buildTrack } from '../js/track.js';
 import { FROTA } from '../js/veiculos.js';
 
@@ -9,6 +9,7 @@ const fail = (msg) => {
   bad++;
   console.log('   ✗', msg);
 };
+const wet = (route) => /!(lago|vau)/.test(route.path);
 
 for (const map of MAPS) {
   for (const route of map.routes) {
@@ -48,6 +49,10 @@ for (const map of MAPS) {
     if (closest < 40) fail(`trechos perto demais: ${closest.toFixed(1)} m em ${where}`);
     if (grade > 0.17) fail(`inclinação ${(grade * 100).toFixed(0)}%`);
     if (gap < 3.6) fail(`vão livre de só ${gap.toFixed(1)} m`);
+    // de qualquer percurso dá para abrir o filme das 12 técnicas, e ele só sai do mapa se ali não houver água que espelhe
+    const film = palco(map.id, route.id);
+    if (!film.route || !wet(film.route)) fail('o filme das 12 técnicas não tem onde passar');
+    else if (film.map !== map && map.routes.some(wet)) fail('o filme das 12 técnicas saiu do mapa sem precisar');
     const lines = FROTA.map((kind) => [kind, t.lineFor(kind)]);
     for (const a of [t.x, t.y, t.z, ...lines.flatMap(([, line]) => [line.d, line.k])]) {
       if (a.some((v) => !Number.isFinite(v))) fail('número inválido no traçado');

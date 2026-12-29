@@ -126,7 +126,7 @@ body:not([data-mudo]) #b-som { display: none; }
 /* na história a meta fica na coluna da esquerda, e o recado vai para o lado dela */
 [data-missao] #recado { left: calc(var(--esq) + 142px); right: var(--dir); width: fit-content; max-width: none; margin: 0 auto; transform: none; }
 /* frase comprida passa por cima da coluna da esquerda: o que está embaixo dela sai enquanto isso */
-#hud[data-recado] :is(#folga, #quadros, #radio) { opacity: 0; }
+#hud[data-recado]:not([data-agulha]) :is(#folga, #quadros, #radio) { opacity: 0; }
 
 /* rádio da história: fica ao lado da coluna da esquerda, para a meta continuar à vista */
 #radio { position: absolute; top: calc(var(--topo) + 138px); left: calc(var(--esq) + 142px); right: var(--dir); display: flex; align-items: center; gap: 9px; width: fit-content; margin: 0 auto; max-width: 420px; padding: 6px 13px 7px 6px; border-radius: 14px; background: rgb(16 21 15 / .72); text-shadow: none; opacity: 0; transform: translateY(-5px); transition: opacity .18s, transform .18s; }
@@ -177,6 +177,7 @@ body:not([data-mudo]) #b-som { display: none; }
 #agulha .baixo { bottom: -14px; }
 #agulha[data-zona='cai'] .baixo, #agulha[data-zona='perigo'] .cima { color: #fff; font-weight: 800; }
 #agulha[data-zona='verde'] span { opacity: .6; }
+#hud[data-agulha] #recado { opacity: 0; }
 body[data-lado='esquerda'] #agulha { left: calc(50% + 92px); }
 body[data-lado='esquerda'] #agulha:not([data-lado]) svg { transform: scaleX(-1); }
 body[data-lado='esquerda'] #agulha:not([data-lado]) span { left: auto; right: 46px; }
@@ -666,7 +667,10 @@ summary.capitulo-topo::after { content: ''; flex: none; width: 9px; height: 9px;
   #manobra:not([data-estado='']) { transform: none; }
   #agulha { top: 40%; left: calc(50% - 210px); }
   body[data-lado='esquerda'] #agulha { left: calc(50% + 150px); }
-  #agulha[data-lado] { top: 26%; }
+  /* logo abaixo do aviso do copiloto, que chega a três linhas */
+  #agulha[data-lado] { top: calc(var(--topo) + 122px); }
+  #hud[data-agulha] #radio { top: auto; bottom: 12px; left: max(160px, calc(50% - 108px)); }
+  body[data-lado='esquerda'] #hud[data-agulha] #radio { left: 160px; right: max(160px, calc(50% - 108px)); }
   #mapinha { width: 92px; height: 92px; }
   #conta { top: 14%; font-size: min(38vh, 230px); }
   #conta[data-n='0'] { font-size: min(32vh, 200px); }

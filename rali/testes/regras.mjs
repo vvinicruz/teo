@@ -284,5 +284,21 @@ caso('cada tipo da rua tem tamanho, peso e cápsula que combinam', () => {
   assert.ok(faixa(8.4, true) > faixa(8.4, false) + 2);
 });
 
+console.log('fim da corrida');
+caso('quem para antes da linha não chega de novo ao passar por ela, e quem cruza chega uma vez só', () => {
+  const { track, world } = pista('serra', 'bosque');
+  for (const antes of [12, 30, 60, 0]) {
+    const race = solta(new Race(track, { level: 1, colliders: world.colliders }));
+    race.player.place(track.finishS - (antes || 40), 0, 24);
+    roda(race, 0.1);
+    // a meta da história pode acabar aqui, com a linha logo adiante
+    if (antes) race.stop();
+    const list = roda(race, 10, () => ({ throttle: 1 }));
+    assert.equal(list.filter((e) => e.type === 'chegada').length, antes ? 0 : 1, `parou ${antes} m antes`);
+    assert.ok(race.player.s > track.finishS, 'passou pela linha');
+    assert.ok(race.player.speed < 3, 'encostou');
+  }
+});
+
 console.log(`\n${n - bad} de ${n} regras certas`);
 process.exit(bad ? 1 : 0);

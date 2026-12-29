@@ -13,7 +13,7 @@ import { frase } from './missao.js';
 import { Painel } from './painel.js';
 import { modelo } from './modelos.js';
 import { rivalDe } from './rivais.js';
-import { findRoute } from './routes.js';
+import { findRoute, palco } from './routes.js';
 import { navegador, resumo, socorro } from './socorro.js';
 import { Som } from './som.js';
 import { VEICULOS } from './veiculos.js';
@@ -345,11 +345,9 @@ function start(saved) {
       som.start();
       if (jogo.state !== 'menu') jogo.quit();
       jogo.cast(null);
-      // o filme passa no percurso do lago, como no vídeo; sem lago por perto não há o que espelhar
-      const { map, route } = findRoute(data.map, data.route);
-      if (!/!(lago|vau)/.test(route.path)) {
-        const wet = map.routes.find((r) => /!(lago|vau)/.test(r.path));
-        guarda.set({ map: map.id, route: wet.id });
+      const { map, route } = palco(data.map, data.route);
+      if (map.id !== data.map || route.id !== data.route) {
+        guarda.set({ map: map.id, route: route.id });
         travel();
       }
       if (!jogo.live) menu.go('percursos');

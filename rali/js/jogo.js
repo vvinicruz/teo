@@ -1232,7 +1232,8 @@ export class Jogo {
       if (this.inside !== before) camera.snap();
       const eye = this.garage.cars[0].rig?.eye;
       const [shown] = this.shape;
-      if (this.inside) camera.hood(dt, me, eye, shown === me ? null : this.garage.point(shown, [-eye.x, eye.y, eye.z]));
+      // só a moto tem os olhos do piloto. no carro e na caminhonete a câmera vai presa no capô
+      if (this.inside) camera.hood(dt, me, eye, eye && shown !== me ? this.garage.point(shown, [-eye.x, eye.y, eye.z]) : null);
       else camera.chase(dt, me, track, film ? null : race);
     }
     this.filmKey = film ? film.key : null;
