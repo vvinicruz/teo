@@ -146,7 +146,8 @@ export class Missao {
     if (goal.type === 'chegar') this.win();
     else if (goal.type === 'vencer') {
       const his = race.done[1];
-      if (his === null || his > race.done[0]) this.win();
+      // empate até no milésimo é de quem joga, como na classificação
+      if (his === null || his >= race.done[0]) this.win();
       else this.lose(`${rivalDe(goal.rival).name} chegou antes`);
     } else {
       if (goal.type === 'pontos') this.count(points);

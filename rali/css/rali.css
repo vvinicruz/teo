@@ -603,7 +603,8 @@ summary.capitulo-topo::after { content: ''; flex: none; width: 9px; height: 9px;
 .missoes li { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 8px 6px 4px; border-top: 1px solid var(--risco); }
 .missoes .agora { border-color: transparent; border-radius: 9px; background: var(--limao-claro); }
 .missoes .agora + li { border-color: transparent; }
-.missoes .feita .vez { background: var(--papel-2); color: #2f7410; }
+.missoes li:not(.agora) .vez { background: var(--papel-2); color: var(--tinta-2); }
+.missoes .feita .vez { color: #2f7410; }
 .missoes .vez svg { width: 21px; height: 21px; stroke-width: 2.8; }
 .missoes .secundario { flex: none; min-height: 40px; margin-left: auto; padding: 0 13px; font-size: 15px; }
 /* o cartão do começo da história só tem o botão de correr */

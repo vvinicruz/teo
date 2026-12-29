@@ -39,6 +39,7 @@ function start(saved) {
   let waiting = null; // o que fazer assim que o percurso ficar pronto
   let desk = null; // em que página a pessoa pediu para largar
   let broken = false; // deu erro e nada está sendo montado
+  let refuge = 'percursos'; // a página para onde o botão do aviso de erro leva
   let peep = null; // de tempos em tempos vê se o navegador já libera o 3d
   let teachT = 0;
   /** o nome de quem joga, como as pessoas da história dizem. */
@@ -85,7 +86,7 @@ function start(saved) {
       // o bloqueio vence sozinho em uns dois minutos
       peep = setInterval(() => {
         if (document.hidden || !liberou()) return;
-        if (menu.page === 'erro') menu.go('percursos');
+        if (menu.page === 'erro') menu.go(refuge);
         revive();
       }, 7000);
     },
@@ -341,6 +342,7 @@ function start(saved) {
     film() {
       som.start();
       if (jogo.state !== 'menu') jogo.quit();
+      jogo.cast(null);
       // o filme passa no percurso do lago, como no vídeo; sem lago por perto não há o que espelhar
       const { map, route } = findRoute(data.map, data.route);
       if (!/!(lago|vau)/.test(route.path)) {
@@ -352,7 +354,7 @@ function start(saved) {
       whenReady(film);
     },
     retry() {
-      menu.go('percursos');
+      menu.go(refuge);
       revive();
     },
   };
@@ -569,6 +571,10 @@ function start(saved) {
   function trouble(title, text, button, steps = [], detail = '') {
     broken = true;
     clearInterval(peep);
+    // quem estava na história volta para os capítulos, e não para a lista de percursos
+    const { page: from } = menu;
+    const inStory = conversa.open || CONTADAS.includes(from) || (jogo.mode === 'historia' && [null, 'pausa', 'fim'].includes(from));
+    if (from !== 'erro') refuge = inStory ? 'historia' : 'percursos';
     cronica.stop();
     $('erro-titulo').textContent = title;
     $('erro-texto').textContent = text;

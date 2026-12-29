@@ -12,6 +12,7 @@
  * `width` = meia largura só deste percurso, para trilha mais apertada que a estrada do mapa.
  * `crest` = metros acima da largada em que o terreno deixa de ser vale e vira crista, caindo dos dois lados.
  * `long` = percurso de uns três minutos.
+ * `view: -1` = no menu, a câmera olha o veículo pelo outro lado, onde está o que o percurso tem de mais bonito.
  *
  * na cidade o caderno é escrito em quadras (cidade.js): `from` = de que esquina sai e para que lado, `Q3` = segue três quadras,
  * `L` e `R` = vira na esquina. `traffic` no mapa = tem trânsito.
@@ -278,6 +279,7 @@ export const MAPS = [
         seed: 401,
         sky: 'praia',
         from: [1, 0, 1],
+        view: -1,
         path: `Q2 Q1!poca Q1!obra-e Q1 Q1!lombada Q1!areia L Q2 L Q1!obra-d Q1 Q1!lombada R Q1 R Q1!poca Q1!obra-e
                Q2!lombada Q1!obra-d R Q3 L Q1!areia Q1`,
       },

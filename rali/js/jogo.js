@@ -1213,7 +1213,9 @@ export class Jogo {
     this.inside = false;
     camera.mode = guarda.data.camera;
     if (state === 'menu') {
-      camera.orbit(dt, me, track, OLHAR[this.scene]);
+      const look = OLHAR[this.scene];
+      const side = this.scene === 'inicio' || this.scene === 'conversa' ? track.route.view ?? 1 : 1;
+      camera.orbit(dt, me, track, side < 0 ? { ...look, angle: -look.angle } : look);
     } else if (state === 'pausa') {
       camera.orbit(dt, me, track, { angle: 2.72, sway: 0.3, height: 1.2, size: 0.72, aim: 0.6, rate: 0.2 });
     } else if (state === 'fim' || (state === 'corrida' && race.state === 'chegada' && this.ending > 0.7)) {
@@ -1261,7 +1263,9 @@ export class Jogo {
     // parado de frente para a câmera, o farol cheio esconderia o carro: na largada ele acende quando ela passa para trás
     const ready = this.entrada ? 0.16 : race.state === 'largada' ? lerp(0.1, 1, smooth(-2.5, -1.3, race.clock)) : 1;
     const lamps = this.state === 'filme' ? 1 : this.state === 'corrida' ? this.desastre?.lamp ?? ready : 0.1;
-    garage.update(this.shape, Math.max(dt, 0.001), { lamps, ghost, inside: this.inside, close: this.state !== 'corrida' || !!this.desastre });
+    // no menu a câmera olha para trás, com o grid às costas dela: ali rival só serviria para tapar o seu veículo
+    const alone = this.state === 'menu' && Math.cos(this.camera.turn - me.yaw) < -0.55;
+    garage.update(alone ? [this.shape[0]] : this.shape, Math.max(dt, 0.001), { lamps, ghost, inside: this.inside, close: this.state !== 'corrida' || !!this.desastre });
     // quem escolhe o que aparece precisa da câmera deste quadro, não da do anterior
     view.camera.updateMatrixWorld();
     const down = stage.update(view.camera, race, live, this.entrada?.take.id);
@@ -1271,7 +1275,7 @@ export class Jogo {
       this.som.twig(far);
       if (far < 3.2 && this.state === 'corrida') this.trofeus.add('placas');
     }
-    if (live > 0) particles.update(live, race.cars, view.camera, race.moving);
+    if (live > 0) particles.update(live, alone ? [race.player] : race.cars, view.camera, race.moving);
     this.storm(live);
     this.gale(live);
     if (this.fogos && live > 0) for (const far of this.fogos.update(view.camera)) this.som.rocket(far);

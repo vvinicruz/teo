@@ -41,7 +41,7 @@ for (const map of onde.length ? onde : escolhe(MAPS)) {
     for (const [nome, width, height, deviceScaleFactor, celular] of FORMATOS) {
       const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor, hasTouch: celular, isMobile: celular });
       const page = await ctx.newPage();
-      await page.addInitScript((s) => localStorage.setItem('rali:v1', s), JSON.stringify({ map: map.id, route: route.id, vehicle: veiculo.id, quality: 'alta' }));
+      await page.addInitScript((s) => localStorage.setItem('rali:v1', s), JSON.stringify({ map: map.id, route: route.id, vehicle: veiculo.id, quality: 'alta', tuned: true }));
       await page.goto(casa);
       await page.waitForFunction(() => window.rali?.jogo?.live, null, { timeout: 120000 });
       await page.addStyleTag({ content: '#folha, .marca, #hud, #toque, #foto { visibility: hidden !important; animation: none !important; }' });
