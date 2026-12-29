@@ -86,6 +86,9 @@ body:not([data-tela='inicio']) .marca { opacity: 0; }
 .botoes button { width: 44px; height: 44px; padding: 10px; border: 0; border-radius: 50%; background: none; color: #fff; touch-action: manipulation; }
 .botoes svg { display: block; width: 24px; height: 24px; filter: drop-shadow(0 1px 2px rgb(10 16 24 / .5)); }
 #b-pausa svg { stroke-width: 3; }
+/* só aparece enquanto não sai som: diz por que está quieto e liga com um toque */
+#b-som { order: 9; background: var(--alerta) !important; }
+body:not([data-mudo]) #b-som { display: none; }
 [data-modo='filme'] .botoes, [data-modo='filme'] #relogio, [data-modo='filme'] #manobra { display: none; }
 #b-sair { position: absolute; left: var(--esq); bottom: calc(var(--base) + 6px); display: none; background: rgb(16 21 15 / .5); color: #fff; text-shadow: none; pointer-events: auto; }
 #b-sair:active { background: rgb(16 21 15 / .8); }

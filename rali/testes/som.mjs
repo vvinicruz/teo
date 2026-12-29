@@ -126,6 +126,8 @@ class FakeContext extends EventTarget {
     world.made.push(this);
     for (const name of ['Gain', 'BiquadFilter', 'BufferSource', 'Oscillator', 'StereoPanner', 'DynamicsCompressor']) this[`create${name}`] = () => new Node();
     this.createWaveShaper = () => (this.top = new Node());
+    // o ouvido na saída: o que ele escuta é o que o aparelho de mentira estiver mandando
+    this.createAnalyser = () => Object.assign(new Node(), { fftSize: 2048, getFloatTimeDomainData: (v) => v.fill(this.broken ?? 0.1) });
   }
 
   get currentTime() {
@@ -168,7 +170,29 @@ class FakeContext extends EventTarget {
 
 const set = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 set('performance', { now: () => world.t * 1000 });
-set('navigator', { vendor: 'Apple Computer, Inc.' });
+const iphone = (extra) => set('navigator', { vendor: 'Apple Computer, Inc.', ...extra });
+iphone({ audioSession: { type: 'auto' } });
+/** som de página, o de um arquivo: nos iphones antigos é ele que tira o jogo do canal da campainha. */
+class FakeAudio {
+  constructor(src) {
+    Object.assign(this, { src, paused: true });
+    FakeAudio.made.push(this);
+  }
+
+  setAttribute() {}
+
+  play() {
+    if (!world.touching) return Promise.reject(new Error('sem toque'));
+    this.paused = false;
+    return Promise.resolve();
+  }
+
+  pause() {
+    this.paused = true;
+  }
+}
+FakeAudio.made = [];
+set('Audio', FakeAudio);
 set('document', { hidden: false });
 set('window', { AudioContext: FakeContext });
 set('setInterval', (fn, ms) => {
@@ -351,6 +375,70 @@ async function check(name, limit, som, after = async () => {}) {
   const under = curve.every((v, i) => Math.abs(v) < 1 && (!i || v >= curve[i - 1]) && Math.abs(v + curve[curve.length - 1 - i]) < 1e-6);
   if (!equal || !under) bad++;
   console.log(`${equal && under ? 'ok    ' : 'FALHOU'} pico de volume é arredondado, sem cortar`);
+}
+
+const say = (ok, name) => {
+  if (!ok) bad++;
+  console.log(`${ok ? 'ok    ' : 'FALHOU'} ${name}`);
+};
+{
+  // a chave de silencioso do iphone cala tudo que sai pelo canal da campainha, que é o normal do som gerado na página
+  iphone({ audioSession: { type: 'auto' } });
+  const som = await racing();
+  say(navigator.audioSession.type === 'playback', 'iphone no silencioso: o jogo sai pelo canal de mídia');
+  som.setVolume(0);
+  say(navigator.audioSession.type === 'ambient', 'com o volume no zero, a música de outro aplicativo pode tocar');
+  som.setVolume(0.6);
+  say(navigator.audioSession.type === 'playback', 'volume de volta, canal de mídia de volta');
+}
+{
+  iphone({});
+  FakeAudio.made.length = 0;
+  const som = await racing();
+  const [file] = FakeAudio.made;
+  say(FakeAudio.made.length === 1 && file.loop && !file.paused, 'iphone antigo no silencioso: um arquivo mudo tocando leva o jogo para o canal de mídia');
+  som.hush(true);
+  say(file.paused, 'com a página escondida o arquivo mudo para');
+  som.hush(false);
+  touch(som);
+  say(!file.paused, 'e volta no próximo toque');
+  set('navigator', { vendor: 'Google Inc.' });
+  FakeAudio.made.length = 0;
+  await racing();
+  say(!FakeAudio.made.length, 'fora do iphone nada disso é preciso');
+  iphone({ audioSession: { type: 'auto' } });
+}
+{
+  const som = await racing();
+  som.mute(true);
+  await pass(1);
+  const off = heard(som) < 0.001 && som.silent;
+  som.mute(false);
+  await pass(1);
+  say(off && heard(som) > 0.2 && !som.silent && som.volume === 0.8, 'mudo cala sem mexer no volume escolhido, e a página fica sabendo');
+}
+for (const [broken, what] of [[0, 'sem mandar nada'], [NaN, 'mandando um número quebrado']]) {
+  const som = await racing();
+  som.ctx.broken = broken;
+  await pass(4);
+  const told = som.silent;
+  const before = world.made.length;
+  touch(som);
+  await pass(0.6);
+  say(told && world.made.length === before + 1 && heard(som) > 0.2, `som ligado, ${what}: avisa, e o próximo toque monta outro`);
+}
+{
+  const som = await racing();
+  som.play(false);
+  som.ctx.broken = 0;
+  await pass(6);
+  touch(som);
+  say(world.made.length === 1, 'no menu o silêncio é normal: nada é montado à toa');
+  som.setVolume(0);
+  som.play(true);
+  await pass(6);
+  touch(som);
+  say(world.made.length === 1, 'com o volume no zero também');
 }
 
 console.log(bad ? `${bad} problema(s)` : 'o som sempre volta');

@@ -43,6 +43,29 @@ const TETO = Float32Array.from({ length: 2049 }, (_, i) => {
   return a < 0.75 ? x : Math.sign(x) * (0.75 + 0.24 * Math.tanh((a - 0.75) / 0.24));
 });
 
+/** meio segundo de nada, em wav. */
+function silence() {
+  const n = 4000;
+  const bytes = new Uint8Array(44 + n).fill(128);
+  const v = new DataView(bytes.buffer);
+  const text = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF');
+  v.setUint32(4, 36 + n, true);
+  text(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true);
+  v.setUint32(28, 8000, true);
+  v.setUint16(32, 1, true);
+  v.setUint16(34, 8, true);
+  text(36, 'data');
+  v.setUint32(40, n, true);
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return `data:audio/wav;base64,${btoa(s)}`;
+}
+
 /** ciclos de motor gravados numa rotação fixa; depois é só acelerar a fita. */
 function engineLoop(ctx, motor, rpm, seed) {
   const sr = ctx.sampleRate;
@@ -124,6 +147,7 @@ export class Som {
   constructor() {
     this.ctx = null;
     this.volume = 0.8;
+    this.muted = false;
     this.on = false;
     this.rivals = [];
     this.next = 0;
@@ -131,6 +155,17 @@ export class Som {
     this.motor = MOTORES.carro;
     this.layers = [];
     this.guard = new Vigia(() => this.renew());
+    this.guard.loud = () => this.on && this.level > 0;
+  }
+
+  /** o volume que vale agora. */
+  get level() {
+    return this.muted ? 0 : this.volume;
+  }
+
+  /** a pessoa não está ouvindo nada: por escolha dela ou porque o aparelho calou o jogo. */
+  get silent() {
+    return this.level === 0 || (!!this.ctx && this.guard.lost);
   }
 
   /** chame dentro de um toque ou clique. */
@@ -146,9 +181,11 @@ export class Som {
       this.build();
       // o aparelho pode demorar a liberar o som, então nada aqui espera por ele
       this.guard.keep(this.ctx);
+      this.guard.listen(this.out);
       if (this.scene) this.setScene(this.scene);
       this.setVolume(this.volume);
       this.play(this.on);
+      this.lift();
     } catch {
       this.ctx = null;
     }
@@ -157,6 +194,30 @@ export class Som {
   /** qualquer toque ou tecla: é a hora em que o aparelho deixa o som voltar. */
   touch() {
     this.guard.touch();
+    this.lift();
+  }
+
+  /**
+   * a chave de silencioso do iphone cala o som gerado na página, mas não o de mídia. os mais novos deixam pedir o canal
+   * de mídia; nos antigos, um arquivo mudo tocando junto muda o jogo de canal.
+   */
+  channel() {
+    const { audioSession } = navigator;
+    if (audioSession) {
+      try {
+        audioSession.type = this.level > 0 ? 'playback' : 'ambient';
+      } catch {
+        // fica no canal que o aparelho escolheu
+      }
+    } else if (this.guard.fragile && this.ctx) {
+      this.still ??= Object.assign(new Audio(silence()), { loop: true, preload: 'auto' });
+      if (this.level === 0) this.still.pause();
+    }
+  }
+
+  /** o arquivo mudo só começa dentro de um toque. */
+  lift() {
+    if (this.still?.paused && this.level > 0 && !this.guard.away) this.still.play().catch(() => {});
   }
 
   /** joga fora um som que não volta mais e monta outro igual. */
@@ -192,6 +253,7 @@ export class Som {
     top.curve = TETO;
     master.connect(comp).connect(half).connect(top).connect(ctx.destination);
     this.master = master;
+    this.out = top;
     // tudo que pertence à corrida passa por aqui, para calar no menu e na pausa
     this.world = ctx.createGain();
     this.world.gain.value = 0;
@@ -292,7 +354,14 @@ export class Som {
 
   setVolume(v) {
     this.volume = v;
-    if (this.ctx) this.master.gain.setTargetAtTime(v * v * 1.2, this.ctx.currentTime, 0.04);
+    this.channel();
+    if (this.ctx) this.master.gain.setTargetAtTime(this.level ** 2 * 1.2, this.ctx.currentTime, 0.04);
+  }
+
+  /** cala ou devolve o som sem esquecer o volume escolhido. */
+  mute(on) {
+    this.muted = on;
+    this.setVolume(this.volume);
   }
 
   /** liga ou cala os sons da corrida. o ambiente continua baixinho no menu. */
@@ -306,6 +375,7 @@ export class Som {
 
   hush(hidden) {
     this.guard.leave(hidden);
+    if (hidden) this.still?.pause();
   }
 
   setScene(scene) {
@@ -635,13 +705,13 @@ export class Som {
   /** voz do navegador, só quando a pessoa liga nos ajustes. */
   say(text) {
     const synth = window.speechSynthesis;
-    if (!synth || !window.SpeechSynthesisUtterance) return;
+    if (!synth || !window.SpeechSynthesisUtterance || !this.level) return;
     try {
       if (synth.speaking) synth.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'pt-BR';
       u.rate = 1.28;
-      u.volume = clamp(this.volume * 1.2, 0, 1);
+      u.volume = clamp(this.level * 1.2, 0, 1);
       const voice = synth.getVoices().find((v) => v.lang.replace('_', '-').toLowerCase() === 'pt-br');
       if (voice) u.voice = voice;
       synth.speak(u);

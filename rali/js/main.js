@@ -27,7 +27,6 @@ function start(saved) {
   let broken = false; // deu erro e nada está sendo montado
   let peep = null; // de tempos em tempos vê se o navegador já libera o 3d
   let teachT = 0;
-  let mute = null;
 
   // --------------------------------------------------------------- jogo -> página
 
@@ -101,6 +100,7 @@ function start(saved) {
       }
     },
     frame(game, dt) {
+      quiet();
       const call = painel.update(game, dt);
       if (call?.fresh && data.voice) som.say(call.now.say);
     },
@@ -132,13 +132,8 @@ function start(saved) {
     onKind: (kind) => body.toggleAttribute('data-toque', kind === 'toque'),
     onAction(name) {
       if (name === 'pausa') pause();
-      else if (name === 'mudo') {
-        mute = mute === null ? data.volume || 0.8 : null;
-        guarda.set({ volume: mute === null ? data.volume || 0.8 : 0 });
-        som.setVolume(data.volume);
-        menu.sync('volume');
-        painel.message(data.volume ? 'som ligado' : 'som desligado');
-      } else {
+      else if (name === 'mudo') sound(som.level === 0);
+      else {
         jogo.action(name);
         menu.sync('camera');
       }
@@ -173,7 +168,11 @@ function start(saved) {
       frame();
     },
     change(key) {
-      if (key === 'volume') som.setVolume(data.volume);
+      if (key === 'volume') {
+        som.muted = false;
+        som.setVolume(data.volume);
+        quiet();
+      }
       else if (key === 'quality') {
         guarda.set({ tuned: true });
         // o cenário é montado de novo, então a corrida em andamento termina aqui
@@ -282,6 +281,25 @@ function start(saved) {
   const jogo = new Jogo({ canvas: $('tela'), guarda, caixa, copa, som, controles, ui });
   // só para testes automáticos no computador de quem desenvolve
   if (location.hostname === 'localhost') window.rali = { jogo, menu, painel, som, guarda, controles, caixa, copa };
+
+  /** liga ou cala o som. o mudo vale só até fechar a página: abrir o jogo calado sem lembrar por quê parecia defeito. */
+  function sound(on) {
+    if (on && !data.volume) guarda.set({ volume: 0.8 });
+    som.volume = data.volume;
+    som.mute(!on);
+    som.start();
+    menu.sync('volume');
+    painel.message(on ? 'som ligado' : 'som desligado');
+    quiet();
+  }
+
+  /** enquanto não sai som, a tela mostra o botão que liga. */
+  function quiet() {
+    const off = som.silent;
+    if (off === quiet.was) return;
+    quiet.was = off;
+    body.toggleAttribute('data-mudo', off);
+  }
 
   function whenReady(fn) {
     if (jogo.live) return fn();
@@ -430,13 +448,17 @@ function start(saved) {
     }
   });
   window.addEventListener('pagehide', () => guarda.opening(false));
-  // quando o aparelho corta o som, quase sempre só um toque ou uma tecla tem permissão de religar
-  for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) {
+  window.addEventListener('pageshow', (e) => e.persisted && som.hush(document.hidden));
+  // o som nasce no primeiro toque, em qualquer lugar. e quando o aparelho corta, quase sempre só um toque ou uma tecla
+  // tem permissão de religar: encostar o dedo ainda não vale, soltar vale
+  for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
     window.addEventListener(type, () => {
-      som.touch();
+      if (type === 'pointerdown') som.touch();
+      else som.start();
       jogo.touched = performance.now();
     }, { capture: true, passive: true });
   }
+  $('b-som').addEventListener('click', () => sound(true));
   document.addEventListener('gesturestart', (e) => e.preventDefault());
 
   apply();

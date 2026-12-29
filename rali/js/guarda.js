@@ -34,6 +34,8 @@ const FABRICA = Object.fromEntries(TIPOS.map((t) => [t, MODELOS[t][0].id]));
 const small = (globalThis.navigator?.deviceMemory ?? 8) <= 2;
 
 export const DEFAULTS = {
+  /** versão do que está guardado. */
+  v: 2,
   map: 'serra', route: 'bosque', level: 1,
   vehicle: 'carro', paint: 'limao', name: 'BRAVO', num: '88',
   steer: 'arrastar', sense: 'normal', side: 'direita', auto: true, help: 'completa',
@@ -88,6 +90,8 @@ function valid(raw) {
   }
   if (Number.isFinite(raw.cash) && raw.cash >= 0) out.cash = Math.floor(raw.cash);
   if (Number.isFinite(raw.volume)) out.volume = Math.min(1, Math.max(0, raw.volume));
+  // até a versão 1 a tecla m gravava o volume zero, e o jogo abria mudo para sempre
+  if (!(raw.v >= 2) && out.volume === 0) out.volume = DEFAULTS.volume;
   if (typeof raw.name === 'string') out.name = cleanName(raw.name).trim() || DEFAULTS.name;
   if (typeof raw.num === 'string') out.num = cleanNumber(raw.num) || DEFAULTS.num;
   for (const m of MAPS) {

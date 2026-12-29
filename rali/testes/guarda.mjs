@@ -48,6 +48,14 @@ const casos = {
     assert.deepEqual([g.data.vehicle, g.data.map, g.data.route], ['carro', DEFAULTS.map, DEFAULTS.route]);
     assert.deepEqual(g.data.best, { 'mata/rio/moto': { time: 99, position: 4 } });
   },
+  'quem ficou sem som pela tecla m volta a ouvir, uma vez só': () => {
+    const g = abre({ volume: 0 });
+    assert.equal(g.data.volume, DEFAULTS.volume);
+    // daqui em diante, zero é porque a pessoa quis
+    g.set({ volume: 0 });
+    assert.equal(abre().data.volume, 0);
+    assert.equal(abre({ volume: 0.3 }).data.volume, 0.3);
+  },
   'a ajuda que só ligava e desligava vira nível de assistência': () => {
     assert.equal(abre({ help: true }).data.help, 'completa');
     assert.equal(abre({ help: false }).data.help, 'desligada');

@@ -7,11 +7,14 @@
 const EVERY = 500; // ms entre uma conferida e outra
 const LONG = 1.6; // s de página travada a partir dos quais não dá mais para confiar na saída
 const LOST = 6; // conferidas ruins seguidas até desistir deste contexto
+const DEAF = 5; // conferidas seguidas sem nada saindo, com o motor ligado, até desistir dele
 
 export class Vigia {
   /** `renew` monta um som novo do zero. só é chamado dentro de um toque, a única hora em que o aparelho deixa. */
   constructor(renew) {
     this.renew = renew;
+    /** devia estar saindo som agora? quem sabe é o jogo. */
+    this.loud = () => false;
     this.ctx = null;
     this.away = false;
     this.bad = 0;
@@ -24,6 +27,8 @@ export class Vigia {
     this.ctx = ctx;
     this.last = null;
     this.bad = 0;
+    this.deaf = 0;
+    this.ear = null;
     clearInterval(this.timer);
     this.timer = setInterval(() => this.check(), EVERY);
     this.wake();
@@ -31,7 +36,25 @@ export class Vigia {
 
   /** o som está fora do ar faz um tempo: não adianta mandar nada para ele. */
   get lost() {
-    return this.bad > 2;
+    return this.bad > 2 || this.deaf >= DEAF;
+  }
+
+  /** escuta a última peça antes do alto-falante: um número quebrado em qualquer filtro cala tudo dali em diante, sem erro nenhum. */
+  listen(node) {
+    this.ear = this.ctx.createAnalyser();
+    this.ear.fftSize = 256;
+    this.heard = new Float32Array(256);
+    node.connect(this.ear);
+  }
+
+  hear() {
+    if (!this.ear || !this.loud()) {
+      this.deaf = 0;
+      return;
+    }
+    this.ear.getFloatTimeDomainData(this.heard);
+    const alive = this.heard.every(Number.isFinite) && this.heard.some((v) => v !== 0);
+    this.deaf = alive ? 0 : this.deaf + 1;
   }
 
   wake() {
@@ -62,6 +85,7 @@ export class Vigia {
     } else {
       if (this.bad || gap > LONG) this.reopen();
       this.bad = 0;
+      this.hear();
     }
   }
 
@@ -85,7 +109,7 @@ export class Vigia {
   touch() {
     const { ctx } = this;
     if (!ctx || this.away) return;
-    if (ctx.state === 'closed' || this.bad >= LOST) this.renew();
+    if (ctx.state === 'closed' || this.bad >= LOST || this.deaf >= DEAF) this.renew();
     else if (ctx.state !== 'running') this.wake();
   }
 
@@ -94,6 +118,7 @@ export class Vigia {
     this.away = away;
     this.last = null;
     this.bad = 0;
+    this.deaf = 0;
     if (!this.ctx) return;
     if (away) this.ctx.suspend().catch(() => {});
     else {
