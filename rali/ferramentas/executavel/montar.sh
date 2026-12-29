@@ -9,7 +9,7 @@ cp -r "$rali"/{index.html,css,js,img,fontes,vendor} "$obra/jogo/"; cp "$aqui/ico
 cd "$obra"
 go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64 --icon jogo/icone.png --manifest gui \
   --product-name "rali bravo" --file-description "rali bravo" --original-filename "rali bravo.exe" \
-  --product-version 1.0.0.0 --file-version 1.0.0.0
+  --product-version 2.0.0.0 --file-version 2.0.0.0
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o "$saida/rali bravo.exe" .
 [ -z "${LINUX:-}" ] || CGO_ENABLED=0 go build -trimpath -o "$saida/rali-bravo-linux" .   # LINUX=1: cópia para testar aqui
 ls -la "$saida"
