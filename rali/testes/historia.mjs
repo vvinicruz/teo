@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const disco = new Map();
 globalThis.localStorage = { getItem: (k) => disco.get(k) ?? null, setItem: (k, v) => disco.set(k, String(v)), removeItem: (k) => disco.delete(k) };
 
+const { Acidente, CENA } = await import('../js/acidente.js');
 const { CAPITULOS, ETAPAS, GENTE, PASSADO, etapa, etapasDe, lerHistoria } = await import('../js/capitulos.js');
 const { Caixa } = await import('../js/caixa.js');
 const { Guarda } = await import('../js/guarda.js');
@@ -13,7 +14,9 @@ const { Missao, alivio, frase, meta } = await import('../js/missao.js');
 const { MODELOS } = await import('../js/modelos.js');
 const { Radio } = await import('../js/radio.js');
 const { RIVAIS, rivalDe } = await import('../js/rivais.js');
-const { MAPS } = await import('../js/routes.js');
+const { Race } = await import('../js/race.js');
+const { MAPS, findRoute } = await import('../js/routes.js');
+const { buildTrack } = await import('../js/track.js');
 const { ITENS, marca } = await import('../js/visual.js');
 
 let bad = 0;
@@ -333,6 +336,30 @@ caso('no rádio cada fala sai uma vez, no lugar dela, sem uma por cima da outra'
   for (let i = 1; i < heard.length; i++) assert.ok(heard[i][0] - heard[i - 1][0] >= 5.9);
   const p = etapa('acidente');
   assert.ok(p.pista.length >= 3 && p.pista.every((l, i) => !i || l[0] > p.pista[i - 1][0]), 'as falas do acidente têm lugar na pista');
+});
+
+caso('no acidente o carro sabe em que metro da pista está, e para sempre no mesmo lugar, de rodas para o ar, dentro da estrada', () => {
+  const { map, route } = findRoute('mata', 'temporal');
+  const track = buildTrack(map, route);
+  const ends = [];
+  for (const dt of [1 / 60, 1 / 30, 0.1]) {
+    const race = new Race(track, { level: 1 });
+    race.roll(CENA.bate - 60, 30);
+    const cena = new Acidente(race);
+    const car = race.player;
+    for (let t = 0; t < 40 && !cena.done; t += dt) {
+      cena.step(dt);
+      for (const k of ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 's', 'd', 'speed']) assert.ok(Number.isFinite(car[k]), `${k} = ${car[k]} em ${cena.t.toFixed(2)} s`);
+      const p = track.locate(car.x, car.z, {}, 4);
+      assert.ok(Math.abs(car.s - p.i) <= 3, `diz ${car.s}, está em ${p.i}`);
+    }
+    assert.ok(cena.done, 'a cena acaba');
+    assert.ok(cena.bloco.u[1] < -0.97, 'parou de rodas para o ar');
+    const { i, d } = track.locate(car.x, car.z, {}, 4);
+    assert.ok(Math.abs(d) < 3.2, `parou a ${d.toFixed(1)} m do meio da pista`);
+    ends.push([i, d]);
+  }
+  for (const [i, d] of ends) assert.ok(Math.hypot(i - ends[0][0], d - ends[0][1]) < 1.2, `lugares diferentes: ${JSON.stringify(ends)}`);
 });
 
 if (bad) process.exit(1);

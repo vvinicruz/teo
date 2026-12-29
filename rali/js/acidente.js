@@ -242,7 +242,8 @@ export class Acidente {
     const yaw = p.th + guinada;
     const tx = Math.sin(p.th);
     const tz = Math.cos(p.th);
-    this.metro = CENA.bate;
+    // inteiro, porque é por ele que se procura o ponto da pista mais perto
+    this.metro = Math.round(CENA.bate);
     this.bloco = new Bloco((x, z) => track.heightAt(x, z, this.metro), {
       pos: [p.x, track.heightAt(p.x, p.z, CENA.bate) + 0.62, p.z],
       vel: [tx * frente - tz * lado, cima, tz * frente + tx * lado],
