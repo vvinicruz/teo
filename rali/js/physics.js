@@ -387,6 +387,13 @@ export class Car {
       tr -= fSide * S.cg * 0.85;
       this.rollRate += (tr / S.inertiaRoll) * dt;
       this.rollRate *= 1 - calm * dt;
+      if (this.contact === 0 && this.airTime > 0.5) {
+        // voo comprido: o ar endireita, e ele cai com as quatro rodas seguindo a curva do salto
+        const firm = smooth(0.5, 0.9, this.airTime);
+        const nose = clamp(-Math.atan2(this.vy, Math.max(u, 5)) * 0.6, -0.3, 0.3);
+        this.pitchRate += ((nose - this.pitch) * 9 - this.pitchRate * 3.4) * firm * dt;
+        this.rollRate -= (this.roll * 6 + this.rollRate * 2.5) * firm * dt;
+      }
     }
     this.y += this.vy * dt;
     this.pitch = clamp(this.pitch + this.pitchRate * dt, -0.6, 0.6);
@@ -456,13 +463,15 @@ export class Car {
     const { track, rest } = this;
     const pace = Math.hypot(this.vx, this.vz);
     let was = 1;
-    for (let t = 0.05; t < 1.8; t += 0.05) {
+    // perto a conta é fina; longe, no voo da mega rampa, basta de décimo em décimo
+    for (let t = 0.05, step = 0.05; t < 4.5; t += step) {
       const ground = track.heightAt(this.x + this.vx * t, this.z + this.vz * t, this.hint + pace * t);
       const h = this.y + this.vy * t - 0.5 * G * t * t - rest - ground;
-      if (h <= 0) return t - (0.05 * -h) / Math.max(was - h, 1e-3);
+      if (h <= 0) return t - (step * -h) / Math.max(was - h, 1e-3);
       was = h;
+      step = t < 1.2 ? 0.05 : 0.1;
     }
-    return 1.8;
+    return 4.5;
   }
 
   /**

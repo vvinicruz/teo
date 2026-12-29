@@ -4,6 +4,7 @@ import { TAU, clamp, lerp, rng, smooth } from '../util.js';
 import { BASE, DEPTH_FS, HEAD, LIGHT, OUT, PACK, SKY, STILL_FS, VS_COMMON } from './glsl.js';
 import { Mesher, NEAR_FS, NEAR_VS, bough, frond, leafCard } from './flora.js';
 import { Copias, K, Kit, LIME, PAINT_FS, PAINT_VS, SNOW, arch, banner, house, person, signGeo, textAtlas } from './kit.js';
+import { rampa } from './rampa.js';
 import { ROCK_M, retire } from './textures.js';
 
 const norm = (a) => {
@@ -429,6 +430,7 @@ export class Props {
       }
     }
     fixed(stakes);
+    if (track.mega) fixed(rampa(track));
     this.frame = 0;
   }
 

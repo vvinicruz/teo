@@ -390,6 +390,7 @@ export function arch(kit, a) {
   const W = a.w + 1.25;
   const H = 5.5;
   const end = a.kind === 'chegada';
+  const mega = a.kind === 'mega';
   const pts = [];
   const colors = [];
   const add = (x, y) => {
@@ -406,9 +407,9 @@ export function arch(kit, a) {
     add(-(W - 1.2 + Math.cos(q) * 1.2), H - 1.2 + Math.sin(q) * 1.2);
   }
   for (let y = H - 1.4; y > -0.9; y -= 0.55) add(-W, y);
-  pts.forEach((p, i) => colors.push(Math.floor(i / 3) % 2 ? (end ? INK : LIME) : SNOW));
+  pts.forEach((p, i) => colors.push(Math.floor(i / 3) % 2 ? (end ? INK : mega ? [0.86, 0.25, 0.01] : LIME) : SNOW));
   kit.tube(pts, 0.46, 14, null, K.LISO, { colors });
-  kit.box([0, H - 1.02, 0], [W - 1.15, 0.52, 0.06], end ? INK : [0.018, 0.09, 0.024], K.TEXTO, { faces: K.LISO, seed: end ? 1 : 0 });
+  kit.box([0, H - 1.02, 0], [W - 1.15, 0.52, 0.06], end ? INK : mega ? [0.09, 0.022, 0.004] : [0.018, 0.09, 0.024], K.TEXTO, { faces: K.LISO, seed: end ? 1 : mega ? 3 : 0 });
   if (end) kit.box([0, H - 1.72, 0], [W - 1.15, 0.17, 0.055], SNOW, K.XADREZ, { faces: K.LISO, seed: 28 });
 }
 
