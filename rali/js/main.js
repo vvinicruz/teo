@@ -7,6 +7,7 @@ import { liberou } from './gfx/placa.js';
 import { Jogo } from './jogo.js';
 import { Menu } from './menu.js';
 import { Painel } from './painel.js';
+import { modelo } from './modelos.js';
 import { findRoute } from './routes.js';
 import { navegador, resumo, socorro } from './socorro.js';
 import { Som } from './som.js';
@@ -78,6 +79,20 @@ function start(saved) {
         if (menu.page === 'erro') menu.go('percursos');
         revive();
       }, 7000);
+    },
+    /** a apresentação antes da largada: `take` = a tomada que entrou no ar, ou nada quando começa a contagem. */
+    scene(take) {
+      const box = $('tomada');
+      if (!take) return body.removeAttribute('data-cena');
+      body.dataset.cena = take.id;
+      const [title, line] = caption(take.id);
+      $('tomada-titulo').textContent = title;
+      $('tomada-linha').textContent = line;
+      box.toggleAttribute('data-vazia', !title);
+      // reinicia a entrada do letreiro
+      box.classList.remove('entra');
+      void box.offsetWidth;
+      return box.classList.add('entra');
     },
     count(n) {
       painel.count(n);
@@ -161,12 +176,12 @@ function start(saved) {
     },
     start() {
       som.start();
-      whenReady(race);
+      whenReady(() => race(data.mode, data.intro));
     },
     /** larga a etapa que está na página do campeonato. */
     stage() {
       som.start();
-      whenReady(() => race('copa'));
+      whenReady(() => race('copa', data.intro));
     },
     view(name) {
       body.dataset.tela = name ?? 'corrida';
@@ -258,7 +273,7 @@ function start(saved) {
       jogo.quit();
       menu.go('percursos');
       travel();
-      whenReady(race);
+      whenReady(() => race(data.mode, data.intro));
     },
     toggle: (i) => jogo.live && jogo.toggle(i),
     all() {
@@ -358,7 +373,18 @@ function start(saved) {
     return document.addEventListener('visibilitychange', () => seen(fn), { once: true });
   }
 
-  function race(mode = data.mode) {
+  /** o letreiro de cada tomada da apresentação. */
+  function caption(id) {
+    const { map, route } = findRoute(data.map, data.route);
+    const { kind, race: r, track, mode } = jogo;
+    if (id === 'lugar') return [map.name, `${route.name} · ${((track.finishS - track.startS) / 1000).toFixed(1).replace('.', ',')} km · ${route.when}`];
+    if (id === 'voce') return [`${data.name.toLowerCase()} ${data.num}`, modelo(kind.id, data.models[kind.id]).name];
+    if (id === 'rivais') return [mode === 'copa' ? `etapa ${copa.stage(map.id) + 1} de ${map.routes.length}` : `${r.cars.length - 1} rivais`, `dificuldade: ${r.level.name}`];
+    if (id === 'bandeira') return [mode === 'treino' ? 'treino' : 'vai começar', mode === 'treino' ? 'só você na pista' : 'olho na bandeira'];
+    return ['', ''];
+  }
+
+  function race(mode = data.mode, intro = false) {
     const { map, route } = findRoute(data.map, data.route);
     if (mode === 'copa' && !copa.stage(map.id)) copa.open(map.id);
     clearTimeout(teachT);
@@ -372,7 +398,7 @@ function start(saved) {
       : data.steer === 'setas' ? 'use as setas para virar' : 'arraste o dedo para os lados para virar';
     $('pausa-sair').textContent = mode === 'copa' ? 'sair da etapa' : 'trocar de percurso';
     if (mode === 'copa') painel.message(`etapa ${copa.stage(map.id) + 1} de ${map.routes.length}`, true);
-    jogo.start(mode);
+    jogo.start(mode, intro);
   }
 
   function film() {
@@ -397,6 +423,15 @@ function start(saved) {
   $('b-pausa').addEventListener('click', pause);
   // na corrida quem escuta o esc são os controles; aqui ele fecha a pausa, o filme e as páginas do caderno
   window.addEventListener('keydown', (e) => {
+    // na apresentação da largada qualquer tecla pula, menos as de pausar e a do som
+    if (jogo.entrada && jogo.state === 'corrida' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.code === 'Escape' || e.code === 'KeyP') pause();
+      else if (e.code === 'KeyM') sound(som.level === 0);
+      else if (e.code !== 'Tab') jogo.skip();
+      else return;
+      e.preventDefault();
+      return;
+    }
     if (e.defaultPrevented || e.repeat || (e.code !== 'Escape' && !(e.code === 'KeyP' && menu.page === 'pausa'))) return;
     if (jogo.state === 'filme') pause();
     else if (menu.page === 'pausa') act.resume();
@@ -405,6 +440,7 @@ function start(saved) {
     e.preventDefault();
   });
   $('b-sair').addEventListener('click', pause);
+  $('tomada').addEventListener('click', () => jogo.skip());
   $('b-camera').addEventListener('click', () => {
     jogo.action('camera');
     menu.sync('camera');

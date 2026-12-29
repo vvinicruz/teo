@@ -42,8 +42,8 @@ export const DEFAULTS = {
   camera: 'perto', quality: small ? 'leve' : 'media', volume: 0.8, voice: false, fps: false,
   /** a qualidade já foi escolhida: pela pessoa, pela medida da placa ou porque ela caiu. */
   tuned: false,
-  /** corrida ou treino, e se o fantasma do seu melhor tempo aparece na pista. */
-  mode: 'corrida', ghost: true,
+  /** corrida ou treino, se o fantasma do seu melhor tempo aparece na pista e se a largada tem a apresentação. */
+  mode: 'corrida', ghost: true, intro: true,
   best: {}, taught: false,
   /** o campeonato de cada mapa: o melhor final e o que está em andamento. */
   copas: Object.fromEntries(MAPS.map((m) => [m.id, lerCopa(null, m.id)])),
@@ -75,7 +75,7 @@ function valid(raw) {
   for (const [k, list] of Object.entries(CHOICES)) if (list.includes(raw[k])) out[k] = raw[k];
   // antes a ajuda só ligava e desligava
   if (raw.help === false) out.help = 'desligada';
-  for (const k of ['auto', 'voice', 'fps', 'taught', 'ghost']) if (typeof raw[k] === 'boolean') out[k] = raw[k];
+  for (const k of ['auto', 'voice', 'fps', 'taught', 'ghost', 'intro']) if (typeof raw[k] === 'boolean') out[k] = raw[k];
   for (const k of CHOICES.quality) if (raw.sharp?.[k] >= 0.2 && raw.sharp[k] <= 1) out.sharp[k] = raw.sharp[k];
   if (Array.isArray(raw.feitos)) out.feitos = CONQUISTAS.filter((c) => raw.feitos.includes(c.id)).map((c) => c.id);
   for (const k of Object.keys(out.soma)) if (Number.isFinite(raw.soma?.[k]) && raw.soma[k] > 0) out.soma[k] = raw.soma[k];

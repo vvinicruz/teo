@@ -254,11 +254,20 @@ export class Camera {
     }
     this.lift = this.cut ? lift : damp(this.lift ?? 0, lift, 5, dt);
     a[1] += Math.min(this.lift, 2.4);
-    this.cam.fov = fov * lerp(1, 0.8, this.wide);
+    this.cam.fov = Array.isArray(fov) ? lerp(...fov, this.wide) : fov * lerp(1, 0.8, this.wide);
     const t = this.t * 6;
     const amp = 0.01 + this.shake ** 2 * 0.2;
     this.aim(a[0] + noise2(t, 3) * amp, a[1] + noise2(t, 8) * amp, a[2], ...b);
     this.yaw = c.yaw;
+  }
+
+  /** câmera solta num ponto do mundo, olhando para outro. `lens` = lente com a tela em pé e deitada, em graus na vertical. */
+  cena(eye, to, [tall, wide], sway = 0.012) {
+    this.cam.fov = lerp(tall, wide, this.wide);
+    const t = this.t * 4.5;
+    const amp = sway + this.shake ** 2 * 0.3;
+    this.aim(eye[0] + noise2(t, 3) * amp, eye[1] + noise2(t, 8) * amp, eye[2] + noise2(t, 5) * amp, ...to);
+    this.turn = undefined;
   }
 
   /** fecha o quadro: guarda o tempo e deixa o tremor passar. */

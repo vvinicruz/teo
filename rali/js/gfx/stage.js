@@ -2,6 +2,7 @@
 import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { MAPS } from '../routes.js';
 import { populate } from '../world.js';
+import { Bandeirada } from './bandeira.js';
 import { Cidade } from './cidade.js';
 import { Flora } from './flora.js';
 import { textAtlas } from './kit.js';
@@ -76,6 +77,10 @@ export class Stage {
     await this.flora.bake(vez);
     yield [0.9, 'espalhando obstáculos'];
     this.props = new Props(view, map.id, mapIndex, track, this.world, tex, this.flora, { heads, text: this.text });
+    this.fiscal = new Bandeirada(view, track, {
+      defines: { MAP: mapIndex, BLOCKERS: view.q.blockers, TAPS: view.q.taps, ...(heads ? { HEADS: heads } : {}) },
+      uniforms: { uText: { value: this.text }, uGlow: { value: 0.35 }, uWet: view.own.uWet, uCarA: view.own.uCarA },
+    });
     view.caster = (q) => {
       this.flora.cast(q);
       this.props.cast(q);
@@ -150,12 +155,14 @@ export class Stage {
     }
   }
 
-  /** devolve as placas derrubadas neste quadro. `traffic` = quem está andando na rua, só na cidade. */
-  update(camera, cars, dt, traffic = null) {
+  /** devolve as placas derrubadas neste quadro. `race` = a corrida, e `intro` = a tomada da apresentação que está passando, se houver. */
+  update(camera, race, dt, intro = null) {
+    const { cars, traffic } = race;
     this.flora.update(camera);
     this.horizon(camera);
     this.mobilia?.update(camera);
-    this.rua?.update(traffic ?? [], camera, dt);
+    this.rua?.update(traffic?.cars ?? [], camera, dt);
+    this.fiscal.update(camera, dt, { state: race.state, clock: race.clock, cars, intro });
     return this.props.update(camera, cars, dt);
   }
 
@@ -191,6 +198,7 @@ export class Stage {
   dispose() {
     this.flora?.dispose();
     this.props?.dispose();
+    this.fiscal?.dispose();
     this.city?.dispose();
     this.mobilia?.dispose();
     this.rua?.dispose();

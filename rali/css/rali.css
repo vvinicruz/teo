@@ -186,6 +186,28 @@ body[data-lado='esquerda'] #agulha:not([data-lado]) span { left: auto; right: 46
 .dedo { width: 46px; height: 46px; border-radius: 50%; border: 2.5px solid #fff; background: rgb(255 255 255 / .28); animation: dedo 2.2s ease-in-out infinite; }
 #dica[data-teclado] .dedo { display: none; }
 
+/* ------------------------------------------------------------- apresentação da largada */
+
+#tomada { position: absolute; inset: 0; z-index: 3; display: none; border: 0; padding: 0; background: none; color: #fff; text-align: left; touch-action: manipulation; }
+body[data-cena][data-tela='corrida'] #tomada { display: block; }
+/* faixas de cinema: quem está vendo entende que ainda não é hora de dirigir */
+#tomada::before, #tomada::after { content: ''; position: absolute; left: 0; right: 0; height: max(5.5%, calc(var(--topo) * .8)); background: #0b0f0a; }
+#tomada::before { top: 0; }
+#tomada::after { bottom: 0; }
+.letreiro { position: absolute; left: calc(var(--esq) + 8px); right: calc(var(--dir) + 8px); bottom: calc(5.5% + 62px); display: grid; gap: 5px; text-shadow: 0 1px 3px rgb(10 16 24 / .5), 0 0 26px rgb(10 16 24 / .5); }
+#tomada[data-vazia] .letreiro { opacity: 0; }
+#tomada strong { font: 850 min(11.6vw, 66px)/.96 var(--titulo); font-stretch: 118%; letter-spacing: -.045em; text-wrap: balance; }
+.letreiro > span { font-size: min(4.6vw, 22px); line-height: 1.25; font-weight: 600; }
+#tomada.entra strong { animation: letreiro .5s cubic-bezier(.2, .8, .2, 1) both; }
+#tomada.entra .letreiro > span { animation: letreiro .5s .09s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes letreiro { from { opacity: 0; transform: translateX(-26px); } }
+.pular { position: absolute; right: calc(var(--dir) + 8px); bottom: calc(5.5% + 16px); font-size: 14.5px; font-weight: 600; opacity: .86; text-shadow: 0 1px 3px rgb(10 16 24 / .6); }
+.pular::after { content: 'qualquer tecla pula'; }
+body[data-toque] .pular::after { content: 'toque para pular'; }
+/* a pausa fica por cima das faixas */
+body[data-cena] #hud { z-index: 4; }
+body[data-cena] :is(.topo, .canto, #b-camera, #dica, #aviso, #recado, #manobra), body[data-cena] #toque { visibility: hidden; }
+
 /* ------------------------------------------------------------- toque */
 
 #toque { position: absolute; inset: auto 0 0; height: 0; z-index: 3; color: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
@@ -497,6 +519,9 @@ td.soma { width: 52px; padding-left: 0; text-align: right; font: 800 18px/1 var(
   #legenda-frase { font-size: min(5.4vh, 26px); }
   #legenda-en { font-size: max(14px, min(3.8vh, 18px)); }
   #dica { bottom: 20%; }
+  .letreiro { bottom: calc(5.5% + 22px); right: 40%; }
+  #tomada strong { font-size: min(14vh, 66px); }
+  .letreiro > span { font-size: max(15px, min(5vh, 22px)); }
   .pedais { grid-auto-flow: column; align-items: end; }
 }
 @media (min-aspect-ratio: 1/1) and (min-height: 640px) {

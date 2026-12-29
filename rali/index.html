@@ -33,6 +33,7 @@
 <link rel="modulepreload" href="js/cenas.js">
 <link rel="modulepreload" href="js/copiloto.js">
 <link rel="modulepreload" href="js/driver.js">
+<link rel="modulepreload" href="js/entrada.js">
 <link rel="modulepreload" href="js/gfx/garage.js">
 <link rel="modulepreload" href="js/gfx/particles.js">
 <link rel="modulepreload" href="js/gfx/sky.js">
@@ -80,6 +81,7 @@
 <link rel="modulepreload" href="js/gfx/transito.js">
 <link rel="modulepreload" href="js/gfx/fogos.js">
 <link rel="modulepreload" href="js/gfx/rampa.js">
+<link rel="modulepreload" href="js/gfx/bandeira.js">
 </head>
 <body data-tela="inicio">
 <main id="jogo">
@@ -152,6 +154,8 @@ de mão</button>
       <button type="button" id="t-gas">acelerar</button>
     </div>
   </div>
+
+  <button type="button" id="tomada" aria-label="pular a apresentação"><span class="letreiro"><strong id="tomada-titulo"></strong><span id="tomada-linha"></span></span><span class="pular"></span></button>
 
   <div id="premio" role="status"></div>
 
@@ -314,6 +318,7 @@ de mão</button>
         </div></fieldset>
         <p class="apoio" id="nota-qualidade">trocar a qualidade monta o cenário de novo e encerra a corrida em andamento. a resolução também se ajusta sozinha para a corrida ficar lisa.</p>
         <label class="chave"><span class="chave-texto"><strong>fantasma</strong><span class="frase">o seu melhor tempo corre transparente ao seu lado</span></span><input type="checkbox" role="switch" data-ajuste="ghost"><span class="pino"></span></label>
+        <label class="chave"><span class="chave-texto"><strong>apresentação da corrida</strong><span class="frase">a chegada ao grid em várias câmeras, antes da largada. um toque pula</span></span><input type="checkbox" role="switch" data-ajuste="intro"><span class="pino"></span></label>
         <label class="chave"><span class="chave-texto"><strong>mostrar quadros por segundo</strong><span class="frase">aparece embaixo do tempo, com a nitidez em uso. o jogo busca 60</span></span><input type="checkbox" role="switch" data-ajuste="fps"><span class="pino"></span></label>
         <div class="teclas">
           <h3>no teclado</h3>

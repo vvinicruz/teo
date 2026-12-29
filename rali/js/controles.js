@@ -162,6 +162,14 @@ export class Controles {
     return null;
   }
 
+  /** numa cena os comandos estão desligados: aqui só interessa se algum botão do controle foi apertado agora. */
+  tapped() {
+    const now = Array.from(navigator.getGamepads?.() ?? []).some((p) => p?.connected && p.buttons.some((b) => b.pressed));
+    const fresh = now && this.idle === true;
+    this.idle = !now;
+    return fresh;
+  }
+
   update(dt) {
     const { input, press, keys } = this;
     if (!this.on) return input;
