@@ -171,7 +171,7 @@ export class Missao {
     return goal.hits ? clamp(this.hits / (goal.hits + 1), 0, 1) : 0;
   }
 
-  /** o que o painel mostra: `name` = o que se conta, `now` e `of` = quanto e de quanto, `part` = barra, `warn` = está por um fio. */
+  /** o que o painel mostra: `name` = o que se conta, `now` e `of` = quanto e de quanto, `note` = um complemento, `part` = barra, `warn` = está por um fio. */
   view(race) {
     const { goal } = this;
     const { type, value, time, hits } = goal;
@@ -180,13 +180,13 @@ export class Missao {
       const him = race.cars[1];
       const gap = Math.round(him.s - race.player.s);
       const near = Math.abs(gap) < 4;
-      return { name: rivalDe(goal.rival).name, now: race.state === 'largada' ? '' : near ? 'do seu lado' : `${Math.abs(gap)} m ${gap > 0 ? 'na frente' : 'atrás'}`, of: '', part: null, warn: gap > 25 };
+      return { name: rivalDe(goal.rival).name, now: race.state === 'largada' ? '' : near ? 'colado' : `${Math.abs(gap)} m`, note: near || race.state === 'largada' ? '' : gap > 0 ? 'na frente' : 'atrás', part: null, warn: gap > 25 };
     }
     if (type === 'chegar') {
       const left = time === undefined ? null : Math.max(0, time - Math.max(0, race.clock));
       const few = hits === undefined ? '' : `${this.hits} de ${hits} batidas`;
       if (left === null) return { name: 'batidas', now: String(this.hits), of: String(hits), part: this.part, warn: this.hits >= hits };
-      return { name: 'tempo', now: `${Math.floor(left / 60)}:${um(left % 60).padStart(4, '0')}`, of: '', extra: few, part: left / time, warn: left < 12 || (hits !== undefined && this.hits >= hits) };
+      return { name: 'tempo', now: `${Math.floor(left / 60)}:${um(left % 60).padStart(4, '0')}`, extra: few, part: left / time, warn: left < 12 || (hits !== undefined && this.hits >= hits) };
     }
     const show = type === 'pontos' ? mil : type === 'finos' ? String : type === 'salto' ? (v) => String(Math.round(v)) : um;
     const unit = { lado: ' s', borda: ' s', empina: ' s', salto: ' m' }[type] ?? '';

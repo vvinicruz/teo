@@ -57,6 +57,7 @@ const SILENCE = { dist: 1e4, side: 0, rpm: 1000, throttle: 0, doppler: 1 };
 /** de onde a câmera olha o veículo no menu. na garagem ela vai de uma ponta à outra, bem perto para não sair da fita; no visual, cada ficha tem o seu lugar. */
 const OLHAR = {
   inicio: { angle: 2.62, sway: 0.34, height: 0.95, size: 0.84, aim: 0.7 },
+  conversa: { angle: 2.38, sway: 0.5, height: 0.7, size: 0.8, aim: 0.85, rate: 0.13 },
   garagem: { angle: 1.52, sway: 1.08, height: 1.05, size: 0.88, aim: 0.78, rate: 0.42, lens: 72, room: 0.9 },
   cor: { angle: 2.25, sway: 0.62, height: 1.25, size: 0.88, aim: 0.75, rate: 0.3, lens: 60, room: 0.85 },
   desenho: { angle: 1.85, sway: 0.55, height: 1.2, size: 0.92, aim: 0.75, rate: 0.3, lens: 72, room: 0.9 },
@@ -600,9 +601,10 @@ export class Jogo {
     return undefined;
   }
 
-  /** acaba a apresentação, ou pula o que falta dela: todo mundo no lugar e começa a contagem. */
+  /** acaba a apresentação, ou pula o que falta dela: todo mundo no lugar e começa a contagem. no acidente, vai direto para o escuro. */
   skip() {
-    const { race, entrada } = this;
+    const { race, entrada, desastre } = this;
+    if (desastre && this.state === 'corrida' && desastre.real > 1) desastre.done = true;
     if (!entrada) return;
     this.entrada = null;
     entrada.park();
@@ -1047,7 +1049,7 @@ export class Jogo {
       this.glow = 1;
       som.thunder(0.7);
     }
-    this.ui.dark(desastre.dark);
+    this.ui.dark(desastre.done ? 1 : desastre.dark);
     if (desastre.done && !desastre.told) {
       desastre.told = true;
       this.ui.wrecked();
@@ -1140,8 +1142,11 @@ export class Jogo {
     const { race, camera, state } = this;
     const moving = state === 'corrida' || state === 'fim' || state === 'filme';
     let live = moving || state === 'menu' ? dt : 0;
-    if (this.desastre && moving) live = this.crash(dt);
-    else if (this.entrada && moving) this.arrive(dt);
+    if (this.desastre && moving) {
+      live = this.crash(dt);
+      // o acidente acabou, e a história já saiu desta corrida
+      if (!this.desastre) return;
+    } else if (this.entrada && moving) this.arrive(dt);
     else if (moving) this.advance(dt);
     this.fx.update(dt);
     let film = null;

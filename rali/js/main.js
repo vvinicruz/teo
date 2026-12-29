@@ -2,13 +2,17 @@
 import { Caixa } from './caixa.js';
 import { Campeonato } from './campeonato.js';
 import { Controles } from './controles.js';
+import { Conversa } from './conversa.js';
+import { Cronica } from './cronica.js';
 import { Guarda } from './guarda.js';
 import { Historia } from './historia.js';
 import { liberou } from './gfx/placa.js';
 import { Jogo } from './jogo.js';
 import { Menu } from './menu.js';
+import { frase } from './missao.js';
 import { Painel } from './painel.js';
 import { modelo } from './modelos.js';
+import { rivalDe } from './rivais.js';
 import { findRoute } from './routes.js';
 import { navegador, resumo, socorro } from './socorro.js';
 import { Som } from './som.js';
@@ -17,6 +21,8 @@ import { VEICULOS } from './veiculos.js';
 const $ = (id) => document.getElementById(id);
 const { body } = document;
 const page = document.documentElement;
+/** as páginas em que a etapa da história continua na pista, atrás do caderno. */
+const CONTADAS = ['historia', 'missao'];
 /** até os primeiros pontos, a largada ensina uma manobra de cada veículo. */
 const DICA = {
   carro: 'derrapar, saltar e passar raspando valem pontos',
@@ -35,6 +41,8 @@ function start(saved) {
   let broken = false; // deu erro e nada está sendo montado
   let peep = null; // de tempos em tempos vê se o navegador já libera o 3d
   let teachT = 0;
+  /** o nome de quem joga, como as pessoas da história dizem. */
+  const called = () => data.name.trim().toLowerCase() || 'bravo';
 
   // --------------------------------------------------------------- jogo -> página
 
@@ -86,7 +94,7 @@ function start(saved) {
       const box = $('tomada');
       if (!take) return body.removeAttribute('data-cena');
       body.dataset.cena = take.id;
-      const [title, line] = caption(take.id);
+      const [title, line] = jogo.story ? told(take.id) : caption(take.id);
       $('tomada-titulo').textContent = title;
       $('tomada-linha').textContent = line;
       box.toggleAttribute('data-vazia', !title);
@@ -102,7 +110,7 @@ function start(saved) {
         teachT = setTimeout(() => {
           $('dica').hidden = true;
         }, 2600);
-      } else if (n === 0 && !data.soma.pontos) {
+      } else if (n === 0 && !data.soma.pontos && !jogo.story) {
         // até os primeiros pontos, lembra na largada que manobra rende dinheiro
         teachT = setTimeout(() => {
           if (jogo.state === 'corrida') painel.message(guarda.ride(data.vehicle).spec.nitro ? 'manobra enche o tanque de nitro' : DICA[data.vehicle], true);
@@ -110,9 +118,14 @@ function start(saved) {
       }
     },
     message: (text, long) => painel.message(text, long),
-    radio() {},
-    dark() {},
-    wrecked() {},
+    /** alguém da história fala durante a corrida. */
+    radio(line) {
+      som.radio();
+      painel.radio(line, called());
+    },
+    /** o acidente vai apagando a tela, de 0 a 1. */
+    dark: (f) => breu(f),
+    wrecked: () => cronica.wreck(jogo.story.again),
     award(c) {
       som.award();
       painel.award(c);
@@ -137,7 +150,8 @@ function start(saved) {
       body.dataset.tela = 'chegada';
       painel.note(null);
       const { big } = painel.el;
-      big.textContent = r.mode === 'treino' ? (r.record && !r.first ? 'recorde!' : 'chegada!') : r.position === 1 ? 'vitória!' : 'chegada!';
+      if (r.mode === 'historia') big.textContent = !r.won ? 'não deu' : r.story.event.kind === 'duelo' ? 'vitória!' : 'feito!';
+      else big.textContent = r.mode === 'treino' ? (r.record && !r.first ? 'recorde!' : 'chegada!') : r.position === 1 ? 'vitória!' : 'chegada!';
       big.dataset.n = '';
       void big.offsetWidth;
       big.dataset.n = 'fim';
@@ -145,7 +159,8 @@ function start(saved) {
     results(r, rows) {
       painel.show(null);
       menu.result(r, rows);
-      menu.go('fim');
+      if (r.mode === 'historia') cronica.after(r);
+      else menu.go('fim');
     },
     table: (rows) => menu.table(rows),
     film: (game, f, spot, dt) => painel.film(game, f, spot, dt),
@@ -197,6 +212,8 @@ function start(saved) {
         jogo.dress(null);
         jogo.look3d(null);
       }
+      // fora da história quem entra na pista é o veículo escolhido no menu
+      if (name && jogo.state === 'menu' && !CONTADAS.includes(name)) jogo.cast(null);
       frame();
     },
     change(key) {
@@ -253,7 +270,8 @@ function start(saved) {
     },
     restart() {
       som.start();
-      race(jogo.mode);
+      if (jogo.mode === 'historia') cronica.run();
+      else race(jogo.mode);
     },
     /** do treino para a corrida de verdade, no mesmo percurso. */
     valer() {
@@ -264,7 +282,35 @@ function start(saved) {
     quit() {
       painel.show(null);
       jogo.quit();
-      menu.go(jogo.mode === 'copa' ? 'campeonato' : 'percursos');
+      menu.go({ copa: 'campeonato', historia: 'historia' }[jogo.mode] ?? 'percursos');
+    },
+    // --- história
+    historiar() {
+      som.start();
+      cronica.go();
+    },
+    recomecar: () => cronica.reset(),
+    /** larga a etapa do cartão. */
+    correr() {
+      som.start();
+      whenReady(() => cronica.run(data.intro));
+    },
+    seguir() {
+      som.start();
+      cronica.follow();
+    },
+    /** não deu: sai da corrida e vai à garagem. o voltar de lá cai no cartão da etapa. */
+    oficina() {
+      painel.show(null);
+      jogo.quit();
+      menu.go('missao', true);
+      menu.command('garagem');
+    },
+    /** na pausa do começo da história: não corre nem vê o acidente. */
+    pular() {
+      menu.go(null);
+      breu(1);
+      cronica.wreck(jogo.story.again);
     },
     /** depois de uma etapa: a classificação ou, na última, o pódio do campeonato. */
     copa() {
@@ -315,9 +361,42 @@ function start(saved) {
   const copa = new Campeonato(guarda);
   const historia = new Historia(guarda, caixa);
   const menu = new Menu($('folha'), guarda, caixa, copa, act);
+  const conversa = new Conversa($('conversa'), som);
   const jogo = new Jogo({ canvas: $('tela'), guarda, caixa, copa, historia, som, controles, ui });
+  const cronica = new Cronica(menu.$, { guarda, historia, conversa }, {
+    breu, tap: act.tap, page: (name) => menu.go(name),
+    cast(story) {
+      // cada etapa tem o seu tipo de veículo, mesmo que na garagem a pessoa tenha ido ver outro
+      const { type } = story.event;
+      if (data.vehicle !== type) {
+        guarda.set({ vehicle: type });
+        menu.dress();
+      }
+      jogo.cast(story);
+    },
+    travel({ map, route, type }) {
+      guarda.set({ map, route, vehicle: type });
+      menu.dress();
+      travel();
+    },
+    /** tira o caderno da frente e deixa só as pessoas e o cenário, ou devolve a tela. */
+    talk(on) {
+      if (on) {
+        menu.go(null);
+        body.dataset.tela = 'conversa';
+        jogo.scene = 'conversa';
+      } else conversa.close();
+      frame();
+    },
+    race: (intro) => race('historia', intro),
+    quit() {
+      painel.show(null);
+      jogo.quit();
+    },
+  });
+  menu.cronica = cronica;
   // só para testes automáticos no computador de quem desenvolve
-  if (location.hostname === 'localhost') window.rali = { jogo, menu, painel, som, guarda, controles, caixa, copa, historia };
+  if (location.hostname === 'localhost') window.rali = { jogo, menu, painel, som, guarda, controles, caixa, copa, historia, cronica, conversa };
 
   /** liga ou cala o som. o mudo vale só até fechar a página: abrir o jogo calado sem lembrar por quê parecia defeito. */
   function sound(on) {
@@ -328,6 +407,13 @@ function start(saved) {
     menu.sync('volume');
     painel.message(on ? 'som ligado' : 'som desligado');
     quiet();
+  }
+
+  /** escurece a tela inteira. `soft` = aos poucos. */
+  function breu(f, soft = f === 0) {
+    const el = $('breu');
+    el.toggleAttribute('data-macio', soft);
+    el.style.opacity = f;
   }
 
   /** enquanto não sai som, a tela mostra o botão que liga. */
@@ -396,11 +482,22 @@ function start(saved) {
     return ['', ''];
   }
 
+  /** o letreiro de cada tomada quando a corrida é uma etapa da história. */
+  function told(id) {
+    const { map, route } = findRoute(data.map, data.route);
+    const { event, goal, ride } = jogo.story;
+    if (id === 'lugar') return [event.name, `${map.name}, ${route.name}`];
+    if (id === 'voce') return [`${called()} ${data.num}`, modelo(event.type, ride.model).name];
+    if (id === 'rivais' && event.kind === 'duelo') return [rivalDe(goal.rival).name, `dificuldade: ${jogo.race.level.name}`];
+    if (id === 'bandeira') return ['vai começar', frase(goal)];
+    return ['', ''];
+  }
+
   function race(mode = data.mode, intro = false) {
     const { map, route } = findRoute(data.map, data.route);
     if (mode === 'copa' && !copa.stage(map.id)) copa.open(map.id);
     clearTimeout(teachT);
-    painel.route(route);
+    painel.route(route, jogo.faces().map((f) => f.a));
     menu.go(null);
     painel.show('corrida');
     const hint = $('dica');
@@ -408,14 +505,24 @@ function start(saved) {
     hint.toggleAttribute('data-teclado', controles.kind !== 'toque');
     $('dica-texto').textContent = controles.kind !== 'toque' ? `setas ou w a s d para dirigir, espaço para o ${VEICULOS[data.vehicle].hand}`
       : data.steer === 'setas' ? 'use as setas para virar' : 'arraste o dedo para os lados para virar';
-    $('pausa-sair').textContent = mode === 'copa' ? 'sair da etapa' : 'trocar de percurso';
+    const { story } = jogo;
+    $('pausa-sair').textContent = mode === 'copa' ? 'sair da etapa' : mode === 'historia' ? 'ver os capítulos' : 'trocar de percurso';
+    $('pausa-pular').hidden = mode !== 'historia' || story.event.kind !== 'prologo';
     if (mode === 'copa') painel.message(`etapa ${copa.stage(map.id) + 1} de ${map.routes.length}`, true);
+    else if (mode === 'historia' && story.goal) painel.message(frase(story.goal), true);
     jogo.start(mode, intro);
+    // quem já larga embalado não passa pela contagem, que é quem esconde a dica de como dirigir
+    if (mode === 'historia' && story.from && !data.taught) {
+      teachT = setTimeout(() => {
+        hint.hidden = true;
+        guarda.set({ taught: true });
+      }, 5200);
+    }
   }
 
   function film() {
     const { route } = findRoute(data.map, data.route);
-    painel.route(route);
+    painel.route(route, jogo.faces().map((f) => f.a));
     menu.go(null);
     body.dataset.tela = 'filme';
     painel.show('filme');
@@ -435,8 +542,8 @@ function start(saved) {
   $('b-pausa').addEventListener('click', pause);
   // na corrida quem escuta o esc são os controles; aqui ele fecha a pausa, o filme e as páginas do caderno
   window.addEventListener('keydown', (e) => {
-    // na apresentação da largada qualquer tecla pula, menos as de pausar e a do som
-    if (jogo.entrada && jogo.state === 'corrida' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    // na apresentação da largada e no acidente qualquer tecla pula, menos as de pausar e a do som
+    if ((jogo.entrada || jogo.desastre) && jogo.state === 'corrida' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (e.code === 'Escape' || e.code === 'KeyP') pause();
       else if (e.code === 'KeyM') sound(som.level === 0);
       else if (e.code !== 'Tab') jogo.skip();
@@ -462,6 +569,7 @@ function start(saved) {
   function trouble(title, text, button, steps = [], detail = '') {
     broken = true;
     clearInterval(peep);
+    cronica.stop();
     $('erro-titulo').textContent = title;
     $('erro-texto').textContent = text;
     $('erro-botao').textContent = button;
@@ -480,6 +588,10 @@ function start(saved) {
     $('foto-em-pe').src = `${name}-p.jpg`;
   }
 
+  // sem a foto (rede caiu, arquivo faltando), fica só o fundo, nunca o desenho de imagem quebrada
+  $('foto-em-pe').addEventListener('error', (e) => e.target.setAttribute('hidden', ''));
+  $('foto-em-pe').addEventListener('load', (e) => e.target.removeAttribute('hidden'));
+
   function apply() {
     controles.set(data);
     body.dataset.dirige = data.steer;
@@ -494,7 +606,11 @@ function start(saved) {
     const h = page.clientHeight;
     const sheet = $('folha');
     let box = [0, 0, w, h];
-    if (!sheet.hidden) {
+    if (conversa.clear) {
+      // quem conversa fica embaixo ou, com a tela deitada, dos lados
+      const r = $('conversa').querySelector('.pessoas').getBoundingClientRect();
+      box = w >= h ? [w * 0.24, 0, w * 0.76, r.bottom] : [0, 30, w, r.top + 24];
+    } else if (!sheet.hidden) {
       const r = sheet.getBoundingClientRect();
       box = w >= h ? [r.right, 0, w, h] : [0, 30, w, r.top];
     }

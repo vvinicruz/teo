@@ -1,8 +1,10 @@
 /** o painel por cima da corrida: posição, barra de 12 traços e velocidade como no vídeo, mais mini-mapa e avisos do navegador. */
 import { mil } from './caixa.js';
+import { GENTE } from './capitulos.js';
 import { clock } from './guarda.js';
-import { GHOST, RIVAL_PAINTS } from './gfx/garage.js';
+import { GHOST } from './gfx/garage.js';
 import { AGULHA } from './physics.js';
+import { medalha } from './retratos.js';
 import { selo } from './selos.js';
 import { svg } from './svg.js';
 import { sketch } from './track.js';
@@ -61,7 +63,7 @@ export class Painel {
     /** conquistas esperando a vez de aparecer. */
     this.queue = [];
     this.showing = false;
-    this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), gap: $('folga'), pace: $('quadros'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica'), trick: $('manobra'), trickName: $('manobra-nome'), trickPoints: $('manobra-pontos'), trickTimes: $('manobra-vezes'), total: $('pontos'), needle: $('agulha') };
+    this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), gap: $('folga'), pace: $('quadros'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica'), trick: $('manobra'), trickName: $('manobra-nome'), trickPoints: $('manobra-pontos'), trickTimes: $('manobra-vezes'), total: $('pontos'), needle: $('agulha'), quest: $('missao'), questName: $('missao-que'), questNow: $('missao-tanto'), questOf: $('missao-de'), questMore: $('missao-mais'), radio: $('radio'), face: $('radio-rosto'), who: $('radio-quem'), said: $('radio-fala') };
     this.segs = Array.from({ length: 12 }, () => {
       const i = document.createElement('i');
       this.el.bar.append(i);
@@ -87,7 +89,8 @@ export class Painel {
     return true;
   }
 
-  route(route) {
+  /** `paints` = a cor de cada rival. */
+  route(route, paints) {
     const { map } = this.el;
     map.replaceChildren();
     this.slow = 0;
@@ -96,7 +99,7 @@ export class Painel {
     svg('path', { d: fit.d, class: 'fundo' }, map);
     svg('path', { d: fit.d, class: 'faixa' }, map);
     this.done = svg('path', { d: fit.d, class: 'feito', pathLength: 100, 'stroke-dasharray': '0 200' }, map);
-    this.dots = [2, 1, 0].map((i) => svg('circle', { r: 2.7, fill: RIVAL_PAINTS[i].a, class: 'ponto', 'data-i': i + 1 }, map));
+    this.dots = [2, 1, 0].map((i) => svg('circle', { r: 2.7, fill: paints[i], class: 'ponto', 'data-i': i + 1 }, map));
     this.soul = svg('circle', { r: 2.9, class: 'alma' }, map);
     this.dots.push(svg('circle', { r: 3.9, class: 'eu', 'data-i': 0 }, map));
   }
@@ -109,7 +112,10 @@ export class Painel {
     this.slow = 0;
     this.el.big.dataset.n = '';
     this.el.big.textContent = '';
-    this.el.toast.removeAttribute('data-on');
+    this.hush();
+    this.el.radio.removeAttribute('data-on');
+    this.el.quest.hidden = true;
+    this.root.removeAttribute('data-missao');
     this.el.trick.dataset.estado = '';
     this.el.total.textContent = '';
     this.el.gap.textContent = '';
@@ -131,7 +137,9 @@ export class Painel {
     const { race } = jogo;
     const me = race.player;
     const place = race.position();
-    if (this.text('pos', race.solo ? 'treino' : `P${place}`) && this.place !== undefined && place !== this.place) {
+    // sozinho na pista: treino, uma missão ou, no começo da história, quem larga na frente de todo mundo
+    const alone = !jogo.story ? 'treino' : jogo.missao ? 'missão' : 'P1';
+    if (this.text('pos', race.solo ? alone : `P${place}`) && this.place !== undefined && place !== this.place) {
       this.el.pos.dataset.vai = place < this.place ? 'sobe' : 'desce';
       clearTimeout(this.posT);
       this.posT = setTimeout(() => delete this.el.pos.dataset.vai, 700);
@@ -185,6 +193,7 @@ export class Painel {
     this.bar(Math.round(clamp((me.rpm - idle - 200) / (redline * 0.965 - idle - 200), 0, 1) * 12));
     this.text('clock', clock(Math.max(0, race.done[0] ?? race.clock)));
     this.lead(jogo, dt);
+    this.mission(jogo, dt);
     this.pace(jogo, dt);
     this.trick(jogo.manobras, dt);
     this.tank(me);
@@ -192,6 +201,46 @@ export class Painel {
     const call = race.state === 'corrida' ? jogo.copilot.update(me.s, me.speed) : null;
     this.note(call);
     return call;
+  }
+
+  /** o que a etapa da história pede e quanto já foi, dez vezes por segundo. */
+  mission({ missao, race }, dt) {
+    const { quest, questOf, questMore } = this.el;
+    if (this.was.quest !== !!missao) {
+      this.was.quest = !!missao;
+      quest.hidden = !missao;
+      this.root.toggleAttribute('data-missao', !!missao);
+      this.turn = 0;
+    }
+    this.turn -= dt;
+    if (!missao || this.turn > 0) return;
+    this.turn = 0.1;
+    const { name, now, of, note = '', part, extra = '', warn } = missao.view(race);
+    this.text('questName', name);
+    this.text('questNow', now);
+    if (this.text('questOf', of ? `de ${of}` : note)) questOf.hidden = !of && !note;
+    if (this.text('questMore', extra)) questMore.hidden = !extra;
+    const f = part === null ? '' : part.toFixed(2);
+    if (this.was.part !== f) {
+      this.was.part = f;
+      quest.toggleAttribute('data-barra', !!f);
+      quest.style.setProperty('--f', f || 0);
+    }
+    if (this.was.warn !== warn) {
+      this.was.warn = warn;
+      quest.toggleAttribute('data-aperto', warn);
+    }
+  }
+
+  /** alguém fala no rádio, [quem, o quê, com que cara]: o rosto, o nome e a frase, pelo tempo de ler. */
+  radio([id, text, mood], name) {
+    const { radio, face, who, said } = this.el;
+    face.replaceChildren(GENTE[id].retrato ? medalha(id, { mood }) : '');
+    who.textContent = GENTE[id].name.replace('{nome}', name);
+    said.textContent = text.replaceAll('{nome}', name);
+    radio.setAttribute('data-on', '');
+    clearTimeout(this.radioT);
+    this.radioT = setTimeout(() => radio.removeAttribute('data-on'), 1700 + said.textContent.length * 48);
   }
 
   /** para quem ligou nos ajustes: quadros por segundo e quanto da nitidez a placa está aguentando. */
@@ -348,8 +397,16 @@ export class Painel {
     const { toast } = this.el;
     toast.textContent = text;
     toast.setAttribute('data-on', '');
+    // o que divide o lugar com o recado sai de baixo enquanto ele está na tela
+    this.root.setAttribute('data-recado', '');
     clearTimeout(this.toastT);
-    this.toastT = setTimeout(() => toast.removeAttribute('data-on'), long ? 3400 : 1700);
+    this.toastT = setTimeout(() => this.hush(), long ? 3400 : 1700);
+  }
+
+  hush() {
+    clearTimeout(this.toastT);
+    this.el.toast.removeAttribute('data-on');
+    this.root.removeAttribute('data-recado');
   }
 
   /** conquista nova: entra pelo canto, uma de cada vez, sem parar a corrida. */

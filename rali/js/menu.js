@@ -1,4 +1,4 @@
-/** as páginas do caderno: capa, escolha do percurso, campeonato, troféus, garagem, ajustes, técnicas, pausa e resultado. */
+/** as páginas do caderno: capa, história, escolha do percurso, campeonato, troféus, garagem, ajustes, técnicas, pausa e resultado. */
 import { NIVEIS } from './ajuda.js';
 import { dinheiro, mil } from './caixa.js';
 import { PONTOS } from './campeonato.js';
@@ -26,16 +26,23 @@ function hazardsOf(route) {
 }
 
 /** páginas que abrem por cima de outra e voltam para ela. */
-const FOLHAS = ['percursos', 'campeonato', 'trofeus', 'garagem', 'manobras', 'ajustes', 'tecnicas'];
+const FOLHAS = ['historia', 'missao', 'percursos', 'campeonato', 'trofeus', 'garagem', 'manobras', 'ajustes', 'tecnicas'];
+/** quem abre sem ter vindo da página de antes também sabe para onde voltar. */
+const DE = { missao: ['inicio', 'historia'] };
 
 export class Menu {
-  /** `act` = o que cada botão faz: pick, start, stage, view, change, vehicle, look, buy, tune, dress, levar, resume, restart, valer, copa, quit, home, film, toggle, all. */
+  /**
+   * `act` = o que cada botão faz: pick, start, stage, view, change, vehicle, look, buy, tune, dress, levar, resume, restart, valer,
+   * copa, quit, home, film, toggle, all e, da história, historiar, recomecar, correr, seguir, oficina e pular.
+   */
   constructor(root, guarda, caixa, copa, act) {
     this.root = root;
     this.guarda = guarda;
     this.caixa = caixa;
     this.copa = copa;
     this.act = act;
+    /** o modo história, de cronica.js. chega depois, porque também precisa destas páginas. */
+    this.cronica = null;
     this.page = 'inicio';
     /** por onde a pessoa veio, para o voltar. */
     this.trail = [];
@@ -104,13 +111,15 @@ export class Menu {
   go(page, quiet = false) {
     const from = this.page;
     this.page = page;
-    this.trail = [];
+    this.trail = [...(DE[page] ?? [])];
     this.root.hidden = page === null;
     for (const v of this.root.querySelectorAll('[data-pagina]')) v.hidden = v.dataset.pagina !== page;
     this.root.dataset.aberta = page ?? '';
     if (page === 'tecnicas') this.refreshTechs();
     if (page === 'percursos') this.refresh();
     if (page === 'campeonato') this.torneio.show(from === 'garagem');
+    if (page === 'historia') this.cronica.render();
+    if (page === 'missao') this.cronica.card();
     if (page === 'inicio') this.cover();
     if (page === 'trofeus') this.trophies();
     if (page === 'manobras') this.tricks();
@@ -119,6 +128,9 @@ export class Menu {
       const body = this.root.querySelector(`[data-pagina="${page}"]`);
       body.querySelector('.rolagem')?.scrollTo(0, 0);
       if (page === 'percursos') this.reveal(false);
+      // a etapa da vez, que pode estar lá embaixo
+      const now = page === 'historia' && this.$('.missoes .agora');
+      if (now) this.reveal(true, now);
       if (!quiet) body.querySelector('[data-foco]')?.focus({ preventScroll: true });
     }
     this.act.view(page);
@@ -177,6 +189,7 @@ export class Menu {
     this.$('#capa-tacas').textContent = `${n} de ${PERCURSOS.length} taças`;
     const now = [...MAPS].sort((a, b) => (b.id === this.guarda.data.map) - (a.id === this.guarda.data.map)).find((m) => this.copa.running(m.id));
     this.$('#capa-copa').textContent = now ? `${now.id}, etapa ${this.copa.stage(now.id) + 1}` : `${titles(this.guarda)} de ${MAPS.length} vencidos`;
+    this.$('#capa-historia').textContent = this.cronica.line();
     this.dress();
   }
 
@@ -269,6 +282,7 @@ export class Menu {
           this.guarda.set({ level: k });
           this.pace();
           this.torneio.prizes();
+          this.cronica.pace(this.page);
         });
         l.append(i, make('span', '', v.name));
         box.append(l);
@@ -293,8 +307,7 @@ export class Menu {
   }
 
   /** rola a lista até o percurso escolhido. `whole` = aparecer inteiro; senão basta o nome dele estar à vista. */
-  reveal(whole) {
-    const one = this.$('#percursos input:checked').parentElement;
+  reveal(whole, one = this.$('#percursos input:checked').parentElement) {
     const box = one.closest('.rolagem');
     const a = one.getBoundingClientRect();
     const b = box.getBoundingClientRect();
@@ -361,9 +374,10 @@ export class Menu {
   progress(f, text, waiting) {
     const busy = f < 1;
     for (const foot of this.root.querySelectorAll('.pe')) {
-      const b = foot.querySelector('.largar');
       foot.style.setProperty('--p', f.toFixed(3));
       foot.toggleAttribute('data-montando', busy);
+      const b = foot.querySelector('.largar');
+      if (!b) continue;
       b.toggleAttribute('data-esperando', waiting && busy);
       b.querySelector('span').textContent = waiting && busy ? `${text}…` : b.dataset.nome;
       foot.querySelector('[role="status"]').textContent = busy && !waiting ? `${text}…` : '';
@@ -454,19 +468,16 @@ export class Menu {
   result(r, rows) {
     const solo = r.mode === 'treino';
     for (const el of this.root.querySelectorAll('[data-fim]')) el.hidden = el.dataset.fim !== r.mode;
+    this.gains(r);
+    if (r.mode === 'historia') {
+      this.table(rows);
+      return;
+    }
     this.$('#fim-lugar').textContent = solo ? 'treino' : `${ORDINAL[r.position - 1]} lugar`;
     this.$('#fim-taca').replaceChildren(...(!solo && TACA[r.position] ? [taca(r.position), make('span', 'so-leitor', TACA[r.position])] : []));
-    const feats = this.$('#fim-feitos');
-    feats.hidden = !r.news.length;
-    // muitas de uma vez: só os nomes, para a classificação não sumir lá embaixo
-    feats.toggleAttribute('data-muitas', r.news.length > 2);
-    feats.replaceChildren(...r.news.map((c) => this.feat(c, true)));
-    this.$('#fim-tempo').textContent = clock(r.time);
     const d = r.previous === null ? 0 : Math.abs(r.time - r.previous);
     const gap = d.toFixed(1).replace('.', ',');
     this.$('#fim-nota').textContent = r.first ? 'primeiro tempo aqui' : r.record ? `seu novo recorde, ${gap} s mais rápido` : `a ${gap} s do seu melhor`;
-    this.earned(r.pay);
-    this.$('#fim-alma').hidden = !(r.born && this.guarda.data.ghost);
     this.$('#fim-onde').textContent = `${r.stage ? `etapa ${r.stage.stage} de ${r.stage.total}` : r.map.name}, ${r.route.name}, ${r.kind.by}`;
     if (r.stage) this.$('#fim-copa').textContent = r.stage.done ? 'ver o resultado final' : 'ver a classificação';
     const i = r.map.routes.indexOf(r.route);
@@ -479,9 +490,22 @@ export class Menu {
     this.table(rows, !!r.stage);
   }
 
+  /** o que toda chegada mostra: o tempo, o dinheiro, as conquistas novas e o fantasma que nasceu. */
+  gains(r) {
+    this.$('#fim-tempo').textContent = clock(r.time);
+    this.$('#fim-chave').hidden = true;
+    this.$('#fim-alma').hidden = !(r.born && this.guarda.data.ghost);
+    this.earned(r.pay, r.mode === 'historia' ? 'etapa' : 'chegada');
+    const feats = this.$('#fim-feitos');
+    feats.hidden = !r.news.length;
+    // muitas de uma vez: só os nomes, para a classificação não sumir lá embaixo
+    feats.toggleAttribute('data-muitas', r.news.length > 2);
+    feats.replaceChildren(...r.news.map((c) => this.feat(c, true)));
+  }
+
   /** quanto a corrida rendeu, e de onde veio cada parte. */
-  earned(pay) {
-    const from = [['chegada', pay.prize], [`${mil(pay.points)} pontos de manobra`, pay.tricks], ['conquistas', pay.medals]].filter(([, n]) => n > 0);
+  earned(pay, first) {
+    const from = [[first, pay.prize + (pay.gift ?? 0)], [`${mil(pay.points)} pontos de manobra`, pay.tricks], ['conquistas', pay.medals]].filter(([, n]) => n > 0);
     const all = from.reduce((sum, [, n]) => sum + n, 0);
     const box = this.$('#fim-ganho');
     box.hidden = !all;

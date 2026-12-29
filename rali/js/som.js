@@ -543,6 +543,18 @@ export class Som {
     o.stop(t + dur + 0.02);
   }
 
+  /** uma sílaba de conversa, no tom de quem fala. */
+  voz(hz) {
+    const f = hz * (0.94 + Math.random() * 0.16);
+    this.tone(f, f * 0.9, 0.06, 0.05, 'triangle');
+  }
+
+  /** o rádio abre: um estalo e um chiado curto. */
+  radio() {
+    this.burst('bandpass', 2600, 1700, 1.1, 0.09, 0.1);
+    this.tone(1500, 1480, 0.05, 0.03, 'square', this.master, 0.07);
+  }
+
   burst(type, f0, f1, q, dur, vol, delay = 0, to = this.master) {
     if (!this.ready) return;
     const t = this.ctx.currentTime + delay;

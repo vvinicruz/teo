@@ -84,6 +84,16 @@ body:not([data-tela='inicio']) .marca { opacity: 0; }
 #folga[data-vai='atras'] { color: #ffb9a4; }
 #pontos { font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #pontos:empty { display: none; }
+/* a meta da etapa, na história */
+#missao { display: grid; justify-items: start; min-width: 104px; max-width: 134px; padding: 6px 9px 8px; border-radius: 10px; background: rgb(16 21 15 / .58); text-shadow: none; line-height: 1.2; }
+#missao-que { font-size: 13.5px; }
+#missao b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; font-size: 19px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+#missao small { font-size: 13.5px; font-weight: 600; letter-spacing: 0; color: #d5dccf; }
+#missao i { display: none; width: 100%; height: 5px; margin-top: 4px; border-radius: 3px; background: linear-gradient(var(--lima) 0 0) 0 / calc(var(--f, 0) * 100%) 100% no-repeat, rgb(255 255 255 / .28); }
+#missao[data-barra] i { display: block; }
+#missao-mais { margin-top: 3px; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+#missao[data-aperto] b { color: #ffc0ac; }
+#missao[data-aperto] i { background-image: linear-gradient(var(--alerta) 0 0); }
 #quadros { font-size: 13px; line-height: 1.3; text-align: center; white-space: pre; font-variant-numeric: tabular-nums; }
 
 .botoes { position: absolute; top: calc(var(--topo)); right: calc(var(--dir) - 8px); display: grid; gap: 4px; pointer-events: auto; }
@@ -113,8 +123,18 @@ body:not([data-mudo]) #b-som { display: none; }
 
 #recado { position: absolute; top: calc(var(--topo) + 150px); left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 10px; background: rgb(16 21 15 / .62); text-shadow: none; font-size: 15px; line-height: 1.3; width: max-content; max-width: min(420px, calc(100% - 28px)); text-align: center; text-wrap: balance; opacity: 0; transition: opacity .2s; }
 #recado[data-on] { opacity: 1; }
+/* na história a meta fica na coluna da esquerda, e o recado vai para o lado dela */
+[data-missao] #recado { left: calc(var(--esq) + 142px); right: var(--dir); width: fit-content; max-width: none; margin: 0 auto; transform: none; }
 /* frase comprida passa por cima da coluna da esquerda: o que está embaixo dela sai enquanto isso */
-#hud:has(#recado[data-on]) :is(#folga, #quadros) { opacity: 0; }
+#hud[data-recado] :is(#folga, #quadros, #radio) { opacity: 0; }
+
+/* rádio da história: fica ao lado da coluna da esquerda, para a meta continuar à vista */
+#radio { position: absolute; top: calc(var(--topo) + 138px); left: calc(var(--esq) + 142px); right: var(--dir); display: flex; align-items: center; gap: 9px; width: fit-content; margin: 0 auto; max-width: 420px; padding: 6px 13px 7px 6px; border-radius: 14px; background: rgb(16 21 15 / .72); text-shadow: none; opacity: 0; transform: translateY(-5px); transition: opacity .18s, transform .18s; }
+#radio[data-on] { opacity: 1; transform: none; }
+#radio p { display: grid; line-height: 1.22; }
+#radio strong { font-size: 13.5px; font-weight: 750; color: var(--lima); }
+#radio-fala { font-size: 14.5px; text-wrap: pretty; }
+#radio .medalha { width: 42px; height: 42px; }
 
 /* manobra: nome, pontos da sequência e o tempo que resta para emendar outra */
 #manobra { position: absolute; top: calc(var(--topo) + 200px); left: 50%; transform: translate(-50%, 6px); display: grid; justify-items: center; opacity: 0; transition: opacity .16s, transform .16s; white-space: nowrap; text-shadow: 0 1px 3px rgb(10 16 24 / .5), 0 0 18px rgb(10 16 24 / .38); }
@@ -208,6 +228,57 @@ body[data-toque] .pular::after { content: 'toque para pular'; }
 body[data-cena] #hud { z-index: 4; }
 body[data-cena] :is(.topo, .canto, #b-camera, #dica, #aviso, #recado, #manobra), body[data-cena] #toque { visibility: hidden; }
 
+/* ------------------------------------------------------------- conversas da história */
+
+.medalha { flex: none; display: block; width: 50px; height: 50px; border-radius: 50%; overflow: hidden; background: var(--fundo); }
+.medalha svg { display: block; width: 100%; height: 100%; }
+.vulto svg { filter: brightness(0); opacity: .26; }
+/* a boca: fechada, ou aberta de riso e de susto. falando, alterna */
+.cara .boca-aberta, .cara:is([data-humor='riso'], [data-humor='susto']) .boca-fechada { opacity: 0; }
+.cara:is([data-humor='riso'], [data-humor='susto']) .boca-aberta { opacity: 1; }
+[data-fala] .cara .boca-aberta { opacity: 1; animation: boca .23s steps(1) infinite; }
+[data-fala] .cara .boca-fechada { opacity: 0; animation: boca .23s steps(1) -.115s infinite; }
+@keyframes boca { 0%, 49.9% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+#breu { position: absolute; inset: 0; z-index: 5; background: #0b0d0a; opacity: 0; pointer-events: none; }
+#breu[data-macio] { transition: opacity .7s ease; }
+
+#conversa { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 12px calc(var(--base) + 8px); cursor: pointer; }
+#conversa[data-modo='fala'] { background: linear-gradient(rgb(11 14 10 / 0) 42%, rgb(11 14 10 / .55)); }
+#conversa:is([data-modo='escuro'], [data-modo='titulo']) { justify-content: center; background: #0b0d0a; color: #eef2e9; text-align: center; }
+#conversa:not([data-modo='fala']) .pessoas { display: none; }
+.pessoas { display: flex; justify-content: space-between; align-items: flex-end; margin: 0 -6px -12px; pointer-events: none; }
+.pessoa { width: min(50%, 236px); transform-origin: 50% 100%; transition: transform .22s ease, filter .22s ease; }
+.pessoa[data-ouve] { filter: brightness(.52) saturate(.75); transform: scale(.92); }
+.pessoa svg { display: block; width: 100%; height: auto; }
+.pessoa .olho { transform-box: fill-box; transform-origin: 50% 46%; animation: pisca 4.6s infinite; }
+.pessoa:last-child .olho { animation-duration: 5.7s; }
+@keyframes pisca { 0%, 95.8%, 100% { transform: none; } 97.8% { transform: scaleY(.07); } }
+
+.fala { position: relative; min-height: 132px; padding: 24px 46px 15px 17px; border-radius: 14px; background: var(--papel); box-shadow: 0 8px 30px rgb(10 14 10 / .4); }
+#fala-quem { position: absolute; left: 13px; top: -15px; padding: 5px 13px 7px; border-radius: 9px; background: var(--fundo); font: 800 16.5px/1.1 var(--titulo); font-stretch: 108%; letter-spacing: -.015em; }
+#fala-texto { font-size: 18px; line-height: 1.38; text-wrap: pretty; }
+.resto { opacity: 0; }
+#fala-linha:empty { display: none; }
+#fala-segue { position: absolute; right: 7px; bottom: 7px; width: 38px; height: 38px; padding: 7px; border: 0; border-radius: 50%; background: none; color: var(--tinta-2); }
+#fala-segue svg { display: block; width: 24px; height: 24px; stroke-width: 2.8; }
+#conversa[data-pronta] #fala-segue { background: var(--limao); color: var(--tinta); animation: segue .9s ease-in-out infinite alternate; }
+@keyframes segue { to { transform: translateX(3px); } }
+#fala-pula { position: absolute; right: var(--dir); top: var(--topo); min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: rgb(16 21 15 / .58); color: #fff; font-weight: 650; font-size: 16px; touch-action: manipulation; }
+#fala-pula:active { background: rgb(16 21 15 / .85); }
+/* no escuro, depois do acidente, e na abertura dos capítulos */
+#conversa:not([data-modo='fala']) .fala { min-height: 0; padding: 0 14px; background: none; box-shadow: none; }
+#conversa:not([data-modo='fala']) #fala-segue { opacity: 0; }
+#conversa:not([data-modo='fala']) #fala-quem { position: static; padding: 0; background: none; font: 600 16px/1.3 var(--texto); letter-spacing: 0; color: #a5b09d; }
+[data-modo='escuro'] #fala-texto { max-width: 22em; margin: 7px auto 0; font-size: min(6.1vw, 27px); line-height: 1.36; text-wrap: balance; }
+[data-modo='escuro'][data-narra] #fala-texto { color: #a5b09d; }
+[data-modo='escuro'] #fala-texto.entra { animation: surge 1.1s ease both; }
+[data-modo='titulo'] #fala-texto { margin: 3px 0 11px; font: 850 min(13vw, 74px)/1 var(--titulo); font-stretch: 118%; letter-spacing: -.04em; text-wrap: balance; }
+[data-modo='titulo'] #fala-quem { animation: surge .7s ease both; }
+[data-modo='titulo'] #fala-texto.entra { animation: surge .8s .12s ease both; }
+[data-modo='titulo'] #fala-linha { max-width: 24em; margin: 0 auto; font-size: 17.5px; line-height: 1.38; color: #c9d1c3; text-wrap: balance; animation: surge .9s .4s ease both; }
+@keyframes surge { from { opacity: 0; } }
+
 /* ------------------------------------------------------------- toque */
 
 #toque { position: absolute; inset: auto 0 0; height: 0; z-index: 3; color: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
@@ -250,6 +321,8 @@ body[data-dirige='setas'] #guia { display: none; }
 .volta:active { background: var(--risco); }
 .volta svg { width: 22px; height: 22px; stroke-width: 2.3; }
 .capa { flex: 1; display: grid; align-content: center; gap: 10px; padding: 30px 16px calc(var(--base) + 4px); }
+#capa-jogar { min-height: 62px; padding: 9px 14px 10px; }
+#capa-jogar small { display: block; margin-top: 3px; font: 600 14.5px/1.25 var(--texto); letter-spacing: 0; }
 .blocos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .blocos button { display: flex; align-items: center; gap: 11px; min-height: 64px; padding: 9px 10px 9px 13px; border: 0; border-radius: 12px; background: var(--papel-2); text-align: left; font-weight: 700; font-size: 16.5px; line-height: 1.2; touch-action: manipulation; }
 .blocos button:active { background: var(--risco); }
@@ -503,6 +576,58 @@ td.soma { width: 52px; padding-left: 0; text-align: right; font: 800 18px/1 var(
 #copa-zerar { justify-self: start; padding-left: 0; font-size: 15px; font-weight: 600; color: var(--tinta-2); }
 #copa-zerar[data-certeza] { color: #a5300c; }
 
+/* história */
+#historia-abre, #historia-fim { display: flex; align-items: center; gap: 13px; border-radius: 12px; background: var(--papel-2); font-size: 15.5px; line-height: 1.4; }
+#historia-abre { padding: 0 14px 0 4px; }
+#historia-abre p, #historia-fim p { padding: 11px 0; }
+#historia-abre svg { flex: none; align-self: flex-end; width: 104px; height: 114px; }
+#historia-fim { flex-wrap: wrap; padding: 12px 14px 2px; }
+#historia-gente { display: flex; }
+#historia-gente .medalha { box-shadow: 0 0 0 3px var(--papel-2); }
+#historia-gente .medalha + .medalha { margin-left: -9px; }
+#capitulos { display: grid; gap: 7px; }
+#capitulos > li { border: 1.5px solid var(--risco); border-radius: 12px; }
+#capitulos > .agora { border-color: var(--tinta); }
+.capitulo-topo { display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 7px 12px 7px 9px; list-style: none; border-radius: 11px; }
+summary.capitulo-topo { cursor: pointer; }
+.capitulo-topo::-webkit-details-marker { display: none; }
+summary.capitulo-topo::after { content: ''; flex: none; width: 9px; height: 9px; margin: 0 4px 5px auto; border: solid var(--tinta-2); border-width: 0 2.4px 2.4px 0; transform: rotate(45deg); transition: transform .18s; }
+[open] > summary.capitulo-topo::after { margin-bottom: -4px; transform: rotate(225deg); }
+.capitulo-texto { display: grid; gap: 1px; min-width: 0; }
+.capitulo-texto small { font-size: 13.5px; font-weight: 550; color: var(--tinta-2); }
+.capitulo-texto strong { font: 780 18px/1.15 var(--titulo); font-stretch: 106%; letter-spacing: -.02em; }
+.capitulo-texto > span { font-size: 14.5px; line-height: 1.3; color: var(--tinta-2); }
+.fechado .capitulo-texto strong { color: var(--tinta-2); }
+.passado { padding: 2px 14px 11px; font-size: 15px; line-height: 1.42; text-wrap: pretty; }
+.missoes { display: grid; padding: 0 7px 7px; }
+.missoes li { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 8px 6px 4px; border-top: 1px solid var(--risco); }
+.missoes .agora { border-color: transparent; border-radius: 9px; background: var(--limao-claro); }
+.missoes .agora + li { border-color: transparent; }
+.missoes .feita .vez { background: var(--papel-2); color: #2f7410; }
+.missoes .vez svg { width: 21px; height: 21px; stroke-width: 2.8; }
+.missoes .secundario { flex: none; min-height: 40px; margin-left: auto; padding: 0 13px; font-size: 15px; }
+/* o cartão do começo da história só tem o botão de correr */
+.pe [hidden] + .principal { grid-column: 1 / -1; }
+#historia-zerar { justify-self: start; padding-left: 0; font-size: 15px; font-weight: 600; color: var(--tinta-2); }
+#historia-zerar[data-certeza] { color: #a5300c; }
+
+/* cartão da missão, e o que ele põe no alto do resultado */
+.missao-topo { display: flex; align-items: center; gap: 14px; }
+#missao-icone > svg, #fim-taca > svg:not(.taca) { display: block; width: 66px; height: 66px; padding: 14px; border-radius: 50%; background: var(--limao); stroke-width: 1.9; }
+#missao-icone .medalha { width: 82px; height: 82px; }
+#fim-taca .medalha { width: 72px; height: 72px; }
+#missao-meta { font: 800 21px/1.16 var(--titulo) !important; font-stretch: 106%; letter-spacing: -.025em; text-wrap: balance; }
+#missao-dica { margin-top: 5px; text-wrap: pretty; }
+#missao-fatos { display: grid; border-radius: 12px; background: var(--papel-2); padding: 3px 13px; }
+#missao-fatos div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; }
+#missao-fatos div + div { border-top: 1px solid var(--risco); }
+#missao-fatos dt { flex: none; color: var(--tinta-2); font-size: 15px; }
+#missao-fatos dd { font-weight: 650; font-size: 15px; line-height: 1.35; text-align: right; }
+#fim-chave { display: flex; align-items: center; gap: 12px; padding: 10px 13px 11px 10px; border-radius: 12px; background: var(--limao-claro); }
+#fim-chave > svg { flex: none; width: 42px; height: 42px; padding: 9px; border-radius: 50%; background: var(--limao); }
+#fim-chave div { display: grid; gap: 2px; }
+#fim-chave strong { font-size: 17px; font-weight: 700; line-height: 1.2; }
+
 /* ------------------------------------------------------------- tela deitada e computador */
 
 @media (min-aspect-ratio: 1/1) {
@@ -524,6 +649,7 @@ td.soma { width: 52px; padding-left: 0; text-align: right; font: 800 18px/1 var(
   [data-pagina='erro'] .detalhe:empty { display: block; }
   .topo { left: 120px; right: 120px; }
   #recado { top: calc(var(--topo) + 138px); }
+  [data-missao] #recado { left: 160px; right: 160px; }
   #premio { top: calc(var(--topo) + 166px); }
   .canto { top: calc(var(--topo) + 4px); }
   #manobra { top: calc(var(--topo) + 62px); left: auto; right: calc(var(--dir) + 58px); justify-items: end; transform: translateX(10px); }
@@ -543,6 +669,17 @@ td.soma { width: 52px; padding-left: 0; text-align: right; font: 800 18px/1 var(
   #tomada strong { font-size: min(14vh, 66px); }
   .letreiro > span { font-size: max(15px, min(5vh, 22px)); }
   .pedais { grid-auto-flow: column; align-items: end; }
+  #radio { top: calc(var(--topo) + 130px); left: 160px; right: 160px; }
+  /* quem conversa fica nos cantos, e a frase no meio, entre os dois */
+  #conversa { padding: 0 var(--esq) calc(var(--base) + 4px); }
+  .pessoas { position: absolute; left: var(--esq); right: var(--dir); bottom: 0; margin: 0; }
+  .pessoa { width: min(27vw, 62vh, 380px); }
+  .pessoa[data-ouve] { transform: scale(.94); }
+  .fala { width: min(47vw, 700px); min-height: 118px; margin: 0 auto; }
+  [data-modo='escuro'] .fala, [data-modo='titulo'] .fala { width: min(80vw, 900px); }
+  [data-modo='escuro'] #fala-texto { font-size: min(7vh, 32px); }
+  [data-modo='titulo'] #fala-texto { font-size: min(17vh, 92px); }
+  .capa { overflow-y: auto; }
 }
 @media (min-aspect-ratio: 1/1) and (min-height: 640px) {
   #mapa-frase { display: block; }
@@ -567,6 +704,11 @@ td.soma { width: 52px; padding-left: 0; text-align: right; font: 800 18px/1 var(
   #modelo-frase { font-size: 14px; }
 }
 @media (min-aspect-ratio: 1/1) and (max-height: 480px) {
+  .fala { min-height: 104px; padding: 20px 44px 11px 15px; }
+  #fala-texto { font-size: 16.5px; line-height: 1.32; }
+  .capa { gap: 7px; }
+  #capa-jogar { min-height: 54px; }
+  .blocos button { min-height: 56px; }
   .rolagem { gap: 9px; }
   .cabeca { padding-bottom: 6px; }
   .atalhos button { min-height: 44px; font-size: 15px; }
@@ -579,6 +721,11 @@ td.soma { width: 52px; padding-left: 0; text-align: right; font: 800 18px/1 var(
   th, td { height: 31px; }
 }
 @media (max-width: 374px) {
+  #missao { max-width: 112px; }
+  #radio, [data-missao] #recado { left: calc(var(--esq) + 118px); }
+  #radio { padding-left: 11px; }
+  #radio-rosto { display: none; }
+  #fala-texto { font-size: 16.5px; }
   .abas, .abas.soltas { gap: 4px; justify-content: space-between; }
   .abas span { font-size: min(16px, 4.6vw); }
   .blocos button { gap: 9px; padding: 8px 6px 8px 11px; font-size: 15.5px; }
