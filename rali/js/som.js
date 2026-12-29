@@ -551,8 +551,9 @@ export class Som {
 
   /** o rádio abre: um estalo e um chiado curto. */
   radio() {
-    this.burst('bandpass', 2600, 1700, 1.1, 0.09, 0.1);
-    this.tone(1500, 1480, 0.05, 0.03, 'square', this.master, 0.07);
+    this.dip(0.1);
+    this.burst('bandpass', 2600, 1700, 1.1, 0.09, 0.24);
+    this.tone(1500, 1480, 0.06, 0.06, 'square', this.master, 0.07);
   }
 
   burst(type, f0, f1, q, dur, vol, delay = 0, to = this.master) {
@@ -691,8 +692,8 @@ export class Som {
   rocket(far) {
     const late = Math.min(far / 340, 1.6);
     const near = Math.max(0.12, 1 - far / 620);
-    this.burst('lowpass', 420, 60, 0.6, 1.1, 0.2 * near, late);
-    this.burst('bandpass', 2600, 900, 0.8, 0.7, 0.045 * near, late + 0.1);
+    this.burst('lowpass', 420, 60, 0.6, 1.1, 0.34 * near, late);
+    this.burst('bandpass', 2600, 900, 0.8, 0.7, 0.11 * near, late + 0.1);
   }
 
   wave() {
@@ -774,7 +775,7 @@ export class Som {
     if (!this.ready) return;
     const { ctx } = this;
     const out = ctx.createGain();
-    out.gain.value = 0.06 / (1 + (far / 15) ** 1.7);
+    out.gain.value = 0.17 / (1 + (far / 15) ** 1.7);
     const pan = ctx.createStereoPanner?.();
     if (pan) {
       pan.pan.value = clamp(side, -0.8, 0.8);
@@ -802,17 +803,18 @@ export class Som {
   /** a torcida leva um susto: um "ô!" curto de várias vozes. */
   scare(far = 0) {
     const v = 1 / (1 + far * 0.07);
-    this.burst('lowpass', 700, 180, 0.6, 0.16, 0.34 * v);
+    this.burst('lowpass', 700, 180, 0.6, 0.16, 0.5 * v);
     for (let i = 0; i < 6; i++) {
       const f = 420 + Math.random() * 520;
-      this.burst('bandpass', f * 1.5, f, 6, 0.42 + Math.random() * 0.3, 0.17 * v, 0.03 + Math.random() * 0.12);
+      this.burst('bandpass', f * 1.5, f, 6, 0.42 + Math.random() * 0.3, 0.42 * v, 0.03 + Math.random() * 0.12);
     }
   }
 
   /** perdeu pontos por acertar o público. */
   fine() {
-    this.tone(300, 150, 0.22, 0.12, 'square');
-    this.tone(220, 96, 0.32, 0.12, 'square', this.master, 0.16);
+    this.dip(0.35);
+    this.tone(300, 150, 0.22, 0.17, 'square');
+    this.tone(220, 96, 0.32, 0.17, 'square', this.master, 0.16);
   }
 
   /** voz do navegador, só quando a pessoa liga nos ajustes. */

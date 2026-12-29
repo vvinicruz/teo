@@ -111,6 +111,7 @@ export class Menu {
   go(page, quiet = false) {
     const from = this.page;
     this.page = page;
+    this.since = performance.now();
     this.trail = [...(DE[page] ?? [])];
     this.root.hidden = page === null;
     for (const v of this.root.querySelectorAll('[data-pagina]')) v.hidden = v.dataset.pagina !== page;

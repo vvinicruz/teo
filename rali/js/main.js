@@ -21,6 +21,8 @@ import { VEICULOS } from './veiculos.js';
 const $ = (id) => document.getElementById(id);
 const { body } = document;
 const page = document.documentElement;
+/** páginas em que enter, sem nada escolhido, aperta o botão grande. a garagem fica de fora: lá ele gasta dinheiro. */
+const ENTRAM = ['inicio', 'historia', 'missao', 'percursos', 'campeonato', 'pausa', 'fim', 'erro'];
 /** as páginas em que a etapa da história continua na pista, atrás do caderno. */
 const CONTADAS = ['historia', 'missao'];
 /** até os primeiros pontos, a largada ensina uma manobra de cada veículo. */
@@ -373,6 +375,7 @@ function start(saved) {
       if (data.vehicle !== type) {
         guarda.set({ vehicle: type });
         menu.dress();
+        photo(data.map, data.route);
       }
       jogo.cast(story);
     },
@@ -551,6 +554,16 @@ function start(saved) {
       else if (e.code !== 'Tab') jogo.skip();
       else return;
       e.preventDefault();
+      return;
+    }
+    if (e.key === 'Enter' && !e.defaultPrevented && !e.repeat && ENTRAM.includes(menu.page)) {
+      const at = document.activeElement;
+      // logo que a página abre não vale: quem vinha apertando enter na conversa largaria sem ler a missão
+      if (performance.now() - menu.since < 700 || (at && at !== body && !at.hasAttribute('data-foco'))) return;
+      const go = [...document.querySelectorAll(`[data-pagina="${menu.page}"] .principal`)].find((b) => b.offsetParent);
+      if (!go) return;
+      e.preventDefault();
+      go.click();
       return;
     }
     if (e.defaultPrevented || e.repeat || (e.code !== 'Escape' && !(e.code === 'KeyP' && menu.page === 'pausa'))) return;
