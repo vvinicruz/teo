@@ -84,7 +84,7 @@ export class Jogo {
     this.poses = Array.from({ length: 4 }, () => ({ wheels: [{}, {}, {}, {}] }));
     this.old = Array.from({ length: 4 }, () => ({ wheels: [{}, {}, {}, {}] }));
     /** o que a garagem desenha: o jogador como aparece durante uma manobra, os rivais (nulos no treino) e o fantasma. */
-    this.stunt = { wheels: [{}, {}] };
+    this.stunt = { wheels: [{}, {}, {}, {}] };
     this.shape = [...this.poses, null];
     /** corrida | treino | copa */
     this.mode = 'corrida';
@@ -442,7 +442,8 @@ export class Jogo {
 
   /** carros parados na largada. `solo` = treino: só o seu. */
   grid(solo = false, { level } = this.guarda.data) {
-    this.race = new Race(this.track, { level, colliders: this.stage.world.colliders, kind: this.kind, solo });
+    const { colliders, decor } = this.stage.world;
+    this.race = new Race(this.track, { level, colliders, kind: this.kind, solo, crowd: decor.people });
     this.ghost = null;
     for (let i = 0; i < 150; i++) this.settle();
     this.stage.flora.restore();
@@ -480,7 +481,7 @@ export class Jogo {
     else this.refit();
     this.fx.set(this.fx.on);
     this.film = null;
-    // o ritmo do campeonato é o de quando ele começou
+    // a dificuldade do campeonato é a de quando ele começou
     this.grid(mode === 'treino', mode === 'copa' ? this.copa.of(this.track.map.id).now : undefined);
     this.haunt();
     this.tape = new Gravacao();
@@ -625,6 +626,7 @@ export class Jogo {
       o.pitch = c.pitch;
       o.roll = c.roll;
       o.lift = c.lift;
+      o.tilt = c.tilt;
       o.trick = c.trick;
       c.wheels.forEach((w, k) => {
         const q = o.wheels[k];
@@ -663,8 +665,11 @@ export class Jogo {
       p.yawRate = c.yawRate;
       p.fallen = c.fallen;
       p.lift = lerp(o.lift, c.lift, k);
+      p.tilt = lerp(o.tilt, c.tilt, k);
+      p.tiltSide = c.tiltSide;
       p.trick = lerp(o.trick, c.trick, k);
       p.twist = c.twist;
+      p.burn = c.burn;
       const rear = c.axles[1];
       p.off = (rear[0].surf.off + rear[rear.length - 1].surf.off) * 0.5;
       c.wheels.forEach((w, n) => {
@@ -701,6 +706,7 @@ export class Jogo {
         me.input.brake = brake;
         me.input.hand = user.hand;
         me.input.trick = user.trick;
+        me.input.nitro = user.nitro;
       }
       race.step(STEP);
       if (race.state === 'corrida') this.tape?.step(me);
@@ -771,10 +777,19 @@ export class Jogo {
       const last = this.hits.get(id) ?? -9;
       if (this.time - last < 0.16) return;
       this.hits.set(id, this.time);
-      particles.burst(e.x, y + 0.15, e.z, power, car.vx, car.vz, what === 'carro' && !car.spec.half ? P.FAISCA : P.CHAO);
+      // lata contra lata solta faísca
+      const tin = what === 'transito' || (what === 'carro' && !car.spec.half);
+      particles.burst(e.x, y + (tin ? 0.5 : 0.15), e.z, power, car.vx, car.vz, tin ? P.FAISCA : P.CHAO);
       if (what === 'arvore' && this.track.map.id === 'serra') particles.burst(e.x, y + 3.2, e.z, 7, 0, 0, P.CHAO);
-      som.hit(power, what, far);
+      som.hit(power, what === 'transito' ? 'carro' : what, far);
+      if (what === 'transito' && power > 2) setTimeout(() => this.state === 'corrida' && som.honk(e.other.type.long > 7, far), 350);
       if (mine) camera.bump(clamp(power / 15, 0.06, 0.85));
+    } else if (e.type === 'publico') {
+      const far = dist(e);
+      if (far > 90) return;
+      particles.burst(e.x, this.track.heightAt(e.x, e.z, e.car.s) + 0.1, e.z, 3, e.car.vx * 0.5, e.car.vz * 0.5, P.CHAO);
+      som.scare(far);
+      if (e.car === me) camera.bump(0.16);
     } else if (e.type === 'tombo') {
       const { car, power } = e;
       const far = dist(e);
@@ -1068,8 +1083,18 @@ export class Jogo {
       o.throttle = c.throttle;
       o.doppler = doppler(-((c.vx - me.vx) * dx + (c.vz - me.vz) * dz) / o.dist);
     });
+    // quem está na rua buzina quando a corrida passa colada
+    for (const c of race.traffic?.cars ?? []) {
+      if (c.honk > (c.heard ?? 0) && this.state === 'corrida' && Math.random() < 0.4) {
+        const dx = c.x - cam.position.x;
+        const dz = c.z - cam.position.z;
+        const far = Math.hypot(dx, dz);
+        som.honk(c.type.long > 7, far, (dx * right.x + dz * right.z) / Math.max(far, 1));
+      }
+      c.heard = c.honk;
+    }
     som.update(dt, {
-      rpm: me.rpm, throttle: me.throttle, boost: me.boost, speed: Math.hypot(me.vx, me.vz), slide, off: poses[0].off ?? 0, kind, air: me.airTime > 0.05,
+      rpm: me.rpm, throttle: me.throttle, boost: me.boost, turbo: me.spec.turbo ?? 0, burn: me.burn, speed: Math.hypot(me.vx, me.vz), slide, off: poses[0].off ?? 0, kind, air: me.airTime > 0.05,
       rivals: this.others,
     });
   }

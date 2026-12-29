@@ -56,11 +56,15 @@ body:not([data-tela='inicio']) .marca { opacity: 0; }
 #pos[data-vai] { animation: pula .6s ease; }
 #pos[data-vai='sobe'] { color: var(--verde); }
 #pos[data-vai='desce'] { color: #ffd0c2; }
-#barra { flex: 1; display: flex; gap: 4%; height: 7px; filter: drop-shadow(0 1px 2px rgb(10 16 24 / .28)); }
+#barra { position: relative; flex: 1; display: flex; gap: 4%; height: 7px; filter: drop-shadow(0 1px 2px rgb(10 16 24 / .28)); }
 #barra i { flex: 1; border-radius: 1.5px; background: rgb(170 182 214 / .55); }
 #barra i[data-on] { background: #fff; }
 #barra i[data-on]:nth-child(n+7) { background: var(--lima); }
 #barra i[data-on]:nth-child(n+10) { background: var(--verde); }
+/* tanque de nitro, embaixo do conta-giros. pisca quando enche */
+#barra b { position: absolute; left: 0; right: 0; top: 12px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #2fb4ff, #9ee6ff) 0 / calc(var(--n, 0) * 100%) 100% no-repeat, rgb(170 182 214 / .5); }
+#barra b[data-cheio] { animation: cheio .5s ease 2; }
+#barra b[data-queima] { background-image: linear-gradient(90deg, #9ee6ff, #fff); }
 #vel { display: flex; align-items: baseline; gap: 2px; min-width: 76px; justify-content: flex-end; }
 #vel-num { font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
 #vel small { font-size: 13.5px; font-weight: 600; }
@@ -124,13 +128,43 @@ body:not([data-mudo]) #b-som { display: none; }
 #manobra[data-estado='guardado'] { color: var(--lima); }
 #manobra[data-estado='perdido'] #manobra-nome { padding: 1px 10px 2px; border-radius: 8px; background: rgb(16 22 30 / .66); text-shadow: none; }
 #manobra[data-estado='perdido'] b { text-decoration: line-through var(--alerta) 4px; }
-#manobra[data-estado='guardado'] i, #manobra[data-estado='perdido'] i { visibility: hidden; }
+#manobra[data-estado='multa'] #manobra-nome { padding: 1px 10px 2px; border-radius: 8px; background: var(--alerta); text-shadow: none; }
+#manobra[data-estado='multa'] b { color: #ffc4b3; }
+#manobra:is([data-estado='guardado'], [data-estado='perdido'], [data-estado='multa']) i { visibility: hidden; }
 
 #premio { position: absolute; z-index: 5; left: var(--esq); top: calc(var(--topo) + 282px); display: flex; align-items: center; gap: 11px; max-width: calc(100% - 28px); padding: 7px 16px 7px 7px; border-radius: 14px; background: var(--papel); box-shadow: 0 6px 24px rgb(14 20 26 / .3); opacity: 0; transform: translateX(-18px); transition: opacity .2s, transform .24s cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
 #premio[data-on] { opacity: 1; transform: none; }
 #premio p { display: grid; line-height: 1.2; }
 #premio span { font-size: 13.5px; color: var(--tinta-2); }
 #premio strong { font-size: 16.5px; font-weight: 700; }
+
+/*
+ * medidor de equilíbrio: na moto fica de pé ao lado dela, porque empinar é para a frente e para trás; na caminhonete deita e
+ * vai para cima dela, porque andar em duas rodas é de um lado para o outro. fica longe dos botões
+ */
+#agulha { position: absolute; top: 47%; left: calc(50% - 148px); width: 57px; height: 150px; opacity: 0; transition: opacity .14s; font-size: 14px; line-height: 1; text-align: center; }
+#agulha[data-on] { opacity: 1; }
+#agulha svg { display: block; width: 100%; height: 100%; overflow: visible; stroke-linecap: butt; filter: drop-shadow(0 1px 3px rgb(10 16 24 / .45)); }
+#agulha .trilho { stroke: rgb(16 21 15 / .62); stroke-width: 19; }
+#agulha .risco { stroke: var(--alerta); stroke-width: 9; }
+#agulha .verde { stroke: var(--verde); stroke-width: 9; }
+#agulha g { stroke: #fff; stroke-width: 5; transform-origin: 124px 84px; transform: rotate(calc(var(--x, 0) * 42deg)); }
+#agulha .seta { fill: #fff; stroke: none; }
+#agulha[data-zona='verde'] .verde { stroke: var(--lima); stroke-width: 13; }
+#agulha[data-zona='perigo'] .risco { stroke-width: 13; }
+#agulha span { position: absolute; left: 46px; }
+#agulha .cima { top: -15px; }
+#agulha .baixo { bottom: -14px; }
+#agulha[data-zona='cai'] .baixo, #agulha[data-zona='perigo'] .cima { color: #fff; font-weight: 800; }
+#agulha[data-zona='verde'] span { opacity: .6; }
+body[data-lado='esquerda'] #agulha { left: calc(50% + 92px); }
+body[data-lado='esquerda'] #agulha:not([data-lado]) svg { transform: scaleX(-1); }
+body[data-lado='esquerda'] #agulha:not([data-lado]) span { left: auto; right: 46px; }
+#agulha[data-lado] { top: 38%; left: 50% !important; margin-left: -75px; width: 150px; height: 57px; }
+#agulha[data-lado] svg { position: absolute; left: 46.5px; top: -46.5px; width: 57px; height: 150px; transform: rotate(90deg) scaleY(var(--lado, 1)); }
+#agulha[data-lado] span { top: 53px; bottom: auto; width: 60px; }
+#agulha[data-lado='1'] .baixo, #agulha[data-lado='-1'] .cima { left: -22px; right: auto; }
+#agulha[data-lado='1'] .cima, #agulha[data-lado='-1'] .baixo { left: auto; right: -22px; }
 
 #conta { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font: 880 min(34vw, 190px)/1 var(--titulo); font-stretch: 118%; letter-spacing: -.05em; text-shadow: 0 6px 40px rgb(14 20 28 / .4); opacity: 0; }
 #conta:not([data-n='']) { animation: conta .95s cubic-bezier(.2, .8, .2, 1) both; }
@@ -163,7 +197,12 @@ body[data-toque][data-tela='corrida'] #toque button { pointer-events: auto; }
 #t-freio { width: 86px; height: 86px; font-size: 17px; }
 #t-mao { width: 66px; height: 66px; }
 #t-manobra { width: 72px; height: 72px; font-size: 14.5px !important; }
-body:not([data-tipo='moto']) #t-manobra { display: none; }
+body[data-tipo='carro'] #t-manobra { display: none; }
+#t-nitro { position: relative; width: 72px; height: 72px; }
+body:not([data-nitro]) #t-nitro { display: none; }
+#t-nitro::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; background: conic-gradient(#4ec3ff calc(var(--n, 0) * 1turn), rgb(255 255 255 / .22) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); pointer-events: none; }
+/* preso em alguma coisa, o freio vira ré e chama a atenção */
+#t-freio[data-chama]:not([data-down]) { background: var(--lima) !important; color: var(--tinta) !important; border-color: transparent !important; animation: chama .7s ease-in-out infinite alternate; }
 #t-gas { width: 96px; height: 96px; font-size: 16px; }
 body[data-auto] #t-gas { display: none; }
 .setas { position: absolute; left: calc(var(--esq) + 2px); bottom: calc(var(--base) + 14px); display: none; gap: 12px; }
@@ -288,16 +327,19 @@ legend { padding: 0; }
 .medida b { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .medida small { font-size: 13px; font-weight: 700; color: #2f7410; font-variant-numeric: tabular-nums; }
 .medida i[data-tom='menos'] ~ small { color: #b23a12; }
-#pecas { display: grid; }
-#pecas li { display: grid; grid-template-columns: 1fr 92px; align-items: center; gap: 12px; padding: 10px 0; }
-#pecas li + li { border-top: 1px solid var(--risco); }
-#pecas li > div { display: grid; gap: 2px; min-width: 0; }
-#pecas strong { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 16.5px; font-weight: 650; line-height: 1.2; }
-#pecas strong small { font-size: 13.5px; font-weight: 600; color: var(--tinta-2); }
+#pecas, #extras { display: grid; }
+:is(#pecas, #extras) li { display: grid; grid-template-columns: 1fr 92px; align-items: center; gap: 12px; padding: 10px 0; }
+:is(#pecas, #extras) li + li { border-top: 1px solid var(--risco); }
+:is(#pecas, #extras) li > div { display: grid; gap: 2px; min-width: 0; }
+:is(#pecas, #extras) strong { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 16.5px; font-weight: 650; line-height: 1.2; }
+:is(#pecas, #extras) strong small { font-size: 13.5px; font-weight: 600; color: var(--tinta-2); }
 #pecas .medida { grid-template-columns: 76px 1fr 24px 28px; margin-top: 3px; font-size: 13.5px; }
-#pecas button { padding: 8px 6px; font-size: 15.5px; font-variant-numeric: tabular-nums; }
-#pecas button:not(:disabled) { background: var(--limao); }
-#pecas button:disabled { color: var(--tinta-2); font-weight: 600; cursor: default; }
+:is(#pecas, #extras) button { padding: 8px 6px; font-size: 15.5px; font-variant-numeric: tabular-nums; }
+:is(#pecas, #extras) button:not(:disabled) { background: var(--limao); }
+:is(#pecas, #extras) button:disabled { color: var(--tinta-2); font-weight: 600; cursor: default; }
+.luzes { display: flex; gap: 5px; margin-top: 4px; }
+.luzes i { width: 34px; height: 9px; border-radius: 5px; background: var(--risco); }
+.luzes i[data-on] { background: #2fb4ff; }
 .principal:disabled { background: var(--papel-2); color: var(--tinta-2); cursor: default; }
 [data-pagina='garagem'] .rolagem { padding-top: 12px; }
 #pinturas { display: flex; flex-wrap: wrap; gap: 6px 4px; justify-content: space-between; }
@@ -444,6 +486,9 @@ td.soma { width: 52px; padding-left: 0; text-align: right; font: 800 18px/1 var(
   .canto { top: calc(var(--topo) + 4px); }
   #manobra { top: calc(var(--topo) + 62px); left: auto; right: calc(var(--dir) + 58px); justify-items: end; transform: translateX(10px); }
   #manobra:not([data-estado='']) { transform: none; }
+  #agulha { top: 40%; left: calc(50% - 210px); }
+  body[data-lado='esquerda'] #agulha { left: calc(50% + 150px); }
+  #agulha[data-lado] { top: 26%; }
   #mapinha { width: 92px; height: 92px; }
   #conta { top: 14%; font-size: min(38vh, 230px); }
   #conta[data-n='0'] { font-size: min(32vh, 200px); }
@@ -508,6 +553,8 @@ td.soma { width: 52px; padding-left: 0; text-align: right; font: 800 18px/1 var(
 @keyframes chegada { 0% { opacity: 0; transform: translateY(14px); } 12%, 86% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @keyframes legenda { from { opacity: 0; transform: translateY(10px); } }
 @keyframes folha { from { opacity: 0; transform: translateY(14px); } }
+@keyframes cheio { 50% { box-shadow: 0 0 0 4px rgb(158 230 255 / .65); } }
+@keyframes chama { to { transform: scale(1.08); } }
 @keyframes pula { 30% { transform: scale(1.35); } }
 @keyframes dedo { 0%, 100% { transform: translateX(-54px); } 50% { transform: translateX(54px); } }
 @media (prefers-reduced-motion: reduce) {

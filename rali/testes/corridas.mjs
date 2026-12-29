@@ -33,7 +33,7 @@ for (const kind of kinds.length ? kinds : FROTA) for (const map of maps.length ?
       let falls = 0;
       while (t < 260 && race.done.some((d) => d === null)) {
         pilot.awake = race.state === 'corrida';
-        if (!race.auto) pilot.drive(STEP, race.cars);
+        if (!race.auto) pilot.drive(STEP, race.around);
         race.step(STEP);
         t += STEP;
         for (const e of race.drain()) {
@@ -63,7 +63,8 @@ for (const kind of kinds.length ? kinds : FROTA) for (const map of maps.length ?
       );
       if (race.done.some((d) => d === null)) fail('alguém não terminou');
       if (resets > 5) fail(`${resets} resgates`);
-      if (falls > 6) fail(`${falls} tombos`);
+      // na rua cheia, quatro motos no meio dos carros caem mais
+      if (falls > (map.traffic ? 10 : 6)) fail(`${falls} tombos`);
     }
   }
 }

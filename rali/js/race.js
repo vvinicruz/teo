@@ -230,6 +230,7 @@ export class Race {
         if (i === 0) {
           this.state = 'chegada';
           player.input.trick = false;
+          player.input.nitro = false;
           this.auto = new Driver(track, player, { skill: 0.3, bias });
           this.auto.awake = true;
           this.emit('chegada', { position: this.position(), time: this.clock });
@@ -246,7 +247,9 @@ export class Race {
     if (this.state === 'corrida') {
       if (this.safe > 0) this.safe -= dt;
       const far = this.track.outside(player.x, player.z, player.d) || player.s < 4;
-      this.away = far ? this.away + dt : 0;
+      // na praia dá para passear um pouco; quem fica rodando na areia longe da avenida volta depois de uns 10 segundos
+      const lost = Math.abs(player.d) > track.hw[Math.round(clamp(player.s, 0, track.n - 1))] + 22;
+      this.away = far ? this.away + dt : lost ? this.away + dt * 0.16 : 0;
       if (this.away > 1.6) this.reset(false);
       const push = player.input.throttle > 0.5 && Math.abs(player.speed) < 1.2 && player.fallen <= 0;
       if (push) this.still += dt;

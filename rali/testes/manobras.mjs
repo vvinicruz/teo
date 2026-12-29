@@ -7,7 +7,7 @@ import { AGULHA, AJUDAS, BORDA, EMPINA } from '../js/physics.js';
 import { Race, STEP } from '../js/race.js';
 import { MAPS } from '../js/routes.js';
 import { buildTrack } from '../js/track.js';
-import { FROTA } from '../js/veiculos.js';
+import { FROTA, VEICULOS } from '../js/veiculos.js';
 
 const map = MAPS.find((m) => m.id === 'serra');
 const track = buildTrack(map, map.routes.find((r) => r.id === 'lago'));
@@ -332,6 +332,30 @@ for (const kind of FROTA.filter((k) => !quais.length || quais.includes(k.id))) {
     assert.equal(acrobacia(quieta, spec, {}), quieta, 'sem manobra é a mesma pose, sem conta à toa');
   });
 }
+
+caso('a pose em duas rodas: as do lado de fora não saem do lugar, e as outras duas sobem', () => {
+  const { spec } = VEICULOS.caminhonete;
+  for (const tiltSide of [1, -1]) {
+    for (const base of [{ yaw: 0, pitch: 0, roll: 0 }, { yaw: 2.1, pitch: -0.12, roll: 0.1 }]) {
+      const p = { x: 10, y: 4, z: -7, ...base, steer: 0, twist: 0, trick: 0, lift: 0, tilt: 0.6, tiltSide };
+      const up = {};
+      const front = {};
+      eixos(p, up, front);
+      const left = { x: up.y * front.z - up.z * front.y, y: up.z * front.x - up.x * front.z, z: up.x * front.y - up.y * front.x };
+      const lugar = (side, along) => Object.fromEntries(['x', 'y', 'z'].map((a) => [a, p[a] + left[a] * side + front[a] * along]));
+      const spots = [[spec.half, spec.front], [-spec.half, spec.front], [spec.half, -spec.rear], [-spec.half, -spec.rear]];
+      p.wheels = spots.map(([s, a]) => ({ ...lugar(s, a), spin: 9 }));
+      const out = acrobacia(p, spec, { wheels: [{}, {}, {}, {}] });
+      spots.forEach(([side], i) => {
+        const d = Math.hypot(out.wheels[i].x - p.wheels[i].x, out.wheels[i].y - p.wheels[i].y, out.wheels[i].z - p.wheels[i].z);
+        // virando para a esquerda ela se apoia nas da direita, que ficam do lado negativo
+        if (side * tiltSide < 0) assert.ok(d < 1e-9, `roda ${i} apoiada andou ${d}`);
+        else assert.ok(out.wheels[i].y - p.wheels[i].y > 0.6, `roda ${i} subiu só ${(out.wheels[i].y - p.wheels[i].y).toFixed(2)}`);
+      });
+      assert.ok(out.y > p.y + 0.2, 'o corpo sobe junto');
+    }
+  }
+});
 
 caso('a página lista todas as manobras, e cada uma diz como se faz', () => {
   assert.equal(new Set(MANOBRAS.map((m) => m.id)).size, MANOBRAS.length);

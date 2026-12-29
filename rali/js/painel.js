@@ -2,6 +2,7 @@
 import { mil } from './caixa.js';
 import { clock } from './guarda.js';
 import { GHOST, RIVAL_PAINTS } from './gfx/garage.js';
+import { AGULHA } from './physics.js';
 import { selo } from './selos.js';
 import { svg } from './svg.js';
 import { sketch } from './track.js';
@@ -48,6 +49,7 @@ const HAZARD = {
   free: (left) => (left ? 'M20.5 12H4M11 5L4 12L11 19' : 'M3.5 12H20M13 5L20 12L13 19'),
   warn: 'M12 4L21 20H3ZM12 10V14.5M12 17.2V17.3',
   jump: 'M3 19L13 11H16M9 7L17 5M17 5L13.4 2.6M17 5L14.6 8.8',
+  bump: 'M2.5 16H6.5C9 16 9 10 12 10S15 16 17.5 16H21.5M2.5 20.5H21.5',
   water: 'M3 9C6 6 9 12 12 9S18 6 21 9M3 15C6 12 9 18 12 15S18 12 21 15',
 };
 
@@ -59,12 +61,17 @@ export class Painel {
     /** conquistas esperando a vez de aparecer. */
     this.queue = [];
     this.showing = false;
-    this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), gap: $('folga'), pace: $('quadros'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica'), trick: $('manobra'), trickName: $('manobra-nome'), trickPoints: $('manobra-pontos'), trickTimes: $('manobra-vezes'), total: $('pontos') };
+    this.el = { pos: $('pos'), bar: $('barra'), speed: $('vel-num'), clock: $('relogio'), gap: $('folga'), pace: $('quadros'), map: $('mapinha'), note: $('aviso'), icon: $('aviso-seta'), what: $('aviso-que'), tip: $('aviso-dica'), next: $('aviso-depois'), big: $('conta'), toast: $('recado'), cap: $('legenda'), title: $('legenda-titulo'), line: $('legenda-frase'), en: $('legenda-en'), guide: $('linha-guia'), hint: $('dica'), trick: $('manobra'), trickName: $('manobra-nome'), trickPoints: $('manobra-pontos'), trickTimes: $('manobra-vezes'), total: $('pontos'), needle: $('agulha') };
     this.segs = Array.from({ length: 12 }, () => {
       const i = document.createElement('i');
       this.el.bar.append(i);
       return i;
     });
+    /** o tanque de nitro fica embaixo do conta-giros, e o botão da tela mostra o mesmo tanto. */
+    this.el.tank = document.createElement('b');
+    this.el.tank.hidden = true;
+    this.el.bar.append(this.el.tank);
+    this.nitroButton = document.getElementById('t-nitro');
     this.was = {};
     this.slow = 0;
     this.guidePath = svg('path', {}, this.el.guide);
@@ -106,6 +113,8 @@ export class Painel {
     this.el.trick.dataset.estado = '';
     this.el.total.textContent = '';
     this.el.gap.textContent = '';
+    this.el.needle.removeAttribute('data-on');
+    this.el.tank.hidden = true;
     this.after = 0;
     this.wait = 0;
     this.note(null);
@@ -178,6 +187,8 @@ export class Painel {
     this.lead(jogo, dt);
     this.pace(jogo, dt);
     this.trick(jogo.manobras, dt);
+    this.tank(me);
+    this.balance(me);
     const call = race.state === 'corrida' ? jogo.copilot.update(me.s, me.speed) : null;
     this.note(call);
     return call;
@@ -199,6 +210,52 @@ export class Painel {
     this.text('pace', `${Math.round(this.drawn / this.spent)} fps\nnitidez ${Math.round(jogo.view.scale * 100)}%`);
     this.drawn = 0;
     this.spent = 0;
+  }
+
+  /** quanto nitro tem. o número anda de 2 em 2 por cento, para a página não trabalhar à toa. */
+  tank(me) {
+    const { tank } = this.el;
+    const has = !!me.spec.nitro;
+    if (this.was.nitro !== has) {
+      this.was.nitro = has;
+      tank.hidden = !has;
+      document.body.toggleAttribute('data-nitro', has);
+    }
+    if (!has) return;
+    const n = Math.round(me.tank * 50) / 50;
+    if (this.was.tank !== n) {
+      this.was.tank = n;
+      tank.style.setProperty('--n', n);
+      this.nitroButton.style.setProperty('--n', n);
+      tank.toggleAttribute('data-cheio', n === 1);
+    }
+    const lit = me.burn > 0.4;
+    if (this.was.lit !== lit) {
+      this.was.lit = lit;
+      tank.toggleAttribute('data-queima', lit);
+    }
+  }
+
+  /** o medidor de equilíbrio, enquanto a moto empina ou a caminhonete anda em duas rodas. */
+  balance(me) {
+    const { needle } = this.el;
+    const n = me.needle;
+    if (this.was.needle !== !!n) {
+      this.was.needle = !!n;
+      needle.toggleAttribute('data-on', !!n);
+      // na caminhonete o medidor deita, e a ponta que cai fica do lado para onde ela vai cair
+      if (n && me.spec.lean) needle.removeAttribute('data-lado');
+      else if (n) {
+        needle.dataset.lado = me.tiltSide;
+        needle.style.setProperty('--lado', me.tiltSide);
+      }
+    }
+    if (!n) return;
+    needle.style.setProperty('--x', n.x.toFixed(3));
+    const zone = Math.abs(n.x) <= AGULHA.zone ? 'verde' : n.x > 0.72 ? 'perigo' : n.x < -0.55 ? 'cai' : '';
+    if (this.was.zone === zone) return;
+    this.was.zone = zone;
+    needle.dataset.zona = zone;
   }
 
   /** a manobra em andamento, quanto a sequência já vale e o tempo que resta para emendar outra. */
@@ -228,8 +285,17 @@ export class Painel {
     this.el.trick.dataset.estado = name;
   }
 
-  /** a sequência foi guardada ou se perdeu: aparece por um instante no mesmo lugar. */
+  /** a sequência foi guardada ou se perdeu, ou alguém do público levou um susto: aparece por um instante no mesmo lugar. */
   chain({ type, points, total }) {
+    if (type === 'multa') {
+      this.after = 1.8;
+      this.mood('multa');
+      this.text('trickName', 'cuidado com o público');
+      this.text('trickPoints', `−${mil(points)}`);
+      this.text('trickTimes', '');
+      this.text('total', `${mil(total)} pts`);
+      return;
+    }
     const kept = type === 'guarda';
     this.after = 1.5;
     this.mood(kept ? 'guardado' : 'perdido');
@@ -252,7 +318,7 @@ export class Painel {
       note.setAttribute('data-on', '');
       note.dataset.tipo = now.kind === 'curva' ? (now.sev <= 2 ? 'forte' : 'curva') : now.block ? 'perigo' : 'atencao';
       const wet = now.type === 'poca' || now.type === 'vau';
-      icon.setAttribute('d', now.kind === 'curva' ? turnPath(now.left, now.sev) : now.left !== null ? HAZARD.free(now.left) : now.type === 'salto' ? HAZARD.jump : wet ? HAZARD.water : HAZARD.warn);
+      icon.setAttribute('d', now.kind === 'curva' ? turnPath(now.left, now.sev) : now.left !== null ? HAZARD.free(now.left) : now.type === 'salto' || now.type === 'mega' ? HAZARD.jump : now.type === 'lombada' ? HAZARD.bump : wet ? HAZARD.water : HAZARD.warn);
       what.textContent = now.title;
       tip.textContent = now.tip;
       tip.hidden = !now.tip;

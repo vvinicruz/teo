@@ -10,13 +10,13 @@ import { VEICULOS } from './veiculos.js';
 
 /** pontos de cada chegada, do primeiro ao quarto. */
 export const PONTOS = [10, 7, 5, 3];
-/** prêmio do campeão, do vice e do terceiro com os rivais no ritmo disputa. */
+/** prêmio do campeão, do vice e do terceiro na dificuldade média. */
 const PREMIO = [2500, 1500, 800];
 const QUATRO = [0, 1, 2, 3];
 
 const etapas = (map) => MAPS.find((m) => m.id === map).routes;
 
-/** o prêmio de cada lugar do pódio naquele ritmo. */
+/** o prêmio de cada lugar do pódio naquela dificuldade. */
 export const premios = (level) => PREMIO.map((v) => premiar(v, level));
 
 /** classificação depois das etapas `runs`. quem soma mais fica na frente e, no empate, quem foi melhor na última. */
@@ -67,7 +67,7 @@ export class Campeonato {
     return this.stage(map) > 0 && !!this.next(map);
   }
 
-  /** começa do zero, com o veículo e o ritmo escolhidos agora: os dois valem até a última etapa. */
+  /** começa do zero, com o veículo e a dificuldade escolhidos agora: os dois valem até a última etapa. */
   open(map) {
     const { vehicle, level } = this.guarda.data;
     this.put(map, { now: { type: vehicle, level, runs: [] } });

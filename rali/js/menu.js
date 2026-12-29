@@ -231,16 +231,16 @@ export class Menu {
 
   // ------------------------------------------------------------------ manobras
 
-  /** o que dá ponto e como se faz. as de moto ficam no fim, a não ser que a pessoa esteja de moto. */
+  /** o que dá ponto e como se faz. as do veículo de agora vêm primeiro, e as dos outros ficam no fim. */
   tricks() {
     const { melhor } = this.guarda.data.soma;
     this.$('#manobras-melhor').textContent = melhor ? `seu melhor em uma corrida: ${mil(melhor)} pontos` : '';
-    const bike = !!this.kind.spec.lean;
-    const list = [...MANOBRAS].sort((a, b) => (bike ? !!b.bike - !!a.bike : 0));
+    const mine = (m) => (m.only === this.kind.id ? 0 : m.only ? 2 : 1);
+    const list = [...MANOBRAS].sort((a, b) => mine(a) - mine(b));
     this.$('#lista-manobras').replaceChildren(...list.map((m) => {
       const li = make('li');
       const name = make('strong', '', m.name);
-      if (m.bike) name.append(make('small', '', 'só de moto'));
+      if (m.only) name.append(make('small', '', `só ${VEICULOS[m.only].by}`));
       li.append(name, make('span', 'frase', m.how.replace('{mao}', this.kind.hand)), make('span', 'ganho', m.gain));
       return li;
     }));
@@ -261,7 +261,7 @@ export class Menu {
     this.refresh();
   }
 
-  /** o ritmo dos rivais se escolhe antes da corrida solta e antes de começar um campeonato. */
+  /** a dificuldade se escolhe antes da corrida solta e antes de começar um campeonato. */
   levels() {
     for (const box of this.root.querySelectorAll('[data-ritmos]')) {
       LEVELS.forEach((v, k) => {
@@ -281,7 +281,9 @@ export class Menu {
   }
 
   pace() {
-    for (const i of this.root.querySelectorAll('[data-ritmos] input')) i.checked = Number(i.value) === this.guarda.data.level;
+    const { level } = this.guarda.data;
+    for (const i of this.root.querySelectorAll('[data-ritmos] input')) i.checked = Number(i.value) === level;
+    for (const p of this.root.querySelectorAll('[data-ritmo-frase]')) p.textContent = LEVELS[level].line;
   }
 
   pick(map, route) {

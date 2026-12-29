@@ -301,6 +301,11 @@ export class Som {
     this.hissTone = filter('bandpass', 5200, 1.6, this.hiss);
     loop(this.noise, this.hissTone);
 
+    // nitro: um jato largo por cima do motor
+    this.jet = gain(0, this.world);
+    this.jetTone = filter('bandpass', 700, 0.55, this.jet);
+    loop(this.noise, this.jetTone, 1.2);
+
     // pneus, vento e respingos
     this.roll = gain(0, this.world);
     this.rollTone = filter('lowpass', 300, 0.4, this.roll);
@@ -457,7 +462,7 @@ export class Som {
     }
   }
 
-  /** `s` = { rpm, throttle, boost, speed, slide, off, kind, air, rivals: [{ dist, side, rpm, throttle }] } */
+  /** `s` = { rpm, throttle, boost, turbo, burn, speed, slide, off, kind, air, rivals: [{ dist, side, rpm, throttle }] }. `turbo` = nível do instalado na oficina. */
   update(dt, s) {
     const { ctx } = this;
     if (!this.ready || ctx.state !== 'running') return;
@@ -465,7 +470,8 @@ export class Som {
     const set = (param, v, tau = 0.04) => param.setTargetAtTime(v, t, tau);
     if (this.on) {
       const { rpm } = s;
-      const { mix, tone, level, turbo, tin, wind, rival } = this.motor;
+      const { mix, tone, level, tin, wind, rival } = this.motor;
+      const turbo = this.motor.turbo + s.turbo * 0.55;
       const mid = smooth(mix[0], mix[1], rpm);
       const top = smooth(mix[2], mix[3], rpm);
       const w = [1 - mid, mid * (1 - top), top];
@@ -479,6 +485,16 @@ export class Som {
       set(this.whistle.gain, 0.011 * turbo * s.boost ** 2, 0.08);
       set(this.hissTone.frequency, 3000 + s.boost * 4200, 0.08);
       set(this.hiss.gain, 0.03 * turbo * s.boost ** 2, 0.08);
+      // tirou o pé com o turbo cheio: a válvula espirra
+      if (s.turbo && this.press > 0.5 && s.throttle < 0.25) this.burst('highpass', 5600, 2300, 0.6, 0.2, 0.05 * turbo * s.boost, 0, this.world);
+      this.press = s.throttle < 0.25 ? 0 : Math.max(s.throttle * s.boost, 0);
+      if (s.burn > 0.3 && !this.lit) {
+        this.burst('bandpass', 420, 2600, 0.8, 0.42, 0.5, 0, this.world);
+        this.tone(74, 40, 0.4, 0.4, 'sine', this.world);
+      }
+      this.lit = s.burn > 0.3;
+      set(this.jet.gain, 0.3 * s.burn, 0.05);
+      set(this.jetTone.frequency, 520 + 900 * s.burn + rpm * 0.06, 0.08);
       const g = GROUND[this.scene?.map ?? 'serra'];
       const v = clamp(s.speed / 45, 0, 1.2);
       const touch = s.air ? 0 : 1;
@@ -727,6 +743,52 @@ export class Som {
 
   cheer(p) {
     for (let i = 0; i < 9; i++) this.burst('bandpass', 700 + Math.random() * 900, 900 + Math.random() * 700, 3.5, 1.4 + Math.random() * 1.4, 0.1 * p, Math.random() * 0.8);
+  }
+
+  /** buzina de quem está na rua. `low` = grave, de ônibus. */
+  honk(low, far = 0, side = 0) {
+    if (!this.ready) return;
+    const { ctx } = this;
+    const out = ctx.createGain();
+    out.gain.value = 0.06 / (1 + (far / 15) ** 1.7);
+    const pan = ctx.createStereoPanner?.();
+    if (pan) {
+      pan.pan.value = clamp(side, -0.8, 0.8);
+      out.connect(pan).connect(this.world);
+    } else out.connect(this.world);
+    const f = (low ? 208 : 392) * (0.95 + Math.random() * 0.1);
+    for (const [at, dur] of Math.random() < 0.55 ? [[0, 0.42]] : [[0, 0.11], [0.19, 0.3]]) {
+      const t = ctx.currentTime + at;
+      for (const k of [1, 1.26]) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sawtooth';
+        o.frequency.value = f * k;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(1, t + 0.012);
+        g.gain.setValueAtTime(1, t + dur);
+        g.gain.linearRampToValueAtTime(0, t + dur + 0.05);
+        o.connect(g).connect(out);
+        o.start(t);
+        o.stop(t + dur + 0.07);
+      }
+    }
+  }
+
+  /** a torcida leva um susto: um "ô!" curto de várias vozes. */
+  scare(far = 0) {
+    const v = 1 / (1 + far * 0.07);
+    this.burst('lowpass', 700, 180, 0.6, 0.16, 0.34 * v);
+    for (let i = 0; i < 6; i++) {
+      const f = 420 + Math.random() * 520;
+      this.burst('bandpass', f * 1.5, f, 6, 0.42 + Math.random() * 0.3, 0.17 * v, 0.03 + Math.random() * 0.12);
+    }
+  }
+
+  /** perdeu pontos por acertar o público. */
+  fine() {
+    this.tone(300, 150, 0.22, 0.12, 'square');
+    this.tone(220, 96, 0.32, 0.12, 'square', this.master, 0.16);
   }
 
   /** voz do navegador, só quando a pessoa liga nos ajustes. */

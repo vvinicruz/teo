@@ -71,6 +71,15 @@
 <link rel="modulepreload" href="js/gfx/dobra.js">
 <link rel="modulepreload" href="js/gfx/rider.js">
 <link rel="modulepreload" href="js/gfx/sculpt.js">
+<link rel="modulepreload" href="js/transito.js">
+<link rel="modulepreload" href="js/cidade.js">
+<link rel="modulepreload" href="js/bairro.js">
+<link rel="modulepreload" href="js/gfx/kit.js">
+<link rel="modulepreload" href="js/gfx/cidade.js">
+<link rel="modulepreload" href="js/gfx/mobilia.js">
+<link rel="modulepreload" href="js/gfx/transito.js">
+<link rel="modulepreload" href="js/gfx/fogos.js">
+<link rel="modulepreload" href="js/gfx/rampa.js">
 </head>
 <body data-tela="inicio">
 <main id="jogo">
@@ -105,6 +114,10 @@
       <b><span id="manobra-pontos"></span><em id="manobra-vezes"></em></b>
       <i></i>
     </div>
+    <div id="agulha" aria-hidden="true">
+      <svg viewBox="0 0 64 168"><path class="trilho" d="M49.7 150.9A100 100 0 0 1 49.7 17.1"></path><path class="risco" d="M49.7 150.9A100 100 0 0 1 39.9 138.1M39.9 29.9A100 100 0 0 1 49.7 17.1"></path><path class="verde" d="M27.5 110.1A100 100 0 0 1 27.5 57.9"></path><g id="agulha-ponta"><path d="M11 84H37"></path><path class="seta" d="M41 84l11-6.5v13z"></path></g></svg>
+      <span class="cima">solte</span><span class="baixo">segure</span>
+    </div>
     <p id="conta" aria-live="assertive"></p>
     <div id="legenda">
       <p id="legenda-titulo"></p>
@@ -131,6 +144,7 @@
       <button type="button" id="t-dir" aria-label="virar à direita"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
     </div>
     <div class="pedais">
+      <button type="button" id="t-nitro">nitro</button>
       <button type="button" id="t-manobra">manobra</button>
       <button type="button" id="t-mao" data-veiculo="hand" data-quebra>freio
 de mão</button>
@@ -165,7 +179,7 @@ de mão</button>
         <p id="mapa-frase" class="apoio"></p>
         <fieldset id="percursos"><legend class="so-leitor">percurso</legend></fieldset>
         <p id="modo-frase" class="apoio"></p>
-        <fieldset class="linha-escolha" id="escolha-ritmo"><legend>ritmo dos rivais</legend><div class="segmento" data-ritmos="percursos"></div></fieldset>
+        <fieldset class="linha-escolha" id="escolha-ritmo"><legend>dificuldade</legend><div class="segmento" data-ritmos="percursos"></div><p class="apoio" data-ritmo-frase></p></fieldset>
         <fieldset class="linha-escolha" data-assistencia="percursos"></fieldset>
         <label class="chave"><span class="chave-texto"><strong>fantasma</strong><span class="frase" id="fantasma-frase"></span></span><input type="checkbox" role="switch" data-ajuste="ghost"><span class="pino"></span></label>
       </div>
@@ -186,7 +200,7 @@ de mão</button>
         <div class="copa-topo"><span id="copa-taca"></span><div><h3 id="copa-titulo"></h3><p id="copa-frase" class="apoio"></p></div></div>
         <div id="copa-antes">
           <fieldset class="veiculos" data-frota="campeonato"><legend class="so-leitor">veículo</legend></fieldset>
-          <fieldset class="linha-escolha"><legend>ritmo dos rivais</legend><div class="segmento" data-ritmos="campeonato"></div></fieldset>
+          <fieldset class="linha-escolha"><legend>dificuldade</legend><div class="segmento" data-ritmos="campeonato"></div><p class="apoio" data-ritmo-frase></p></fieldset>
           <p id="copa-premios" class="apoio"></p>
         </div>
         <table id="copa-tabela"><caption></caption><tbody></tbody></table>
@@ -229,6 +243,8 @@ de mão</button>
         <div class="aba" data-aba="oficina" hidden>
           <p id="oficina-frase" class="apoio"></p>
           <ul id="pecas"></ul>
+          <div class="titulo"><h3>mais força</h3></div>
+          <ul id="extras"></ul>
         </div>
         <form class="aba" data-aba="pintura" id="form-garagem" hidden>
           <fieldset id="pinturas"><legend>pintura</legend></fieldset>
@@ -246,7 +262,7 @@ de mão</button>
     <section data-pagina="manobras" hidden>
       <header class="cabeca"><button type="button" class="volta" data-faz="voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12H5M11 5.5L4.5 12l6.5 6.5"></path></svg>voltar</button><h2 tabindex="-1" data-foco>manobras</h2><p class="saldo" data-saldo></p></header>
       <div class="rolagem">
-        <p class="apoio">cada 10 pontos viram $ 1 na chegada. emende manobras diferentes em até 3 segundos e a sequência multiplica, até 5 vezes. quem bate ou cai perde o que ainda não guardou.</p>
+        <p class="apoio">cada 10 pontos viram $ 1 na chegada. emende manobras diferentes em até 3 segundos e a sequência multiplica, até 5 vezes. quem bate ou cai perde o que ainda não guardou, e acertar o público tira 250 pontos.</p>
         <p id="manobras-melhor"></p>
         <ul id="lista-manobras"></ul>
         <p class="apoio">com a assistência de direção leve os pontos valem 10% a mais. desligada, 25%.</p>
@@ -302,9 +318,10 @@ de mão</button>
         <div class="teclas">
           <h3>no teclado</h3>
           <dl>
-            <div><dt>setas ou w a s d</dt><dd>dirigir, acelerar e frear</dd></div>
+            <div><dt>setas ou w a s d</dt><dd>dirigir, acelerar, frear e dar ré</dd></div>
             <div><dt>espaço</dt><dd data-veiculo="hand">freio de mão</dd></div>
-            <div><dt>x ou shift</dt><dd>manobra, na moto</dd></div>
+            <div><dt>x ou shift</dt><dd>manobra, na moto e na caminhonete</dd></div>
+            <div><dt>e ou n</dt><dd>nitro, para quem instalou</dd></div>
             <div><dt>c</dt><dd>trocar de câmera</dd></div>
             <div><dt>r</dt><dd>voltar para a pista</dd></div>
             <div><dt>esc ou p</dt><dd>pausar</dd></div>

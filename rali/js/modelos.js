@@ -15,6 +15,14 @@ export const PECAS = [
   { id: 'suspensao', name: 'suspensão', part: 'amortecedores', line: 'perde menos embalo em buraco, água e areia', cost: 0.9 },
 ];
 export const NIVEL_MAX = 3;
+/**
+ * o que não vem de fábrica em nenhum modelo e a oficina instala: vira `spec.turbo` e `spec.nitro`, que a física já entende.
+ * `after` = o que tem de estar instalado antes.
+ */
+export const EXTRAS = [
+  { id: 'turbo', name: 'turbo', part: 'turbo', line: 'empurra mais com o pé embaixo, e assobia', cost: 1.5 },
+  { id: 'nitro', name: 'nitro', part: 'nitro', line: 'um botão que dispara o motor. a garrafa enche com manobra', cost: 1.9, after: 'turbo' },
+];
 
 export const MODELOS = {
   carro: [
@@ -106,8 +114,14 @@ export const TODOS = TIPOS.flatMap((type) => MODELOS[type].map((m) => ({ ...m, t
 export const modelo = (type, id) => MODELOS[type].find((m) => m.id === id) ?? MODELOS[type][0];
 
 const ZERO = PECAS.map(() => 0);
-/** níveis das peças como texto, e só os que existem. */
-export const niveis = (list) => PECAS.map((_, i) => Math.min(NIVEL_MAX, Math.max(0, Math.round(list?.[i]) || 0)));
+const nivel = (v) => Math.min(NIVEL_MAX, Math.max(0, Math.round(v) || 0));
+/** o nível de cada peça, e só os que existem. */
+export const niveis = (list) => PECAS.map((_, i) => nivel(list?.[i]));
+/** o nível de cada extra. sem o que vem antes, não vale nada. */
+export const instalados = (list) => {
+  const out = EXTRAS.map((_, i) => nivel(list?.[i]));
+  return out.map((n, i) => (EXTRAS[i].after && !out[EXTRAS.findIndex((e) => e.id === EXTRAS[i].after)] ? 0 : n));
+};
 
 /** o que acompanha o peso e o tamanho quando o modelo não diz outra coisa: mola, amortecedor, limites do pneu e inércia. */
 function crescer(S, o) {
@@ -139,18 +153,19 @@ function ajustar(S, n) {
 }
 
 const feitos = new Map();
-/** o veículo pronto para correr, com as peças que tiver. o de fábrica sem peça nenhuma é o próprio objeto de veiculos.js. */
-export function montar(type, id, parts = ZERO) {
+/** o veículo pronto para correr, com as peças e os extras que tiver. o de fábrica sem nada é o próprio objeto de veiculos.js. */
+export function montar(type, id, parts = ZERO, extras = null) {
   const base = VEICULOS[type] ?? VEICULOS.carro;
   const m = modelo(base.id, id);
   const n = niveis(parts);
-  const key = `${m.id}/${n.join('')}`;
+  const x = instalados(extras);
+  const key = `${m.id}/${n.join('')}${x.some(Boolean) ? `+${x.join('')}` : ''}`;
   if (key === base.key) return base;
   if (!feitos.has(key)) {
     const { spec = {}, body, size, cam, pipe, spray, flame, grid } = m;
     const extra = Object.fromEntries(Object.entries({ pipe, flame, grid }).filter(([, v]) => v !== undefined));
     feitos.set(key, {
-      ...base, ...extra, model: m.id, key, spec: ajustar(crescer(base.spec, spec), n),
+      ...base, ...extra, model: m.id, key, spec: { ...ajustar(crescer(base.spec, spec), n), ...Object.fromEntries(EXTRAS.map((e, i) => [e.id, x[i]])) },
       body: { ...base.body, ...body }, size: { ...base.size, ...size }, cam: { ...base.cam, ...cam }, spray: { ...base.spray, ...spray },
     });
   }

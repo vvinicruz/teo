@@ -2,28 +2,28 @@
  * volante, acelerador e freio vindos do dedo, do teclado ou de um controle de videogame.
  *
  * no toque dá para dirigir de dois jeitos: arrastando o dedo em qualquer lugar da tela
- * ou pelas setas. o resultado é sempre o mesmo objeto: { steer, throttle, brake, hand, trick }.
+ * ou pelas setas. o resultado é sempre o mesmo objeto: { steer, throttle, brake, hand, trick, nitro }.
  */
 import { clamp, damp } from './util.js';
 
 const KEYS = {
-  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'hand', KeyX: 'trick', ShiftLeft: 'trick', ShiftRight: 'trick',
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'hand', KeyX: 'trick', ShiftLeft: 'trick', ShiftRight: 'trick', KeyE: 'nitro', KeyN: 'nitro', KeyZ: 'nitro',
 };
 const ACTIONS = { KeyC: 'camera', KeyR: 'volta', KeyP: 'pausa', Escape: 'pausa', KeyM: 'mudo' };
 const SENSE = { leve: 1.35, normal: 1, rapida: 0.74 };
 const PAD_ACTIONS = { 9: 'pausa', 3: 'camera', 1: 'volta' };
 
 export class Controles {
-  /** `parts` = { surface, left, right, gas, brake, hand, trick, guide }: os elementos da tela. */
+  /** `parts` = { surface, left, right, gas, brake, hand, trick, nitro, guide }: os elementos da tela. */
   constructor(parts, { onAction, onKind }) {
     this.parts = parts;
     this.onAction = onAction;
     this.onKind = onKind;
     this.on = false;
     this.kind = matchMedia('(pointer: coarse)').matches ? 'toque' : 'teclado';
-    this.input = { steer: 0, throttle: 0, brake: 0, hand: false, trick: false };
+    this.input = { steer: 0, throttle: 0, brake: 0, hand: false, trick: false, nitro: false };
     this.keys = new Set();
-    this.press = { left: false, right: false, gas: false, brake: false, hand: false, trick: false };
+    this.press = { left: false, right: false, gas: false, brake: false, hand: false, trick: false, nitro: false };
     this.drag = null;
     this.wheel = 0;
     this.ramp = 0;
@@ -50,7 +50,7 @@ export class Controles {
     this.wheel = 0;
     this.ramp = 0;
     for (const k of Object.keys(this.press)) this.hold(k, false);
-    Object.assign(this.input, { steer: 0, throttle: 0, brake: 0, hand: false, trick: false });
+    Object.assign(this.input, { steer: 0, throttle: 0, brake: 0, hand: false, trick: false, nitro: false });
     this.guide();
   }
 
@@ -109,7 +109,7 @@ export class Controles {
     surface.addEventListener('pointercancel', drop);
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    for (const name of ['left', 'right', 'gas', 'brake', 'hand', 'trick']) {
+    for (const name of ['left', 'right', 'gas', 'brake', 'hand', 'trick', 'nitro']) {
       const el = this.parts[name];
       if (!el) continue;
       const fingers = new Set();
@@ -151,13 +151,13 @@ export class Controles {
       if (!p?.connected || p.axes.length < 2) continue;
       const b = (i) => p.buttons[i]?.value ?? 0;
       const x = Math.abs(p.axes[0]) > 0.12 ? p.axes[0] : b(15) - b(14);
-      if (Math.abs(x) + b(7) + b(6) + b(0) > 0.2) this.use('controle');
+      if (Math.abs(x) + b(7) + b(6) + b(5) + b(0) > 0.2) this.use('controle');
       for (const [i, act] of Object.entries(PAD_ACTIONS)) {
         const down = b(i) > 0.5;
         if (down && !this.padWas[i]) this.onAction(act);
         this.padWas[i] = down;
       }
-      return { steer: -Math.sign(x) * Math.abs(x) ** 1.4, gas: b(7), brake: b(6), hand: b(0) > 0.5, trick: b(2) > 0.5 };
+      return { steer: -Math.sign(x) * Math.abs(x) ** 1.4, gas: b(7), brake: b(6), hand: b(0) > 0.5, trick: b(2) > 0.5, nitro: b(5) > 0.5 || b(4) > 0.5 };
     }
     return null;
   }
@@ -172,6 +172,7 @@ export class Controles {
       input.brake = pad.brake;
       input.hand = pad.hand;
       input.trick = pad.trick;
+      input.nitro = pad.nitro;
       return input;
     }
     const touch = this.kind === 'toque';
@@ -194,6 +195,7 @@ export class Controles {
     input.steer = this.wheel;
     input.hand = press.hand || keys.has('hand');
     input.trick = press.trick || keys.has('trick');
+    input.nitro = press.nitro || keys.has('nitro');
     input.brake = press.brake || keys.has('brake') ? 1 : 0;
     const gas = touch && this.auto ? 1 : press.gas || keys.has('gas') ? 1 : 0;
     input.throttle = input.brake ? 0 : gas * (input.hand && touch ? 0.6 : 1);

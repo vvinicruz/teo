@@ -7,7 +7,7 @@ globalThis.localStorage = { getItem: (k) => disco.get(k) ?? null, setItem: (k, v
 const { Caixa, POR_CONQUISTA, completo, dinheiro, premio, troco } = await import('../js/caixa.js');
 const { Trofeus } = await import('../js/conquistas.js');
 const { Guarda } = await import('../js/guarda.js');
-const { MODELOS, NIVEL_MAX, PECAS, TIPOS, TODOS } = await import('../js/modelos.js');
+const { EXTRAS, MODELOS, NIVEL_MAX, PECAS, TIPOS, TODOS } = await import('../js/modelos.js');
 
 const nova = (dados = {}) => {
   disco.clear();
@@ -99,9 +99,35 @@ caso('peças: preço sobe, para no máximo e não sai para quem não é dono', (
   assert.ok(completo(new Guarda().data.parts[base.id]), 'continua melhorado ao abrir de novo');
 });
 
+caso('turbo e nitro: o nitro só depois do turbo, param no máximo e continuam ao abrir de novo', () => {
+  const { guarda, caixa } = nova({ cash: 1e6 });
+  const [turbo, nitro] = EXTRAS.map((e, i) => i);
+  const id = MODELOS.moto[0].id;
+  assert.equal(caixa.falta(id, turbo), null);
+  assert.equal(caixa.falta(id, nitro), 'turbo');
+  assert.equal(caixa.instalar(id, nitro), 0, 'nitro sem turbo não instala');
+  assert.equal(caixa.instalar(MODELOS.moto[3].id, turbo), 0, 'nem em moto que não é sua');
+  assert.equal(caixa.saldo, 1e6);
+  for (const i of [turbo, nitro]) {
+    for (let l = 1; l <= NIVEL_MAX; l++) {
+      const price = caixa.precoExtra(id, i);
+      const before = caixa.saldo;
+      assert.equal(caixa.instalar(id, i), l);
+      assert.equal(caixa.saldo, before - price);
+    }
+    assert.equal(caixa.precoExtra(id, i), null);
+    assert.equal(caixa.instalar(id, i), 0);
+  }
+  const outra = new Guarda();
+  assert.deepEqual([outra.ride('moto').spec.turbo, outra.ride('moto').spec.nitro], [NIVEL_MAX, NIVEL_MAX]);
+  assert.ok(!outra.ride('carro').spec.nitro, 'só no modelo em que foi instalado');
+  assert.deepEqual(guarda.data.parts, {}, 'as peças são outra coisa');
+});
+
 caso('sem saldo não melhora nada', () => {
   const { guarda, caixa } = nova({ cash: 100 });
   assert.equal(caixa.melhorar('pioneiro', 0), 0);
+  assert.equal(caixa.instalar('pioneiro', 0), 0);
   assert.equal(caixa.saldo, 100);
   assert.deepEqual(guarda.data.parts, {});
 });

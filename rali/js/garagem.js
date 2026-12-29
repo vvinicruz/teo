@@ -2,7 +2,7 @@
 import { completo, dinheiro } from './caixa.js';
 import { PAINTS } from './gfx/garage.js';
 import { cleanName, cleanNumber } from './guarda.js';
-import { MODELOS, NIVEL_MAX, PECAS, modelo, montar, niveis } from './modelos.js';
+import { EXTRAS, MODELOS, NIVEL_MAX, PECAS, instalados, modelo, montar, niveis } from './modelos.js';
 import { barras } from './provas.js';
 import { make } from './svg.js';
 
@@ -28,6 +28,7 @@ export class Garagem {
       return row;
     });
     this.parts = PECAS.map((p, i) => this.part(p, i));
+    this.extras = EXTRAS.map((p, i) => this.extra(p, i));
     this.paints();
   }
 
@@ -113,7 +114,7 @@ export class Garagem {
     }
     this.$('#modelo-frase').textContent = modelo(type, seen).line;
     const now = barras(this.guarda.ride(type));
-    const then = barras(montar(type, seen, data.parts[seen]));
+    const then = barras(this.guarda.ride(type, seen));
     PECAS.forEach(({ id }, i) => this.fill(this.lines[i], then[id], now[id]));
   }
 
@@ -132,27 +133,44 @@ export class Garagem {
 
   // ------------------------------------------------------------------ oficina
 
-  part(p, i) {
+  /** um item da oficina: nome, nível, para que serve e o botão com o preço. `pay` = faz a compra e diz se deu. */
+  item(name, line, box, pay) {
     const li = make('li');
     const text = make('div');
-    const row = this.meter(p.name);
-    const head = make('strong', '', p.part);
+    const head = make('strong', '', name);
     const level = make('small');
     head.append(level);
-    const line = make('div', 'medida');
-    line.append(...row.li.childNodes);
-    text.append(head, make('span', 'frase', p.line), line);
+    text.append(head, make('span', 'frase', line));
     const buy = make('button', 'secundario');
     buy.type = 'button';
     buy.addEventListener('click', () => {
       const id = this.guarda.data.models[this.type];
-      if (!this.caixa.melhorar(id, i)) return;
+      if (!pay(id)) return;
       this.act.tune(id, completo(this.guarda.data.parts[id]));
       this.refresh();
     });
     li.append(text, buy);
-    this.$('#pecas').append(li);
+    this.$(box).append(li);
+    return { text, buy, level };
+  }
+
+  part(p, i) {
+    const row = this.meter(p.name);
+    const { text, buy, level } = this.item(p.part, p.line, '#pecas', (id) => this.caixa.melhorar(id, i));
+    const line = make('div', 'medida');
+    line.append(...row.li.childNodes);
+    text.append(line);
     return { ...row, buy, level };
+  }
+
+  /** turbo e nitro: em vez de barra, três luzes de nível. */
+  extra(p, i) {
+    const { text, buy, level } = this.item(p.part, p.line, '#extras', (id) => this.caixa.instalar(id, i));
+    const lights = make('div', 'luzes');
+    lights.setAttribute('aria-hidden', 'true');
+    for (let n = 0; n < NIVEL_MAX; n++) lights.append(make('i'));
+    text.append(lights);
+    return { buy, level, lights };
   }
 
   shop() {
@@ -161,6 +179,17 @@ export class Garagem {
     const list = niveis(guarda.data.parts[id]);
     const now = barras(guarda.ride(type));
     this.$('#oficina-frase').textContent = `peças do modelo ${modelo(type, id).name}. cada um tem as suas.`;
+    const extras = instalados(guarda.data.extras[id]);
+    this.extras.forEach(({ buy, level, lights }, i) => {
+      const { part } = EXTRAS[i];
+      const price = caixa.precoExtra(id, i);
+      const needs = caixa.falta(id, i);
+      level.textContent = extras[i] ? `nível ${extras[i]} de ${NIVEL_MAX}` : '';
+      [...lights.children].forEach((l, n) => l.toggleAttribute('data-on', n < extras[i]));
+      buy.disabled = !!needs || price === null || price > caixa.saldo;
+      buy.textContent = needs ? `precisa do ${needs}` : price === null ? 'no máximo' : dinheiro(price);
+      buy.setAttribute('aria-label', needs ? `${part}: instale o ${needs} antes` : price === null ? `${part} já está no máximo` : `${extras[i] ? 'melhorar' : 'instalar'} ${part} por ${dinheiro(price)}`);
+    });
     const turn = {};
     this.turn = turn;
     this.parts.forEach((p, i) => {
@@ -175,7 +204,7 @@ export class Garagem {
       // o ganho do próximo nível sai de uma prova na pista: uma peça por vez, para a página não prender
       setTimeout(() => {
         if (this.turn !== turn) return;
-        const next = barras(montar(type, id, list.map((n, k) => (k === i ? n + 1 : n))));
+        const next = barras(montar(type, id, list.map((n, k) => (k === i ? n + 1 : n)), guarda.data.extras[id]));
         this.gain(p, now[key], next[key]);
       }, 60 + i * 50);
     });

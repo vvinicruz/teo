@@ -243,17 +243,17 @@ export class Car {
       }
       const free = this.contact < 0.2 ? redline * (0.55 + 0.45 * this.throttle) : 0;
       this.rpm = damp(this.rpm, clamp(Math.max(rpm, free, S.idle + this.throttle * 1500), S.idle * 0.8, redline), 16, dt);
-      const more = S.turbo ? 1 + TURBO[S.turbo] * this.boost : 1;
       let { top } = S;
+      const full = Math.min(S.force, S.power / Math.max(u, 4));
+      // turbo e nitro empurram o veículo inteiro, sem passar pelo pneu: senão só fariam a roda patinar
       if (this.burn > 0) {
-        // o nitro empurra o veículo inteiro, sem passar pelo pneu: senão ele só faria a roda patinar
         const N = NITRO[S.nitro];
-        thrust = Math.min(S.force, S.power / Math.max(u, 4)) * N.push * this.burn * (1 - smooth(top + N.top - 1, top + N.top + 1.5, u));
+        thrust = full * N.push * this.burn * (1 - smooth(top + N.top - 1, top + N.top + 1.5, u));
         top += N.top * this.burn;
       }
-      const pull = Math.min(S.force * more, (S.power * more) / Math.max(u, 4)) * (this.shift > 0 ? 0.35 : 1);
       const limit = 1 - smooth(top, top + 2.5, u);
-      drive = this.throttle * pull * limit;
+      if (S.turbo) thrust += full * TURBO[S.turbo] * (S.lean ? 0.6 : 1) * this.boost * this.throttle * limit;
+      drive = this.throttle * full * (this.shift > 0 ? 0.35 : 1) * limit;
       if (this.throttle < 0.05) drive -= S.coast * smooth(1, 6, u);
     }
     this.boost = damp(this.boost, this.throttle * smooth(2600, 5200, this.rpm), this.throttle > 0.4 ? 2.6 : 7, dt);

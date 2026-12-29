@@ -61,6 +61,8 @@ export class Driver {
     this.behind = Infinity;
     const { car, line } = this;
     const { half, r } = car.body;
+    // de moto, esbarrar é cair: passa mais longe
+    const wide = car.spec.fall ? 0.5 : 0.3;
     const near = [];
     for (const o of others) {
       if (!o.traffic || o.off) continue;
@@ -68,7 +70,7 @@ export class Driver {
       const closing = u - o.speed * o.side;
       const free = Math.abs(gap) - half - r - o.type.long / 2;
       if (gap < 0 ? free > 1.5 : free > 8 + closing * 2.8) continue;
-      near.push({ d: o.d, s: o.s, speed: o.speed * o.side, t: free <= 0 ? 0 : closing > 0.5 ? free / closing : 9, reach: r + o.body.r + 0.3 });
+      near.push({ d: o.d, s: o.s, speed: o.speed * o.side, t: free <= 0 ? 0 : closing > 0.5 ? free / closing : 9, reach: r + o.body.r + wide });
     }
     if (!near.length) return;
     // obra no caminho conta como mais um parado ali: desviar do ônibus para cima do tapume não serve

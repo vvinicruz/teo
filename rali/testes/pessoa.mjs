@@ -35,6 +35,23 @@ function gapAhead(track, s, far) {
   return goal;
 }
 
+/** na rua: o lugar mais perto por onde dá para passar sem encostar em ninguém do trânsito, ou nulo se não há o que desviar. */
+function rua(race, s, d, u, far) {
+  if (!race.traffic) return null;
+  const me = race.player;
+  const near = race.traffic.cars.filter((c) => !c.off && c.s > s - 4 && c.s - s < far && u - c.speed * c.side > 1);
+  if (!near.some((c) => Math.abs(c.d - d) < me.body.r + c.body.r + 0.5)) return null;
+  const edge = race.track.hw[clamp(Math.round(s + 10), 0, race.track.n - 1)] - 1;
+  let best = null;
+  for (let q = -edge; q <= edge; q += 0.5) {
+    if (near.some((c) => Math.abs(c.d - q) < me.body.r + c.body.r + 0.5)) continue;
+    // sair pela mão de quem vem no sentido contrário é a última escolha
+    const cost = Math.abs(q - d) + (q < 0 ? 1.5 : 0);
+    if (best === null || cost < best[0]) best = [cost, q];
+  }
+  return best && best[1];
+}
+
 /** volante que leva deste ponto até o alvo, sem limite. */
 function toward(spec, x, z, yaw, p) {
   const a = wrapAngle(Math.atan2(p.x - x, p.z - z) - yaw);
@@ -63,7 +80,7 @@ function pratica(race, help, w, turn) {
       const [x0, z0, yaw0, s0, u, spin, dir] = past[Math.max(0, past.length - 1 - Math.round(w.lag / STEP))];
       const way = dir + spin * T * 0.5;
       const s = s0 + u * T;
-      const goal = gapAhead(track, s, 25 + u * 2) ?? noise2(t * 0.35, turn * 9 + 3) * w.noise * 2;
+      const goal = rua(race, s, me.d, u, 12 + u * 1.7) ?? gapAhead(track, s, 25 + u * 2) ?? (race.traffic ? clamp(me.d, 0.5, 4) : 0) + noise2(t * 0.35, turn * 9 + 3) * w.noise * 2;
       track.toWorld(clamp(Math.round(s + 5 + u * w.sight), 0, track.n - 1), goal, p);
       const delta = toward(spec, x0 + Math.sin(way) * u * T, z0 + Math.cos(way) * u * T, yaw0 + spin * T * 0.9, p);
       wish = Math.round(clamp((delta * w.force) / lockAt(spec, Math.abs(u)), -1, 1) / w.step) * w.step;
@@ -100,7 +117,7 @@ function novata(race, help, w, turn) {
       const yaw = yaw0 + spin * (w.lag + 0.12) * 0.85;
       const i = clamp(Math.round(s + 8 + u * w.sight), 0, track.n - 1);
       // desvia do que fecha a pista só quando já dá para ver
-      let goal = gapAhead(track, s, 20 + u * 2.1) ?? clamp(d * 0.5, -1.5, 1.5) + noise2(t * 0.35, turn * 9) * w.noise * 2.4;
+      let goal = rua(race, s, d, u, 8 + u * (w.brake ? 1.5 : 1.1)) ?? gapAhead(track, s, 20 + u * 2.1) ?? clamp(d * 0.5, race.traffic ? 0 : -1.5, race.traffic ? 3 : 1.5) + noise2(t * 0.35, turn * 9) * w.noise * 2.4;
       for (const c of race.cars) {
         if (c !== me && c.s > s && c.s - s < 6 + u * 0.35 && Math.abs(c.d - d) < 2 && c.speed < u) goal = c.d + (c.d > 0 ? -2.5 : 2.5);
       }

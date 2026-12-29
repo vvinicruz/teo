@@ -36,8 +36,9 @@ function volta(mapa, rota, tipo, { solo = true, brinca = false } = {}) {
   const guiar = pessoa(race, new Ajuda(track, kind), JEITOS.comum, 1);
   const fita = new Gravacao();
   const real = [];
-  /** segundos em que levou pancada ou caiu. */
+  /** segundos em que levou pancada ou caiu, e em que foi posta de volta na pista. */
   const pancadas = [];
+  const postas = [];
   let fim = null;
   for (let n = 0; n < 36000 && !fim; n++) {
     guiar();
@@ -50,17 +51,18 @@ function volta(mapa, rota, tipo, { solo = true, brinca = false } = {}) {
     }
     for (const e of race.drain()) {
       if (e.type === 'chegada') fim = e;
+      if (e.type === 'volta') postas.push(race.clock);
       if (e.type === 'tombo' || (e.type === 'bate' && (e.car === c || e.other === c))) pancadas.push(race.clock);
     }
   }
   assert.ok(fim, `${mapa}/${rota} não terminou`);
   const pacote = fita.close(race.player, fim.time, { model: kind.model, paint: 'limao' });
-  return { track, race, kind, real, fim, pacote, pancadas };
+  return { track, race, kind, real, fim, pacote, pancadas, postas };
 }
 
 const voltas = [volta('serra', 'cume', 'carro'), volta('mata', 'rios', 'moto', { brinca: true }), volta('chapada', 'canion', 'caminhonete', { solo: false })];
 
-for (const { track, kind, real, fim, pacote, pancadas } of voltas) {
+for (const { track, kind, real, fim, pacote, pancadas, postas } of voltas) {
   caso(`${track.route.id}, ${kind.by}: anda onde a corrida andou, no mesmo instante`, () => {
     const f = Fantasma.open(JSON.parse(JSON.stringify(pacote)), track);
     assert.ok(f, 'abriu');
@@ -74,7 +76,7 @@ for (const { track, kind, real, fim, pacote, pancadas } of voltas) {
       const p = f.pose(r.t - t0, STEP);
       if (!p) continue;
       // no salto de volta para a pista não há caminho no meio
-      const jump = real.some((q) => Math.abs(q.t - r.t) < 0.21 && Math.hypot(q.x - r.x, q.z - r.z) > 9);
+      const jump = postas.some((t) => Math.abs(t - r.t) < 0.21);
       if (jump) continue;
       // empinada, a moto gira em volta do eixo de trás e o meio dela muda de lugar
       if (r.lift < 0.004 && p.lift < 0.004) {

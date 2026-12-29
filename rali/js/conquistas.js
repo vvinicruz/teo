@@ -15,6 +15,11 @@ export const SALTO = 30;
 /** pontos de manobra em uma corrida, e segundos com a moto empinada. */
 export const SHOW = 3000;
 export const EMPINADA = 5;
+/** metros de um voo de mega rampa, e segundos da caminhonete em duas rodas. */
+export const SALTAO = 85;
+export const BEIRADA = 4;
+/** raspões no trânsito em uma corrida, sem encostar em ninguém. */
+export const FININHOS = 5;
 const CEDO = 0.2;
 const TRIZ = 0.5;
 /** encostar de leve em outro carro, abaixo disto (m/s), não conta como batida. */
@@ -43,11 +48,15 @@ export const CONQUISTAS = [
   { id: 'noite', name: 'coruja', text: 'vença uma corrida à noite' },
   { id: 'dentro', name: 'olho na estrada', text: 'vença com a câmera de dentro do começo ao fim' },
   { id: 'braco', name: 'no braço', text: 'termine uma corrida com a assistência de direção desligada' },
-  { id: 'campeao', name: 'ritmo campeão', text: 'vença com os rivais no ritmo campeão' },
+  { id: 'campeao', name: 'osso duro', text: 'vença uma corrida no difícil' },
   { id: 'queda', name: 'levanta e vai', text: 'caia da moto e ainda chegue ao pódio' },
   { id: 'sequencia', name: 'uma atrás da outra', text: 'emende 4 manobras diferentes' },
   { id: 'piao', name: 'pião', text: 'dê um giro completo na pista' },
   { id: 'empina', name: 'uma roda só', text: `empine a moto por ${EMPINADA} segundos` },
+  { id: 'beirada', name: 'meio fora do chão', text: `ande ${BEIRADA} segundos em duas rodas com a caminhonete` },
+  { id: 'mega', name: 'cadê o chão?', text: `voe mais de ${SALTAO} metros em um salto só` },
+  { id: 'nitro', name: 'até a última gota', text: 'esvazie um tanque cheio de nitro de uma vez' },
+  { id: 'transito', name: 'hora do rush', text: `tire ${FININHOS} finos no trânsito e chegue sem encostar em ninguém` },
   { id: 'show', name: 'artista da pista', text: 'faça 3.000 pontos de manobra em uma corrida' },
   { id: 'pontos', name: 'quem viu, viu', text: 'junte 50.000 pontos de manobra', goal: 50000, of: (g) => g.data.soma.pontos },
   { id: 'compra', name: 'cheiro de novo', text: 'compre um veículo', goal: 1, of: (g) => g.data.owned.length },
@@ -63,10 +72,12 @@ export const CONQUISTAS = [
   title('serra', 'campeão da serra', 'vença o campeonato da serra gelada'),
   title('mata', 'campeão da mata', 'vença o campeonato da mata fechada'),
   title('chapada', 'campeão da chapada', 'vença o campeonato da chapada'),
-  { id: 'triplice', name: 'tríplice coroa', text: 'vença os três campeonatos', goal: MAPS.length, of: (g) => titles(g) },
+  title('rio', 'campeão do rio', 'vença o campeonato do rio de janeiro'),
+  { id: 'triplice', name: 'quatro coroas', text: 'vença os quatro campeonatos', goal: MAPS.length, of: (g) => titles(g) },
   land('serra', 'a serra é sua', 'vença todos os percursos da serra gelada'),
   land('mata', 'a mata é sua', 'vença todos os percursos da mata fechada'),
   land('chapada', 'a chapada é sua', 'vença todos os percursos da chapada'),
+  land('rio', 'copacabana é sua', 'vença todos os percursos do rio de janeiro'),
   { id: 'estante', name: 'estante cheia', text: 'ganhe uma taça em cada percurso', goal: PERCURSOS.length, of: (g) => cups(g) },
   { id: 'ouro', name: 'só ouro', text: 'vença todos os percursos', goal: PERCURSOS.length, of: (g) => wins(g, PERCURSOS) },
 ];
@@ -114,6 +125,8 @@ export class Trofeus {
     if (mult >= 4) this.give('sequencia');
     if (id === 'giro') this.give('piao');
     if (id === 'empinada' && t >= EMPINADA) this.give('empina');
+    if (id === 'borda' && t >= BEIRADA) this.give('beirada');
+    if (id === 'raspao' && this.run && this.race.traffic) this.run.near++;
   }
 
   /** os pontos de manobra de quem chegou ao fim. os do treino entram na soma, mas o melhor de uma corrida é só de corrida. */
@@ -147,7 +160,7 @@ export class Trofeus {
       /** de cada obstáculo: 0 = pela frente, 1 = encostou, 2 = já passou. */
       marks: track.hazards.map(() => 0),
       wet: track.zones.map(() => false),
-      up: null, half: false, last: false, front: null, inside: true, alone: true, won: [],
+      near: 0, gas: 0, up: null, half: false, last: false, front: null, inside: true, alone: true, won: [],
     };
   }
 
@@ -168,9 +181,15 @@ export class Trofeus {
       this.check();
     }
     if (me.speed * 3.6 > VELOZ) this.give('veloz');
+    // o tanque cheio que queima sem soltar o botão, até secar
+    if (me.burn > 0) {
+      if (me.tank <= 0.01 && run.gas > 0.95) this.give('nitro');
+    } else run.gas = me.tank;
     if (me.airTime > 0) run.up ??= { x: me.x, z: me.z };
     else if (run.up) {
-      if (Math.hypot(me.x - run.up.x, me.z - run.up.z) > SALTO) this.give('voo');
+      const far = Math.hypot(me.x - run.up.x, me.z - run.up.z);
+      if (far > SALTO) this.give('voo');
+      if (far > SALTAO) this.give('mega');
       run.up = null;
     }
     if (mode !== 'capo') run.inside = false;
@@ -239,6 +258,7 @@ export class Trofeus {
     if (run.hits + run.falls + run.resets === 0) this.give('limpa');
     if (run.falls > 0 && position <= 3) this.give('queda');
     if (run.alone) this.give('braco');
+    if (run.near >= FININHOS && run.hits === 0) this.give('transito');
     if (position === 1) {
       const gap = Math.min(...cars.filter((c) => c !== player).map((c) => (track.finishS - c.s) / Math.max(c.speed, 8)));
       if (gap < TRIZ) this.give('triz');
@@ -246,7 +266,7 @@ export class Trofeus {
       if (run.front !== null && run.front <= CEDO) this.give('ponta');
       if (isNight(track.route)) this.give('noite');
       if (run.inside) this.give('dentro');
-      if (level.id === 'campeao') this.give('campeao');
+      if (level.id === 'dificil') this.give('campeao');
     }
   }
 

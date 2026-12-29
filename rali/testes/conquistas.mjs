@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 const caixa = new Map();
 globalThis.localStorage = { getItem: (k) => caixa.get(k) ?? null, setItem: (k, v) => caixa.set(k, String(v)) };
-const { CONQUISTAS, EMPINADA, PERCURSOS, SALTO, SHOW, Trofeus, VELOZ, cups } = await import('../js/conquistas.js');
+const { BEIRADA, CONQUISTAS, EMPINADA, FININHOS, PERCURSOS, SALTAO, SALTO, SHOW, Trofeus, VELOZ, cups } = await import('../js/conquistas.js');
 const { Guarda } = await import('../js/guarda.js');
 const { TODOS } = await import('../js/modelos.js');
 const { Ajuda } = await import('../js/ajuda.js');
@@ -134,7 +134,7 @@ const casos = {
       assert.equal(chega(g, t, race, 1).includes('triz'), vale);
     }
   },
-  'coruja, ritmo campeão, olho na estrada e no braço': () => {
+  'coruja, osso duro, olho na estrada e no braço': () => {
     const corre = (rota, level, mode, help, position = 1) => {
       const [g, t] = zero();
       const race = pista('serra', rota, { level });
@@ -228,6 +228,55 @@ const casos = {
     t.trick({ type: 'fez', id: 'giro', mult: 1, t: 0 });
     t.trick({ type: 'fez', id: 'empinada', mult: 1, t: EMPINADA });
     assert.deepEqual(t.take().map((c) => c.id), ['sequencia', 'piao', 'empina']);
+  },
+  'duas rodas, voo de mega rampa e tanque cheio de nitro até secar': () => {
+    const [, t] = zero();
+    const race = pista('chapada', 'mega', { kind: 'caminhonete' });
+    t.begin(race);
+    t.trick({ type: 'fez', id: 'borda', mult: 1, t: BEIRADA - 0.1 });
+    assert.ok(!t.has('beirada'));
+    t.trick({ type: 'fez', id: 'borda', mult: 1, t: BEIRADA });
+    assert.ok(t.has('beirada'));
+    const me = race.player;
+    const voa = (metros) => {
+      const x = me.x;
+      me.airTime = 0.1;
+      t.step('perto', true);
+      me.x = x + metros;
+      me.airTime = 0;
+      t.step('perto', true);
+    };
+    voa(SALTAO - 1);
+    assert.ok(t.has('voo') && !t.has('mega'));
+    voa(SALTAO + 1);
+    assert.ok(t.has('mega'));
+    const queima = (...tanque) => {
+      for (const n of tanque) {
+        me.tank = n;
+        me.burn = n < tanque[0] ? 1 : 0;
+        t.step('perto', true);
+      }
+    };
+    queima(0.6, 0.3, 0);
+    assert.ok(!t.has('nitro'), 'meio tanque não vale');
+    queima(1, 0.5);
+    me.burn = 0;
+    t.step('perto', true);
+    queima(0.5, 0.2, 0);
+    assert.ok(!t.has('nitro'), 'soltou no meio');
+    queima(1, 0.6, 0.2, 0);
+    assert.ok(t.has('nitro'));
+  },
+  'hora do rush: cinco finos no trânsito, sem encostar em ninguém': () => {
+    for (const [finos, bate, vale] of [[FININHOS, false, true], [FININHOS - 1, false, false], [FININHOS, true, false]]) {
+      const [g, t] = zero();
+      const race = pista('rio', 'ruas');
+      t.begin(race);
+      for (let i = 0; i < finos; i++) t.trick({ type: 'fez', id: 'raspao', mult: 1, t: 0 });
+      if (bate) t.happen({ type: 'bate', car: race.player, power: 4, what: 'transito' });
+      t.step('perto', true);
+      assert.equal(chega(g, t, race, 4).includes('transito'), vale);
+    }
   },
   'pontos: os de uma corrida e os de todas juntas': () => {
     const [g, t] = zero();

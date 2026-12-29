@@ -4,21 +4,26 @@
  */
 import * as THREE from '../../vendor/three-0.187.0.min.js';
 import { clamp, lerp } from '../util.js';
+import { eixos } from './acrobacia.js';
 import { BASE, HEAD, LIGHT, SKY } from './glsl.js';
 import { retire } from './textures.js';
 
 /** famílias de partícula: cada uma tem uma cor por mapa. */
-export const P = { CHAO: 0, AGUA: 1, FUMACA: 2, FOGO: 3, LASCA: 4, FAISCA: 5 };
+export const P = { CHAO: 0, AGUA: 1, FUMACA: 2, FOGO: 3, LASCA: 4, FAISCA: 5, JATO: 6 };
+
+const up = {};
+const front = {};
+const exit = {};
 
 const TONES = {
-  serra: [[0.9, 0.92, 0.95, 0], [0.75, 0.82, 0.88, 0], [0.5, 0.5, 0.53, 0], [9, 3.2, 0.7, 1], [0.12, 0.08, 0.05, 0], [12, 5.5, 1.6, 1]],
-  mata: [[0.17, 0.085, 0.045, 0], [0.52, 0.5, 0.45, 0], [0.4, 0.42, 0.42, 0], [9, 3.2, 0.7, 1], [0.12, 0.13, 0.035, 0], [12, 5.5, 1.6, 1]],
-  chapada: [[0.62, 0.36, 0.215, 0], [0.7, 0.72, 0.74, 0], [0.45, 0.43, 0.42, 0], [9, 3.2, 0.7, 1], [0.2, 0.13, 0.075, 0], [12, 5.5, 1.6, 1]],
-  rio: [[0.66, 0.54, 0.39, 0], [0.66, 0.72, 0.75, 0], [0.62, 0.62, 0.64, 0], [9, 3.2, 0.7, 1], [0.3, 0.27, 0.23, 0], [12, 5.5, 1.6, 1]],
+  serra: [[0.9, 0.92, 0.95, 0], [0.75, 0.82, 0.88, 0], [0.5, 0.5, 0.53, 0], [9, 3.2, 0.7, 1], [0.12, 0.08, 0.05, 0], [12, 5.5, 1.6, 1], [1.5, 4.6, 15, 1]],
+  mata: [[0.17, 0.085, 0.045, 0], [0.52, 0.5, 0.45, 0], [0.4, 0.42, 0.42, 0], [9, 3.2, 0.7, 1], [0.12, 0.13, 0.035, 0], [12, 5.5, 1.6, 1], [1.5, 4.6, 15, 1]],
+  chapada: [[0.62, 0.36, 0.215, 0], [0.7, 0.72, 0.74, 0], [0.45, 0.43, 0.42, 0], [9, 3.2, 0.7, 1], [0.2, 0.13, 0.075, 0], [12, 5.5, 1.6, 1], [1.5, 4.6, 15, 1]],
+  rio: [[0.66, 0.54, 0.39, 0], [0.66, 0.72, 0.75, 0], [0.62, 0.62, 0.64, 0], [9, 3.2, 0.7, 1], [0.3, 0.27, 0.23, 0], [12, 5.5, 1.6, 1], [1.5, 4.6, 15, 1]],
 };
 
 const LIT = /* glsl */ `
-uniform vec4 uTone[6];
+uniform vec4 uTone[7];
 float shadeAt(vec3 P) {
   vec3 q = (uShadowM0 * vec4(P, 1.0)).xyz;
   vec2 e = abs(q.xy - 0.5);
@@ -368,7 +373,7 @@ export class Particles {
     const cos = Math.cos(car.yaw);
     const sp = Math.hypot(car.vx, car.vz);
     if (sp < 0.6 && car.axles[1][0].slide < 0.5) return;
-    const { spray, pipe, flame } = car.kind;
+    const { spray, flame } = car.kind;
     for (let w = 0; w < car.wheels.length; w++) {
       const h = car.wheels[w];
       const { front } = h;
@@ -465,22 +470,47 @@ export class Particles {
     // escape: vapor parado, fogo na troca de marcha
     const b = car.shifted === 1 && car.throttle > 0.7;
     car.shifted = 0;
-    const [px, py, pz] = pipe;
-    const ex = car.x + sin * pz + cos * px;
-    const ez = car.z + cos * pz - sin * px;
-    const ey = car.y + py;
     if (b && share > 0.4) {
+      const { x: ex, y: ey, z: ez } = this.mouth(car);
       for (let k = 0; k < 4; k++) this.puff(ex, ey, ez, car.vx - sin * rnd(1, 4), rnd(0, 0.5), car.vz - cos * rnd(1, 4), 0.06 * flame, rnd(0.2, 0.34) * flame, rnd(0.06, 0.13), 0.9, P.FOGO, 1, 0);
       for (let k = 0; k < 5; k++) this.chip(ex, ey, ez, car.vx * 0.8 - sin * rnd(0, 6) + rnd(-1, 1), rnd(0, 2), car.vz * 0.8 - cos * rnd(0, 6) + rnd(-1, 1), 0.008, 0, rnd(0.15, 0.4), 1, P.FAISCA, 0.4, 6);
+    }
+  }
+
+  /** a boca do escape no mundo, com o veículo deitado ou inclinado como estiver. `back` = metros atrás dela. */
+  mouth(car, back = 0) {
+    const [px, py, pz] = car.kind.pipe;
+    eixos(car, up, front);
+    const at = (a, b, c) => car[a] + (up[b] * front[c] - up[c] * front[b]) * px + up[a] * py + front[a] * (pz - back);
+    exit.x = at('x', 'y', 'z');
+    exit.y = at('y', 'z', 'x');
+    exit.z = at('z', 'x', 'y');
+    return exit;
+  }
+
+  /** nitro: um jato azul sai do escape enquanto queima, com uma ou outra faísca. */
+  jet(car, i, dt, share) {
+    const sin = Math.sin(car.yaw);
+    const cos = Math.cos(car.yaw);
+    const size = 0.55 + 0.45 * car.kind.flame;
+    for (let k = this.due(58 + (i % 6), 110 * car.burn * share, dt); k > 0; k--) {
+      const { x, y, z } = this.mouth(car, rnd(0, 0.45) * size);
+      const t = Math.random() * dt;
+      const v = rnd(2, 6);
+      this.puff(x - car.vx * t, y + rnd(-0.03, 0.03), z - car.vz * t, car.vx - sin * v, rnd(-0.1, 0.4), car.vz - cos * v, 0.17 * size, rnd(0.2, 0.36) * size, rnd(0.05, 0.1), 0.95, P.JATO, 0.5, 0);
+    }
+    if (Math.random() < dt * 22 * share) {
+      const { x, y, z } = this.mouth(car, 0.2);
+      this.chip(x, y, z, car.vx * 0.85 - sin * rnd(1, 6) + rnd(-0.8, 0.8), rnd(0, 1.6), car.vz * 0.85 - cos * rnd(1, 6) + rnd(-0.8, 0.8), 0.008, 0, rnd(0.15, 0.4), 1, P.FAISCA, 0.4, 6);
     }
   }
 
   idle(car, i, dt) {
     const sin = Math.sin(car.yaw);
     const cos = Math.cos(car.yaw);
-    const [px, py, pz] = car.kind.pipe;
     for (let k = this.due(40 + i, 7 + car.throttle * 14, dt); k > 0; k--) {
-      this.puff(car.x + sin * (pz - 0.05) + cos * px, car.y + py, car.z + cos * (pz - 0.05) - sin * px, -sin * rnd(0.5, 1.6) + rnd(-0.2, 0.2), rnd(0.1, 0.5), -cos * rnd(0.5, 1.6) + rnd(-0.2, 0.2), 0.08, rnd(0.4, 0.9), rnd(0.6, 1.3), 0.2, P.FUMACA, 1.6, -0.5);
+      const { x, y, z } = this.mouth(car, 0.05);
+      this.puff(x, y, z, -sin * rnd(0.5, 1.6) + rnd(-0.2, 0.2), rnd(0.1, 0.5), -cos * rnd(0.5, 1.6) + rnd(-0.2, 0.2), 0.08, rnd(0.4, 0.9), rnd(0.6, 1.3), 0.2, P.FUMACA, 1.6, -0.5);
     }
   }
 
@@ -572,6 +602,7 @@ export class Particles {
       if (far > 120) return;
       const share = (i === 0 ? 1 : clamp(1.05 - far / 110, 0.12, 0.8)) * this.k;
       this.wheels(c, i, dt, share);
+      if (c.burn > 0.1) this.jet(c, i, dt, share);
       if (Math.abs(c.speed) < 5 && far < 40) this.idle(c, i, dt);
     });
     moving.forEach((h, i) => {

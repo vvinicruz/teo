@@ -103,6 +103,8 @@ export function roteiro(track, sun, world, pace) {
     for (const k of Object.keys(f)) if (k !== 's') f[k] /= n;
     // curva fechada tira o carro do meio da pista; obstáculo junta os carros. os dois estragam o plano
     f.multa = Math.max(0, sharp - 0.009) * 150;
+    // quem pega embalo dentro de uma esquina começa o plano devagar
+    for (let q = s - 38; q < s; q += 6) if (pace[clamp(Math.round(q), 0, track.n - 1)] < 11.8) f.multa += 1.5;
     for (const h of hazards) {
       const gap = h.s - s;
       if (h.lo !== undefined && gap > -46 && gap < run + 20) f.multa += 2;
@@ -158,6 +160,9 @@ export function dirigir(race) {
   const { track, player } = race;
   race.state = 'corrida';
   race.clock = 0;
+  // para filmar, a rua fecha: ninguém do trânsito entra no plano
+  race.traffic = null;
+  race.around = race.cars;
   race.auto = new Driver(track, player, { skill: 0.4 });
   race.auto.awake = true;
   race.auto.apex = 0.3;

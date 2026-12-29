@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { Driver } from '../js/driver.js';
-import { MODELOS, NIVEL_MAX, PECAS, TIPOS, TODOS, montar, precoPeca, rival } from '../js/modelos.js';
+import { EXTRAS, MODELOS, NIVEL_MAX, PECAS, TIPOS, TODOS, instalados, montar, precoPeca, rival } from '../js/modelos.js';
 import { Car, hitCars } from '../js/physics.js';
 import { FAIXA, barras, medir } from '../js/provas.js';
 import { LEVELS, Race, STEP } from '../js/race.js';
@@ -68,6 +68,23 @@ const casos = {
           }
         });
       }
+    }
+  },
+  'turbo dá mais arrancada a cada nível, e nitro sem turbo não existe': () => {
+    assert.deepEqual(instalados([0, 3]), EXTRAS.map(() => 0));
+    assert.deepEqual(instalados([9, -2]), [NIVEL_MAX, 0]);
+    for (const t of alvo) {
+      const base = MODELOS[t][0].id;
+      assert.equal(montar(t, base, null, [0, 2]), VEICULOS[t]);
+      let antes = medir(montar(t, base));
+      for (let n = 1; n <= NIVEL_MAX; n++) {
+        const kind = montar(t, base, null, [n, n]);
+        assert.deepEqual([kind.spec.turbo, kind.spec.nitro], [n, n]);
+        const agora = medir(kind);
+        assert.ok(ganho('aceleracao', antes.aceleracao, agora.aceleracao) > 0.006, `${t} turbo ${n}: ${antes.aceleracao} -> ${agora.aceleracao}`);
+        antes = agora;
+      }
+      assert.ok(!rival(montar(t, base, null, [3, 3]), 0.5).spec.nitro, 'os rivais não ganham nitro');
     }
   },
   'os números anotados para as barras são os que se mede hoje': () => {

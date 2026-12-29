@@ -9,8 +9,8 @@ import { make } from './svg.js';
 import { VEICULOS } from './veiculos.js';
 
 const LUGAR = ['campeão', 'vice-campeão', 'terceiro lugar', 'quarto lugar'];
-/** "da serra gelada", "da mata fechada", "da chapada". */
-const DE = (map) => `da ${map.name}`;
+/** "da serra gelada", "da mata fechada", "da chapada", "do rio de janeiro". */
+const DE = (map) => `${map.id === 'rio' ? 'do' : 'da'} ${map.name}`;
 
 export class PaginaCopa {
   /** `act` = o que muda no jogo: tap, travel (levar para o percurso da etapa), vehicle (trocar de veículo), stage (largar). */
@@ -126,7 +126,7 @@ export class PaginaCopa {
 
   between(n, total, next) {
     const { type, level } = this.copa.of(this.map.id).now;
-    this.top(null, `etapa ${n + 1} de ${total}: ${next.name}`, `${VEICULOS[type].by}, rivais no ritmo ${LEVELS[level].name}`);
+    this.top(null, `etapa ${n + 1} de ${total}: ${next.name}`, `${VEICULOS[type].by}, dificuldade: ${LEVELS[level].name}`);
   }
 
   podium() {

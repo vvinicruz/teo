@@ -15,6 +15,12 @@ import { VEICULOS } from './veiculos.js';
 const $ = (id) => document.getElementById(id);
 const { body } = document;
 const page = document.documentElement;
+/** até os primeiros pontos, a largada ensina uma manobra de cada veículo. */
+const DICA = {
+  carro: 'derrapar, saltar e passar raspando valem pontos',
+  caminhonete: 'numa curva embalada, segure manobra: duas rodas valem ponto',
+  moto: 'na reta, segure manobra para empinar: vale ponto',
+};
 
 function start(saved) {
   const guarda = new Guarda(saved ?? {});
@@ -83,7 +89,7 @@ function start(saved) {
       } else if (n === 0 && !data.soma.pontos) {
         // até os primeiros pontos, lembra na largada que manobra rende dinheiro
         teachT = setTimeout(() => {
-          if (jogo.state === 'corrida') painel.message(data.vehicle === 'moto' ? 'na reta, segure manobra para empinar: vale ponto' : 'derrapar, saltar e passar raspando valem pontos', true);
+          if (jogo.state === 'corrida') painel.message(guarda.ride(data.vehicle).spec.nitro ? 'manobra enche o tanque de nitro' : DICA[data.vehicle], true);
         }, 3200);
       }
     },
@@ -94,13 +100,17 @@ function start(saved) {
     },
     trick(e) {
       if (e.type === 'fez') som.trick(e.count);
-      else {
+      else if (e.type === 'multa') {
+        som.fine();
+        painel.chain(e);
+      } else {
         som.chain(e.type === 'guarda');
         painel.chain(e);
       }
     },
     frame(game, dt) {
       quiet();
+      stuck(game.race);
       const call = painel.update(game, dt);
       if (call?.fresh && data.voice) som.say(call.now.say);
     },
@@ -127,7 +137,7 @@ function start(saved) {
   };
 
   const controles = new Controles({
-    surface: $('pista'), left: $('t-esq'), right: $('t-dir'), gas: $('t-gas'), brake: $('t-freio'), hand: $('t-mao'), trick: $('t-manobra'), guide: $('guia'),
+    surface: $('pista'), left: $('t-esq'), right: $('t-dir'), gas: $('t-gas'), brake: $('t-freio'), hand: $('t-mao'), trick: $('t-manobra'), nitro: $('t-nitro'), guide: $('guia'),
   }, {
     onKind: (kind) => body.toggleAttribute('data-toque', kind === 'toque'),
     onAction(name) {
@@ -299,6 +309,18 @@ function start(saved) {
     if (off === quiet.was) return;
     quiet.was = off;
     body.toggleAttribute('data-mudo', off);
+  }
+
+  /** parou de cara em alguma coisa: o pedal de freio vira ré e, na primeira vez, um aviso diz como sair dali. */
+  function stuck(race) {
+    const on = race.jam;
+    if (on === stuck.on) return;
+    stuck.on = on;
+    const pedal = $('t-freio');
+    pedal.textContent = on ? 'ré' : 'freio';
+    pedal.toggleAttribute('data-chama', on);
+    if (!on || !race.still) return;
+    painel.message({ toque: 'segure ré para sair daí', teclado: 'segure a seta para baixo para dar ré', controle: 'segure o freio para dar ré' }[controles.kind], true);
   }
 
   function whenReady(fn) {

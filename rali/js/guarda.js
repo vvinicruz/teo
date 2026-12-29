@@ -5,7 +5,7 @@
 import { NIVEIS } from './ajuda.js';
 import { lerCopa } from './campeonato.js';
 import { CONQUISTAS } from './conquistas.js';
-import { MODELOS, TIPOS, TODOS, montar, niveis } from './modelos.js';
+import { MODELOS, TIPOS, TODOS, instalados, montar, niveis } from './modelos.js';
 import { MAPS } from './routes.js';
 import { VEICULOS } from './veiculos.js';
 
@@ -49,8 +49,8 @@ export const DEFAULTS = {
   copas: Object.fromEntries(MAPS.map((m) => [m.id, lerCopa(null, m.id)])),
   /** nitidez que o aparelho aguentou em cada qualidade, de 0 a 1. */
   sharp: { leve: 1, media: 1, alta: 1 },
-  /** modelo em uso de cada tipo, os que foram comprados, o nível das peças de cada um e o dinheiro (nulo até abrir a conta). */
-  models: FABRICA, owned: [], parts: {}, cash: null,
+  /** modelo em uso de cada tipo, os que foram comprados, o nível das peças e dos extras de cada um e o dinheiro (nulo até abrir a conta). */
+  models: FABRICA, owned: [], parts: {}, extras: {}, cash: null,
   /** conquistas já alcançadas, e o que vai sendo somado para as outras. `pontos` = de manobra, `melhor` = os de uma corrida só. */
   feitos: [], soma: { metros: 0, desvios: 0, travessias: 0, placas: 0, recordes: 0, pontos: 0, melhor: 0 },
 };
@@ -63,7 +63,7 @@ export const cleanName = (text) => String(text ?? '').normalize('NFC').toUpperCa
 export const cleanNumber = (text) => String(text ?? '').replace(/\D/g, '').slice(0, 2);
 
 function valid(raw) {
-  const out = { ...DEFAULTS, best: {}, sharp: { ...DEFAULTS.sharp }, feitos: [], soma: { ...DEFAULTS.soma }, models: { ...FABRICA }, owned: [], parts: {} };
+  const out = { ...DEFAULTS, best: {}, sharp: { ...DEFAULTS.sharp }, feitos: [], soma: { ...DEFAULTS.soma }, models: { ...FABRICA }, owned: [], parts: {}, extras: {} };
   if (!raw || typeof raw !== 'object') return out;
   const map = MAPS.find((m) => m.id === raw.map);
   if (map) {
@@ -85,8 +85,11 @@ function valid(raw) {
     if (out.owned.includes(id) && MODELOS[t].some((m) => m.id === id)) out.models[t] = id;
   }
   for (const m of TODOS) {
+    if (m.price && !out.owned.includes(m.id)) continue;
     const n = niveis(raw.parts?.[m.id]);
-    if (n.some(Boolean) && (!m.price || out.owned.includes(m.id))) out.parts[m.id] = n;
+    if (n.some(Boolean)) out.parts[m.id] = n;
+    const x = instalados(raw.extras?.[m.id]);
+    if (x.some(Boolean)) out.extras[m.id] = x;
   }
   if (Number.isFinite(raw.cash) && raw.cash >= 0) out.cash = Math.floor(raw.cash);
   if (Number.isFinite(raw.volume)) out.volume = Math.min(1, Math.max(0, raw.volume));
@@ -169,7 +172,7 @@ export class Guarda {
 
   /** o veículo pronto para correr, com o modelo escolhido e as peças dele. `id` = outro modelo, para só olhar. */
   ride(type = this.data.vehicle, id = this.data.models[type]) {
-    return montar(type, id, this.data.parts[id]);
+    return montar(type, id, this.data.parts[id], this.data.extras[id]);
   }
 
   /** melhor tempo no percurso com o veículo escolhido agora, ou com outro. */

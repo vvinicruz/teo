@@ -68,17 +68,18 @@ caso('o prêmio só sai na última etapa e acompanha o ritmo dos rivais', () => 
   assert.deepEqual([0, 1, 2].map(premios), [[1750, 1050, 560], [2500, 1500, 800], [3750, 2250, 1200]]);
   const { copa } = novo({ level: 1 });
   copa.open('chapada');
-  const ganhos = [4, 4, 4, 4].map((p) => copa.score('chapada', ordem(p)));
-  assert.deepEqual(ganhos.map((s) => s.prize), [0, 0, 0, 0], 'último lugar não leva prêmio');
+  const etapas = MAPS.find((m) => m.id === 'chapada').routes.map(() => 0);
+  const ganhos = etapas.map(() => copa.score('chapada', ordem(4)));
+  assert.deepEqual(ganhos.map((s) => s.prize), etapas, 'último lugar não leva prêmio');
   copa.open('chapada');
-  assert.deepEqual([1, 1, 1, 1].map((p) => copa.score('chapada', ordem(p)).prize), [0, 0, 0, 2500]);
+  assert.deepEqual(etapas.map(() => copa.score('chapada', ordem(1)).prize), [...etapas.slice(1), 2500]);
 });
 
 caso('o melhor final não piora, e recomeçar não apaga ele', () => {
   const { copa } = novo();
   const corre = (p) => {
     copa.open('chapada');
-    for (let k = 0; k < 4; k++) copa.score('chapada', ordem(p));
+    for (let k = 0; k < MAPS[2].routes.length; k++) copa.score('chapada', ordem(p));
   };
   corre(2);
   assert.equal(copa.of('chapada').best, 2);
@@ -109,10 +110,10 @@ caso('dado estragado ou de quem já jogava não derruba nada', () => {
     { now: { type: 'toString', level: 1, runs: [] } }, { now: { type: 'carro', level: 1, runs: Array(9).fill([0, 1, 2, 3]) } }]) assert.deepEqual(lerCopa(ruim, 'serra'), vazio);
   disco.set('rali:v1', JSON.stringify({ map: 'mata', best: { 'serra/bosque': { time: 80, position: 1 } }, copas: { serra: { best: 1, now: 3 }, mata: 'oi' } }));
   const { data } = new Guarda();
-  assert.deepEqual(data.copas, { serra: { best: 1, now: null }, mata: vazio, chapada: vazio });
+  assert.deepEqual(data.copas, { serra: { best: 1, now: null }, mata: vazio, chapada: vazio, rio: vazio });
 });
 
-caso('conquistas: uma para cada mapa e a tríplice coroa', () => {
+caso('conquistas: uma para cada mapa e a de vencer todos', () => {
   const { g, copa } = novo();
   const caixa = new Caixa(g);
   const t = new Trofeus(g, () => caixa.ganhar(100));
@@ -123,9 +124,9 @@ caso('conquistas: uma para cada mapa e a tríplice coroa', () => {
     t.check();
     assert.ok(t.has(`copa-${m.id}`));
   }
-  assert.equal(titles(g), 3);
+  assert.equal(titles(g), MAPS.length);
   assert.ok(t.has('triplice'));
-  assert.equal(caixa.saldo - antes, 400);
+  assert.equal(caixa.saldo - antes, 100 * (MAPS.length + 1));
   assert.equal(new Set(CONQUISTAS.map((c) => c.id)).size, CONQUISTAS.length);
 });
 

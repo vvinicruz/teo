@@ -1,8 +1,8 @@
 /** o dinheiro do jogo: quanto cada coisa rende, quanto custa e o que muda ao comprar. aqui só há conta, quem mostra é o menu. */
 import { PERCURSOS } from './conquistas.js';
-import { NIVEL_MAX, PECAS, TODOS, niveis, precoPeca } from './modelos.js';
+import { EXTRAS, NIVEL_MAX, PECAS, TODOS, instalados, niveis, precoPeca } from './modelos.js';
 
-/** prêmio de cada chegada, do primeiro ao quarto, e o quanto o ritmo dos rivais muda nele. */
+/** prêmio de cada chegada, do primeiro ao quarto, e o quanto a dificuldade muda nele. */
 const CHEGADA = [600, 400, 250, 120];
 const POR_RITMO = [0.7, 1, 1.5];
 export const POR_CONQUISTA = 100;
@@ -12,7 +12,7 @@ const POR_TACA = [150, 100, 50];
 export const TROCO = 10;
 
 const dezena = (v) => Math.round(v / 10) * 10;
-/** quanto o ritmo dos rivais multiplica um prêmio. */
+/** quanto a dificuldade multiplica um prêmio. */
 export const premiar = (value, level) => dezena(value * POR_RITMO[level]);
 export const premio = (position, level) => premiar(CHEGADA[position - 1], level);
 export const troco = (points, practice = false) => Math.floor(points / TROCO / (practice ? 2 : 1));
@@ -60,6 +60,29 @@ export class Caixa {
     if (!guarda.owns(id) || price === null || price > this.saldo) return 0;
     list[i]++;
     guarda.set({ cash: this.saldo - price, parts: { ...guarda.data.parts, [id]: list } });
+    return list[i];
+  }
+
+  /** preço do próximo nível do extra `i`, ou nulo se já está no máximo. */
+  precoExtra(id, i) {
+    return precoPeca(TODOS.find((x) => x.id === id), EXTRAS[i], instalados(this.guarda.data.extras[id])[i]);
+  }
+
+  /** o nome do que falta instalar antes do extra `i`, ou nulo. */
+  falta(id, i) {
+    const { after } = EXTRAS[i];
+    const k = EXTRAS.findIndex((e) => e.id === after);
+    return k < 0 || instalados(this.guarda.data.extras[id])[k] ? null : EXTRAS[k].name;
+  }
+
+  /** instala ou melhora um extra. devolve o nível novo, ou zero se não deu. */
+  instalar(id, i) {
+    const { guarda } = this;
+    const list = instalados(guarda.data.extras[id]);
+    const price = this.precoExtra(id, i);
+    if (!guarda.owns(id) || price === null || price > this.saldo || this.falta(id, i)) return 0;
+    list[i]++;
+    guarda.set({ cash: this.saldo - price, extras: { ...guarda.data.extras, [id]: list } });
     return list[i];
   }
 }

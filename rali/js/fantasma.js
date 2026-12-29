@@ -34,9 +34,11 @@ export class Gravacao {
 
   /** `ahead` = quantos segundos à frente deste instante o retrato vale. */
   shot(c, ahead) {
+    // a caminhonete não empina nem tira as mãos: o mesmo lugar do pacote guarda o quanto ela está em duas rodas
+    const { edge } = c.spec;
     this.list.push({
       x: c.x + c.vx * ahead, y: c.y, z: c.z + c.vz * ahead, yaw: wrapAngle(c.yaw + c.yawRate * ahead), s: c.s + c.speed * ahead,
-      pitch: c.pitch, roll: c.roll, steer: c.wheelSteer ?? 0, lift: c.lift, trick: c.trick, twist: c.twist,
+      pitch: c.pitch, roll: c.roll, steer: c.wheelSteer ?? 0, lift: edge ? c.tilt : c.lift, trick: c.trick, twist: edge ? c.tiltSide : c.twist,
       air: c.airTime > 0.06, down: c.fallen > 0, brake: c.input.brake > 0.1,
     });
   }
@@ -126,7 +128,7 @@ export class Fantasma {
       this.reach[i] = Math.max(q.s, i ? this.reach[i - 1] : 0);
     });
     this.body = { wheels: [{}, {}, {}, {}] };
-    this.show = { wheels: [{}, {}] };
+    this.show = { wheels: [{}, {}, {}, {}] };
     this.turn = 0;
     this.up = {};
     this.front = {};
@@ -136,6 +138,7 @@ export class Fantasma {
   fit(spec) {
     this.spec = spec;
     const { half } = spec;
+    this.show.wheels.length = half ? 4 : 2;
     this.spots = half ? [[half, spec.front], [-half, spec.front], [half, -spec.rear], [-half, -spec.rear]] : [[0, spec.front], [0, -spec.rear]];
   }
 
@@ -190,6 +193,11 @@ export class Fantasma {
       w.angle = this.turn;
       w.spin = body.speed / spec.wheel;
     });
-    return spec.lean ? acrobacia(body, spec, this.show) : body;
+    if (spec.edge) {
+      body.tilt = body.lift;
+      body.tiltSide = p.lift > q.lift ? p.twist : q.twist;
+      body.lift = 0;
+    }
+    return spec.lean || spec.edge ? acrobacia(body, spec, this.show) : body;
   }
 }

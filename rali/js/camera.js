@@ -104,7 +104,7 @@ export class Camera {
     } else {
       this.yaw += wrapAngle(goal - this.yaw) * (1 - Math.exp(-(4.2 + speed * 0.05) * dt));
       this.y = damp(this.y, c.y, c.airTime > 0.1 ? 4.5 : 9, dt);
-      this.far = damp(this.far, dist + push * 0.75, 4, dt);
+      this.far = damp(this.far, dist + push * 0.75 + (c.burn ?? 0) * 0.45, 4, dt);
     }
     // a câmera nunca fica longe demais da altura do carro nem entra no chão
     this.y = clamp(this.y, c.y - 0.9, c.y + 0.9);
@@ -120,9 +120,11 @@ export class Camera {
     const floor = track.heightAt(x, z, c.s - this.far);
     const y = Math.max(this.y + up, floor + 0.75);
     const fast = smooth(18, 46, speed);
-    this.lens(fov + fast * lerp(9, 6, this.wide), dt, 3);
+    // com o nitro a lente abre de uma vez e o carro foge um pouco para a frente
+    const burn = c.burn ?? 0;
+    this.lens(fov + fast * lerp(9, 6, this.wide) + burn * lerp(9, 7, this.wide), dt, 3 + burn * 3);
     const rough = c.contact > 0 ? fast * 0.35 + (c.off ?? 0) * smooth(4, 20, speed) * 0.9 : 0;
-    const amp = 0.012 + rough * 0.045 + this.shake ** 2 * 0.42;
+    const amp = 0.012 + rough * 0.045 + burn * 0.02 + this.shake ** 2 * 0.42;
     const t = this.t * 7.3;
     x += noise2(t, 1.7) * amp;
     z += noise2(t, 9.1) * amp;
@@ -164,9 +166,10 @@ export class Camera {
     const speed = Math.hypot(c.vx, c.vz);
     const fast = smooth(18, 46, speed);
     const t = this.t * 9;
-    const amp = 0.004 + fast * 0.008 + this.shake ** 2 * 0.12;
+    const burn = c.burn ?? 0;
+    const amp = 0.004 + fast * 0.008 + burn * 0.006 + this.shake ** 2 * 0.12;
     if (eye) {
-      this.lens(lerp(86, 74, this.wide) + fast * 5, dt, 3);
+      this.lens(lerp(86, 74, this.wide) + fast * 5 + burn * 6, dt, 3 + burn * 3);
       // o rosto gira com a moto em volta do ponto onde os pneus tocam o chão
       const sr = Math.sin(c.roll);
       const cr = Math.cos(c.roll);
@@ -185,13 +188,15 @@ export class Camera {
       return;
     }
     const [high, front] = this.kind.cam.eye;
-    this.lens(lerp(72, 58, this.wide) + fast * 8, dt, 3);
+    this.lens(lerp(72, 58, this.wide) + fast * 8 + burn * 7, dt, 3 + burn * 3);
+    // em duas rodas a cabine sobe e deita junto
+    const lean = (c.tilt ?? 0) * (c.tiltSide ?? 1);
     // alto o bastante para o corte da lente não atravessar o capô
-    const y = c.y + high - Math.sin(c.pitch) * front + noise2(t, 2.2) * amp;
+    const y = c.y + high - Math.sin(c.pitch) * front + Math.sin(c.tilt ?? 0) * (this.kind.spec.half ?? 0) + noise2(t, 2.2) * amp;
     const x = c.x + s * front + noise2(t, 5.1) * amp;
     const z = c.z + k * front;
     this.aim(x, y, z, x + s * 10, y - 0.75 - Math.sin(c.pitch) * 9, z + k * 10);
-    this.cam.rotateZ(-c.roll * 0.8);
+    this.cam.rotateZ(-c.roll * 0.8 - lean * 0.75);
   }
 
   /** volta lenta em torno do veículo; o alvo fica no meio da parte livre da tela. */
