@@ -1,5 +1,6 @@
 /** o jogo em si: carrega o percurso, roda a física no passo certo e junta câmera, som, partículas e desenho. */
 import * as THREE from '../vendor/three-0.187.0.min.js';
+import { Acidente, CENA } from './acidente.js';
 import { Ajuda, NIVEIS } from './ajuda.js';
 import { POR_CONQUISTA, premio, troco } from './caixa.js';
 import { Camera } from './camera.js';
@@ -18,8 +19,10 @@ import { PAROU, Quedas, Vez, abrir, comecar, medir } from './gfx/placa.js';
 import { Stage, lights } from './gfx/stage.js';
 import { View } from './gfx/view.js';
 import { Manobras } from './manobras.js';
+import { Missao } from './missao.js';
 import { AJUDAS } from './physics.js';
 import { montar } from './modelos.js';
+import { Radio } from './radio.js';
 import { COUNTDOWN, LEVELS, Race, STEP } from './race.js';
 import { Compasso } from './ritmo.js';
 import { MAPS, findRoute } from './routes.js';
@@ -68,12 +71,13 @@ const OLHAR = {
 const DIRT = { serra: [0.16, 0.62], mata: [0.12, 0.85], chapada: [0.1, 0.7], rio: [-0.5, -0.05] };
 
 export class Jogo {
-  /** `ui` recebe os avisos: progress, opened, live, failed, lost, blind, count, message, award, trick, frame, finish, results, table, film, filmEnd. */
-  constructor({ canvas, guarda, caixa, copa, som, controles, ui }) {
+  /** `ui` recebe os avisos: progress, opened, live, failed, lost, blind, scene, count, message, award, trick, radio, dark, wrecked, frame, finish, results, table, film, filmEnd. */
+  constructor({ canvas, guarda, caixa, copa, historia, som, controles, ui }) {
     this.canvas = canvas;
     this.guarda = guarda;
     this.caixa = caixa;
     this.copa = copa;
+    this.historia = historia;
     this.som = som;
     this.controles = controles;
     this.ui = ui;
@@ -101,8 +105,14 @@ export class Jogo {
     /** o que a garagem desenha: o jogador como aparece durante uma manobra, os rivais (nulos no treino) e o fantasma. */
     this.stunt = { wheels: [{}, {}, {}, {}] };
     this.shape = [...this.poses, null];
-    /** corrida | treino | copa */
+    /** corrida | treino | copa | historia */
     this.mode = 'corrida';
+    /** a etapa da história que está na pista, como `Historia.mount` devolve. ela manda no veículo, nos rivais e na meta. */
+    this.story = null;
+    this.missao = null;
+    this.radio = null;
+    /** a cena do acidente, enquanto passa. */
+    this.desastre = null;
     /** a apresentação antes da contagem, enquanto está passando. */
     this.entrada = null;
     this.ghost = null;
@@ -240,11 +250,13 @@ export class Jogo {
 
   /** o veículo escolhido, com o modelo e as peças dele. */
   get kind() {
-    const { guarda, trial } = this;
+    const { guarda, trial, story } = this;
+    if (story) return story.ride;
     return trial ? guarda.ride(undefined, trial) : guarda.ride();
   }
 
   look() {
+    if (this.story?.hero) return this.story.hero;
     const d = { ...this.guarda.data, ...this.trying };
     const { id, model } = this.kind;
     return { ...aparencia(d, id, model), name: d.name.trim() || 'RALI', num: d.num || '0', model };
@@ -260,6 +272,27 @@ export class Jogo {
     this.garage?.repaint(0, this.look());
   }
 
+  /** a pintura e o nome dos três rivais. na história, quem a etapa manda. */
+  faces() {
+    const cast = this.story?.looks ?? [];
+    return RIVAL_PAINTS.map((r, i) => cast[i] ?? { ...r, name: r.name.toUpperCase() });
+  }
+
+  /** põe uma etapa da história na pista, ou nulo para voltar à corrida livre. quem troca de percurso junto chama isto antes de `load`. */
+  cast(story) {
+    if (!story && !this.story) return;
+    this.story = story;
+    this.trial = null;
+    if (!this.live) return;
+    if (this.garage.type !== this.kind.id) {
+      this.swap();
+      return;
+    }
+    this.faces().forEach((look, i) => this.garage.repaint(i + 1, look));
+    this.repaint();
+    this.refit();
+  }
+
   /** as cores de quem gravou, já desbotadas, e mais nada: o fantasma é só um aviso. */
   pale({ paint, model } = {}) {
     const look = this.look();
@@ -272,8 +305,8 @@ export class Jogo {
   haunt() {
     const { guarda, track, kind } = this;
     const { map, route } = track;
-    // no campeonato a disputa é com os rivais: o fantasma fica de fora
-    this.ghost = guarda.data.ghost && this.mode !== 'copa' ? Fantasma.open(guarda.ghost(map.id, route.id), track) : null;
+    // no campeonato e na história a disputa é com os rivais: o fantasma fica de fora
+    this.ghost = guarda.data.ghost && this.mode !== 'copa' && this.mode !== 'historia' ? Fantasma.open(guarda.ghost(map.id, route.id), track) : null;
     if (!this.ghost) return;
     this.ghost.fit(montar(kind.id, this.ghost.model).spec);
     this.garage.repaint(GHOST, this.pale(this.ghost));
@@ -394,8 +427,7 @@ export class Jogo {
   fleet() {
     const { map } = this.track;
     const { view, kind } = this;
-    const rivals = RIVAL_PAINTS.map((r) => ({ ...r, name: r.name.toUpperCase() }));
-    return new Garage(view, map.id, MAPS.indexOf(map), { heads: lights(this.track, view.light.preset), type: kind.id }, [this.look(), ...rivals, this.pale()]);
+    return new Garage(view, map.id, MAPS.indexOf(map), { heads: lights(this.track, view.light.preset), type: kind.id }, [this.look(), ...this.faces(), this.pale()]);
   }
 
   /** estes quatro passam a ser os da corrida. */
@@ -403,7 +435,8 @@ export class Jogo {
     this.garage?.dispose();
     this.garage = garage;
     this.garage.show(true);
-    // o modelo pode ter mudado enquanto este era preparado
+    // o modelo e os rivais podem ter mudado enquanto este era preparado
+    this.faces().forEach((look, i) => garage.repaint(i + 1, look));
     this.repaint();
     this.seat();
     this.grid();
@@ -466,8 +499,10 @@ export class Jogo {
   /** carros parados na largada. `solo` = treino: só o seu. */
   grid(solo = false, { level } = this.guarda.data) {
     const { colliders, decor } = this.stage.world;
-    this.race = new Race(this.track, { level, colliders, kind: this.kind, solo, crowd: decor.people });
+    const field = this.story?.field ?? null;
+    this.race = new Race(this.track, { level, colliders, kind: this.kind, solo: field ? !field.length : solo, crowd: decor.people, field });
     this.ghost = null;
+    this.desastre = null;
     for (let i = 0; i < 150; i++) this.settle();
     this.stage.flora.restore();
     this.stage.props.reset();
@@ -496,9 +531,14 @@ export class Jogo {
 
   // ------------------------------------------------------------------ comandos
 
-  /** `mode` = corrida, treino ou copa: a próxima etapa do campeonato deste mapa. `intro` = com a apresentação antes da contagem. */
+  /**
+   * `mode` = corrida, treino, copa (a próxima etapa do campeonato deste mapa) ou historia (a etapa posta por `cast`).
+   * `intro` = com a apresentação antes da contagem.
+   */
   start(mode = this.mode, intro = false) {
     this.mode = mode;
+    if (mode !== 'historia') this.cast(null);
+    const { story } = this;
     // largou antes de o veículo novo ficar pronto: troca na hora
     this.trial = null;
     if (this.garage.type !== this.kind.id) this.enter(this.fleet());
@@ -508,18 +548,38 @@ export class Jogo {
     // a dificuldade do campeonato é a de quando ele começou
     this.grid(mode === 'treino', mode === 'copa' ? this.copa.of(this.track.map.id).now : undefined);
     this.haunt();
-    this.tape = new Gravacao();
+    this.tape = story ? null : new Gravacao();
+    if (story?.from) this.roll(story);
+    this.missao = story?.goal ? new Missao(story.goal) : null;
+    this.radio = story ? new Radio(story.event, this.race, this.missao) : null;
     this.trofeus.begin(this.race);
     this.manobras = new Manobras(this.race);
     this.camera.snap();
     this.state = 'corrida';
     this.shown = false;
+    // quem larga já andando não tem apresentação nem contagem
+    if (story?.from) intro = false;
     this.entrada = intro ? new Entrada(this.race) : null;
     this.controles.enable(!intro);
     if (intro) this.remember();
     this.ui.scene(this.entrada?.take ?? null);
     this.som.play(true);
     this.quiet = 1;
+  }
+
+  /** a etapa começa no meio da pista, com o veículo embalado. */
+  roll({ from, event }) {
+    const { race } = this;
+    race.roll(from, 30);
+    if (event.kind === 'prologo') {
+      // a árvore do acidente espera o carro chegar mais perto, e ninguém assiste dali
+      for (const h of race.moving) if (Math.abs(h.s - CENA.bate) < 6) h.late = 0.74;
+      this.stage.props.clear(this.track.toWorld(CENA.bate, 0, {}), 70);
+    }
+    for (let i = 0; i < 12; i++) race.step(STEP);
+    race.drain();
+    this.remember();
+    this.blend(1);
   }
 
   /** os veículos chegam ao lugar deles enquanto a câmera passa de uma tomada para outra. */
@@ -580,8 +640,8 @@ export class Jogo {
   resume() {
     if (this.state !== 'pausa') return;
     this.state = 'corrida';
-    this.controles.enable(!this.entrada);
-    this.ui.scene(this.entrada?.take ?? null);
+    this.controles.enable(!this.entrada && !this.desastre);
+    this.ui.scene(this.entrada?.take ?? (this.desastre ? { id: 'acidente' } : null));
     this.som.play(true);
     this.camera.snap();
     this.acc = 0;
@@ -591,6 +651,8 @@ export class Jogo {
     this.state = 'menu';
     this.film = null;
     this.entrada = null;
+    this.desastre = null;
+    this.missao = null;
     this.ui.scene(null);
     this.controles.enable(false);
     this.som.play(false);
@@ -653,7 +715,7 @@ export class Jogo {
   }
 
   action(name) {
-    if (this.state !== 'corrida' || this.entrada) return;
+    if (this.state !== 'corrida' || this.entrada || this.desastre) return;
     if (name === 'camera') {
       const modes = ['perto', 'longe', 'capo'];
       const next = modes[(modes.indexOf(this.guarda.data.camera) + 1) % 3];
@@ -738,6 +800,7 @@ export class Jogo {
       p.trick = lerp(o.trick, c.trick, k);
       p.twist = c.twist;
       p.burn = c.burn;
+      p.solid = c.solid;
       const rear = c.axles[1];
       p.off = (rear[0].surf.off + rear[rear.length - 1].surf.off) * 0.5;
       c.wheels.forEach((w, n) => {
@@ -793,6 +856,7 @@ export class Jogo {
       if (this.state === 'corrida') {
         this.trofeus.happen(e);
         this.manobras.happen(e);
+        this.missao?.happen(e, race);
       }
       this.happen(e);
     }
@@ -885,7 +949,117 @@ export class Jogo {
     }
   }
 
+  /** um quadro da etapa da história: mede a meta, passa o rádio e, no prólogo, entrega o volante para a cena do acidente. */
+  tell(dt) {
+    const { race, missao, manobras, story, radio } = this;
+    missao?.step(race, manobras, dt);
+    const line = radio.step(dt);
+    if (line) this.ui.radio(line);
+    if (story.event.kind === 'prologo') {
+      if (race.player.s > CENA.bate - 46) this.wreck();
+    } else if (missao.state !== 'vale' && race.state === 'corrida') {
+      // cumpriu a meta, ou perdeu ela de vez, antes da linha
+      race.stop();
+      this.settleStory();
+    }
+  }
+
+  /** fim da etapa: a história anda e paga o que tem de pagar. não mexe nos tempos, nas taças nem no fantasma da corrida livre. */
+  settleStory() {
+    const { missao, manobras, race, story, caixa, trofeus, historia } = this;
+    const points = manobras.finish();
+    this.tricks();
+    missao.finish(race, points);
+    this.controles.enable(false);
+    this.keep();
+    this.ending = 0;
+    this.camera.turn = undefined;
+    const won = missao.state === 'feita';
+    const reward = historia.settle(story.event, won);
+    const tricks = troco(points);
+    caixa.ganhar(tricks);
+    trofeus.points(points, race.solo);
+    const news = trofeus.finish({});
+    const { map, route } = this.track;
+    const pay = { prize: reward?.prize ?? 0, gift: reward?.gift ?? 0, tricks, points, medals: news.length * POR_CONQUISTA };
+    this.som.finish(won);
+    this.result = { mode: 'historia', story, won, why: missao.why, reward, time: race.clock, position: race.position(), map, route, kind: this.kind, news, pay, rows: race.solo ? [] : this.table() };
+    this.ui.finish(this.result);
+  }
+
+  /** a cena do acidente assume: daqui em diante ninguém mais guia. */
+  wreck() {
+    this.manobras.finish();
+    this.manobras.take();
+    this.trofeus.save();
+    this.desastre = new Acidente(this.race);
+    this.controles.enable(false);
+    this.inside = false;
+    this.ui.scene({ id: 'acidente' });
+    this.smoke = 0;
+  }
+
+  /** um quadro do acidente. devolve quantos segundos a cena andou, que em câmera lenta são menos que `dt`. */
+  crash(dt) {
+    const { desastre, race, som, camera, particles } = this;
+    const live = desastre.step(dt);
+    this.time += live - dt;
+    race.moveHazards(live, desastre.tree);
+    this.remember();
+    this.blend(1, live);
+    for (const e of race.drain()) this.happen(e);
+    for (const e of desastre.drain()) {
+      if (e.type === 'pancada') {
+        const y = this.track.heightAt(e.x, e.z, race.player.s);
+        particles.burst(e.x, y + 0.7, e.z, 11, race.player.vx * 0.5, race.player.vz * 0.5, P.LASCA);
+        particles.burst(e.x, y + 0.3, e.z, 9, race.player.vx * 0.4, race.player.vz * 0.4, P.CHAO);
+        som.hit(16, 'arvore');
+        som.tumble(1);
+        som.thunder(0.05);
+        this.glow = 1;
+        camera.bump(1);
+        this.dirt[0] = 0.8;
+      } else if (e.type === 'chao') {
+        const k = clamp(e.power / 8, 0.25, 1);
+        particles.burst(e.x, e.y + 0.1, e.z, 4 + k * 8, e.v[0] * 0.6, e.v[2] * 0.6, P.CHAO);
+        if (k > 0.4) particles.burst(e.x, e.y + 0.2, e.z, 3 + k * 4, e.v[0] * 0.5, e.v[2] * 0.5, P.FAISCA);
+        som.tumble(k);
+        camera.bump(k * 0.7);
+        this.dirt[0] = Math.min(1, this.dirt[0] + 0.05);
+      } else if (e.type === 'tomada' && e.id === 'silencio') {
+        // o motor apagou: fica a chuva, um apito no ouvido e o coração
+        som.play(false);
+        som.faint();
+      }
+    }
+    // vapor do motor virado
+    if (desastre.bloco && live > 0) {
+      this.smoke += live * (desastre.i === 4 ? 9 : 3);
+      const c = race.player;
+      for (; this.smoke > 1; this.smoke--) {
+        const p = this.garage.point(this.poses[0], [(Math.random() - 0.5) * 0.7, 0.7, 1.3]);
+        particles.puff(p.x, p.y, p.z, c.vx * 0.2, 0.7 + Math.random() * 0.9, c.vz * 0.2, 0.18, 1.1 + Math.random(), 1.8 + Math.random() * 1.6, 0.4, P.FUMACA, 1.2, -0.6);
+      }
+    }
+    // um relâmpago mostra o estrago
+    if (desastre.rest > 1.4 && !desastre.shown) {
+      desastre.shown = true;
+      this.glow = 1;
+      som.thunder(0.7);
+    }
+    this.ui.dark(desastre.dark);
+    if (desastre.done && !desastre.told) {
+      desastre.told = true;
+      this.ui.wrecked();
+    }
+    return live;
+  }
+
   finish({ position, time }) {
+    if (this.story) {
+      this.settleStory();
+      return;
+    }
     const { map, route } = this.track;
     const { kind, manobras, race, guarda } = this;
     const { solo } = race;
@@ -926,12 +1100,13 @@ export class Jogo {
   table() {
     const { race, track } = this;
     const me = this.look();
+    const cast = this.faces();
     return race.cars.map((c, i) => {
       const done = race.done[i];
       const left = Math.max(0, track.finishS - c.s);
       return {
-        i, me: i === 0, name: i === 0 ? me.name.toLowerCase() : RIVAL_PAINTS[i - 1].name, num: i === 0 ? me.num : RIVAL_PAINTS[i - 1].num,
-        color: i === 0 ? me.a : RIVAL_PAINTS[i - 1].a, time: done ?? race.clock + left / clamp(c.speed, 20, 38), running: done === null,
+        i, me: i === 0, name: (i === 0 ? me : cast[i - 1]).name.toLowerCase(), num: i === 0 ? me.num : cast[i - 1].num,
+        color: i === 0 ? me.a : cast[i - 1].a, time: done ?? race.clock + left / clamp(c.speed, 20, 38), running: done === null,
       };
     }).sort((a, b) => a.time - b.time);
   }
@@ -964,7 +1139,9 @@ export class Jogo {
   step(dt, ms) {
     const { race, camera, state } = this;
     const moving = state === 'corrida' || state === 'fim' || state === 'filme';
-    if (this.entrada && moving) this.arrive(dt);
+    let live = moving || state === 'menu' ? dt : 0;
+    if (this.desastre && moving) live = this.crash(dt);
+    else if (this.entrada && moving) this.arrive(dt);
     else if (moving) this.advance(dt);
     this.fx.update(dt);
     let film = null;
@@ -975,13 +1152,14 @@ export class Jogo {
     }
 
     this.place(dt, film);
-    this.draw(dt, moving ? dt : state === 'menu' ? dt : 0);
+    this.draw(dt, live);
     this.listen(dt);
-    if (state === 'corrida' && !this.entrada) {
+    if (state === 'corrida' && !this.entrada && !this.desastre) {
       this.trofeus.step(this.guarda.data.camera, this.guarda.data.help);
       this.manobras.bonus = NIVEIS[this.guarda.data.help].bonus;
       this.manobras.step(dt);
       this.tricks();
+      if (this.story && race.state !== 'chegada') this.tell(dt);
       this.ui.frame(this, dt);
     }
     if (film) {
@@ -1035,6 +1213,8 @@ export class Jogo {
       camera.orbit(dt, me, track, { angle: 2.72, sway: 0.3, height: 1.2, size: 0.72, aim: 0.6, rate: 0.2 });
     } else if (state === 'fim' || (state === 'corrida' && race.state === 'chegada' && this.ending > 0.7)) {
       camera.orbit(dt, me, track, { angle: 2.7, sway: 0.5, height: 1.2, size: 0.72, aim: 0.65, rate: 0.2 });
+    } else if (this.desastre) {
+      this.desastre.film(camera, me);
     } else if (this.entrada) {
       this.entrada.film(camera, dt, me);
     } else if (film?.shot) {
@@ -1075,8 +1255,8 @@ export class Jogo {
     const ghost = safe > 0 && this.state === 'corrida' ? 0.25 + 0.3 * (0.5 + 0.5 * Math.sin(this.time * 24)) : 0;
     // parado de frente para a câmera, o farol cheio esconderia o carro: na largada ele acende quando ela passa para trás
     const ready = this.entrada ? 0.16 : race.state === 'largada' ? lerp(0.1, 1, smooth(-2.5, -1.3, race.clock)) : 1;
-    const lamps = this.state === 'filme' ? 1 : this.state === 'corrida' ? ready : 0.1;
-    garage.update(this.shape, Math.max(dt, 0.001), { lamps, ghost, inside: this.inside, close: this.state !== 'corrida' });
+    const lamps = this.state === 'filme' ? 1 : this.state === 'corrida' ? this.desastre?.lamp ?? ready : 0.1;
+    garage.update(this.shape, Math.max(dt, 0.001), { lamps, ghost, inside: this.inside, close: this.state !== 'corrida' || !!this.desastre });
     // quem escolhe o que aparece precisa da câmera deste quadro, não da do anterior
     view.camera.updateMatrixWorld();
     const down = stage.update(view.camera, race, live, this.entrada?.take.id);
@@ -1163,7 +1343,7 @@ export class Jogo {
     }
     som.update(dt, {
       rpm: me.rpm, throttle: me.throttle, boost: me.boost, turbo: me.spec.turbo ?? 0, burn: me.burn, speed: Math.hypot(me.vx, me.vz), slide, off: poses[0].off ?? 0, kind, air: me.airTime > 0.05,
-      rivals: this.others,
+      rivals: this.others, ...this.desastre?.noise,
     });
   }
 }

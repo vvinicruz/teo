@@ -3,6 +3,7 @@ import { Caixa } from './caixa.js';
 import { Campeonato } from './campeonato.js';
 import { Controles } from './controles.js';
 import { Guarda } from './guarda.js';
+import { Historia } from './historia.js';
 import { liberou } from './gfx/placa.js';
 import { Jogo } from './jogo.js';
 import { Menu } from './menu.js';
@@ -109,6 +110,9 @@ function start(saved) {
       }
     },
     message: (text, long) => painel.message(text, long),
+    radio() {},
+    dark() {},
+    wrecked() {},
     award(c) {
       som.award();
       painel.award(c);
@@ -309,10 +313,11 @@ function start(saved) {
 
   const caixa = new Caixa(guarda);
   const copa = new Campeonato(guarda);
+  const historia = new Historia(guarda, caixa);
   const menu = new Menu($('folha'), guarda, caixa, copa, act);
-  const jogo = new Jogo({ canvas: $('tela'), guarda, caixa, copa, som, controles, ui });
+  const jogo = new Jogo({ canvas: $('tela'), guarda, caixa, copa, historia, som, controles, ui });
   // só para testes automáticos no computador de quem desenvolve
-  if (location.hostname === 'localhost') window.rali = { jogo, menu, painel, som, guarda, controles, caixa, copa };
+  if (location.hostname === 'localhost') window.rali = { jogo, menu, painel, som, guarda, controles, caixa, copa, historia };
 
   /** liga ou cala o som. o mudo vale só até fechar a página: abrir o jogo calado sem lembrar por quê parecia defeito. */
   function sound(on) {

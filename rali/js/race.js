@@ -99,6 +99,7 @@ export class Race {
 
   arm(h) {
     h.state = 'espera';
+    h.late = 1;
     h.t = 0;
     h.bounces = 0;
     if (h.type === 'cai') {
@@ -157,6 +158,35 @@ export class Race {
     this.away = 0;
     this.still = 0;
     this.emit('volta');
+  }
+
+  /** larga já andando, no metro `s`, sem contagem. os rivais vêm logo atrás. */
+  roll(s, speed) {
+    const { line, cars, drivers } = this;
+    cars.forEach((car, i) => car.place(s - i * 14, line.d[Math.round(s - i * 14)], speed));
+    for (const d of drivers) if (d) d.awake = true;
+    this.state = 'corrida';
+    this.clock = 0;
+  }
+
+  /** acabou antes da linha: o piloto automático assume e encosta logo adiante, longe de obstáculo e de água. */
+  stop() {
+    const { track, player } = this;
+    const busy = (at) => track.hazards.some((h) => Math.abs(h.s - at) < (h.span ?? 6) + 16) || track.zones.some((z) => at > z.s0 - 12 && at < z.s1 + 12);
+    let at = player.s + 75;
+    while (busy(at) && at < track.n - 14) at += 6;
+    this.park[0] = Math.min(at, track.n - 14);
+    this.relay(player.d > 0 ? 1.5 : -1.5);
+  }
+
+  /** daqui em diante quem guia é o piloto automático. */
+  relay(bias) {
+    const { track, player } = this;
+    this.state = 'chegada';
+    player.input.trick = false;
+    player.input.nitro = false;
+    this.auto = new Driver(track, player, { skill: 0.3, bias });
+    this.auto.awake = true;
   }
 
   step(dt) {
@@ -228,11 +258,7 @@ export class Race {
         const bias = place % 2 ? 1.7 : -1.7;
         if (i) this.drivers[i].bias = bias;
         if (i === 0) {
-          this.state = 'chegada';
-          player.input.trick = false;
-          player.input.nitro = false;
-          this.auto = new Driver(track, player, { skill: 0.3, bias });
-          this.auto.awake = true;
+          this.relay(bias);
           this.emit('chegada', { position: this.position(), time: this.clock });
         }
       }
@@ -274,7 +300,8 @@ export class Race {
     for (const c of this.cars) {
       const gap = h.s - c.s;
       const speed = Math.max(c.speed, 8);
-      if (gap > -5 && gap < (h.type === 'cai' ? 26 + speed * 2.9 : 22 + speed * 2.6)) return c;
+      // `late` = esta demora mais a cair do que as outras
+      if (gap > -5 && gap < (h.type === 'cai' ? 26 + speed * 2.9 : 22 + speed * 2.6) * (h.late ?? 1)) return c;
     }
     return null;
   }

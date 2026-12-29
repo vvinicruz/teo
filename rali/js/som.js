@@ -698,6 +698,18 @@ export class Som {
     gain.setTargetAtTime(1, t + hold, 0.14);
   }
 
+  /** de cabeça para baixo, na chuva: um apito que some e o coração, cada vez mais devagar. */
+  faint() {
+    if (!this.ready) return;
+    this.tone(3150, 3080, 4.6, 0.018);
+    let at = 0.3;
+    for (let i = 0; i < 6; i++) {
+      this.tone(64, 40, 0.15, 0.55, 'sine', this.master, at);
+      this.tone(58, 38, 0.13, 0.36, 'sine', this.master, at + 0.2);
+      at += 0.72 + i * 0.05;
+    }
+  }
+
   finish(first) {
     const notes = first ? [523, 659, 784, 1047] : [440, 523, 659];
     this.dip(0.7);

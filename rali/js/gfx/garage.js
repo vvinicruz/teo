@@ -372,13 +372,14 @@ export class Garage {
         } else {
           const left = w % 2 === 0;
           // posição no chassi, altura vinda da suspensão
-          m.makeRotationFromEuler(e.set(0, c.yaw + (w < 2 ? c.steer : 0), c.roll * 0.6));
+          if (c.solid) m.makeRotationFromQuaternion(q).multiply(m2.makeRotationY(w < 2 ? c.steer : 0));
+          else m.makeRotationFromEuler(e.set(0, c.yaw + (w < 2 ? c.steer : 0), c.roll * 0.6));
           m2.makeRotationX(s.angle);
           m.multiply(m2);
           m.multiply(m2.makeScale(left ? 1 : -1, k.size, left ? k.size : -k.size));
           // da roda da física para a roda deste modelo, no plano do chassi
-          v.set(left ? side : -side, 0, w < 2 ? front : rear).applyQuaternion(q);
-          m.setPosition(s.x + v.x, s.y + v.y + k.tyre, s.z + v.z);
+          v.set(left ? side : -side, c.solid ? k.tyre : 0, w < 2 ? front : rear).applyQuaternion(q);
+          m.setPosition(s.x + v.x, s.y + v.y + (c.solid ? 0 : k.tyre), s.z + v.z);
         }
         W.m.copy(m);
         if (k.first) W.p.copy(m);

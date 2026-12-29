@@ -4,6 +4,7 @@
  */
 import { NIVEIS } from './ajuda.js';
 import { lerCopa } from './campeonato.js';
+import { lerHistoria } from './capitulos.js';
 import { CONQUISTAS } from './conquistas.js';
 import { MODELOS, TIPOS, TODOS, instalados, montar, niveis } from './modelos.js';
 import { MAPS } from './routes.js';
@@ -49,6 +50,8 @@ export const DEFAULTS = {
   best: {}, taught: false,
   /** o campeonato de cada mapa: o melhor final e o que está em andamento. */
   copas: Object.fromEntries(MAPS.map((m) => [m.id, lerCopa(null, m.id)])),
+  /** onde a pessoa está na história. */
+  historia: lerHistoria(null),
   /** nitidez que o aparelho aguentou em cada qualidade, de 0 a 1. */
   sharp: { leve: 1, media: 1, alta: 1 },
   /** modelo em uso de cada tipo, os que foram comprados, o nível das peças e dos extras de cada um e o dinheiro (nulo até abrir a conta). */
@@ -74,6 +77,7 @@ function valid(raw) {
   }
   if ([0, 1, 2].includes(raw.level)) out.level = raw.level;
   out.copas = Object.fromEntries(MAPS.map((m) => [m.id, lerCopa(raw.copas?.[m.id], m.id)]));
+  out.historia = lerHistoria(raw.historia);
   for (const [k, list] of Object.entries(CHOICES)) if (list.includes(raw[k])) out[k] = raw[k];
   Object.assign(out, lerVisual(raw));
   // antes a ajuda só ligava e desligava

@@ -68,7 +68,7 @@ cada tipo tem o modelo de fábrica e mais cinco, do mais barato ao mais rápido:
 
 - **para todos:** derrapagem, cavalo de pau, giro completo, salto, raspão e ultrapassagem. **só na moto:** empinada, moto de lado e sem as mãos.
 - emendar manobras diferentes multiplica os pontos, até 5 vezes. bater perde o que ainda não foi guardado.
-- 10 pontos valem $ 1. chegada, conquista e campeonato também pagam, e o ritmo dos rivais muda o prêmio.
+- 10 pontos valem $ 1 até 4 mil; daí em diante rendem menos (`troco`, em `js/caixa.js`). chegada, conquista e campeonato também pagam, e o ritmo dos rivais muda o prêmio.
 - quem já jogava antes de existir dinheiro abre a conta com o que valem as taças e conquistas que já tinha.
 - as manobras e os pontos estão em `js/manobras.js`; prêmios e preços das peças, em `js/caixa.js` e `js/modelos.js`.
 

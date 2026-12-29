@@ -559,6 +559,7 @@ export class Props {
     near.set.n = 0;
     far.set.n = 0;
     for (const k of this.people) {
+      if (k.gone) continue;
       const px = k.x - e.x;
       const pz = k.z - e.z;
       const dd = px * px + pz * pz;
@@ -589,12 +590,20 @@ export class Props {
     far.set.flush();
   }
 
+  /** tira a torcida de perto de um lugar, até a próxima largada. */
+  clear({ x, z }, far) {
+    for (const k of this.people) if (Math.hypot(k.x - x, k.z - z) < far) k.gone = true;
+  }
+
   reset() {
     for (const k of this.signs) {
       k.fall = 0;
       k.going = 0;
     }
-    for (const k of this.people) k.hit = null;
+    for (const k of this.people) {
+      k.hit = null;
+      k.gone = false;
+    }
     for (const t of this.trees) this.poseTree(t, true);
     for (const k of this.rolling) {
       k.last = { ...k.h.pos };

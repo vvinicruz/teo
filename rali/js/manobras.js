@@ -65,8 +65,9 @@ export class Manobras {
     this.events = [];
     /** quantas de cada, nesta corrida. */
     this.tally = {};
-    /** maior duração de cada uma, em segundos, e quantas vezes acertou o público. */
+    /** maior duração de cada uma e quanto deu somando todas, em segundos, e quantas vezes acertou o público. */
     this.lasted = {};
+    this.spent = {};
     this.fines = 0;
     this.longest = 0;
     this.best = 0;
@@ -94,6 +95,7 @@ export class Manobras {
     this.last = name;
     this.tally[id] = (this.tally[id] ?? 0) + 1;
     this.lasted[id] = Math.max(this.lasted[id] ?? 0, t);
+    this.spent[id] = (this.spent[id] ?? 0) + t;
     this.longest = Math.max(this.longest, this.kinds.length);
     this.race.player.fill(value / TANQUE);
     this.events.push({ type: 'fez', id, name, points: value, mult: this.mult, count: this.kinds.length, t });

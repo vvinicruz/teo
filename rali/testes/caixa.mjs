@@ -51,6 +51,10 @@ caso('prêmio cresce com a posição e com o ritmo', () => {
   assert.equal(dinheiro(1234567), '$\u00a01.234.567');
   assert.equal(troco(1009), 100);
   assert.equal(troco(1009, true), 50);
+  // empinar a corrida toda não pode pagar um veículo por vez
+  assert.equal(troco(4000), 400);
+  assert.equal(troco(16000), 800);
+  assert.equal(troco(100000), 1640);
 });
 
 caso('conquista nova paga na hora, e só uma vez', () => {

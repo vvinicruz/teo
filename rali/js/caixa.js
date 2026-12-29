@@ -9,14 +9,25 @@ const POR_RITMO = [0.7, 1, 1.5];
 export const POR_CONQUISTA = 100;
 /** o que vale cada taça de quem já jogava antes de existir dinheiro. */
 const POR_TACA = [150, 100, 50];
-/** quantos pontos de manobra viram $ 1. no treino, o dobro. */
-export const TROCO = 10;
+/**
+ * quantos pontos de manobra viram $ 1, por faixa: até aqui, tantos por um. quem passa a corrida inteira empinando ganha mais,
+ * mas não o preço de uma moto. no treino vale metade.
+ */
+const TROCO = [[4000, 10], [16000, 30], [Infinity, 100]];
 
 const dezena = (v) => Math.round(v / 10) * 10;
 /** quanto a dificuldade multiplica um prêmio. */
 export const premiar = (value, level) => dezena(value * POR_RITMO[level]);
 export const premio = (position, level) => premiar(CHEGADA[position - 1], level);
-export const troco = (points, practice = false) => Math.floor(points / TROCO / (practice ? 2 : 1));
+export function troco(points, practice = false) {
+  let sum = 0;
+  let from = 0;
+  for (const [to, rate] of TROCO) {
+    sum += Math.max(0, Math.min(points, to) - from) / rate;
+    from = to;
+  }
+  return Math.floor(sum / (practice ? 2 : 1));
+}
 /** 1250 -> 1.250 */
 export const mil = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.');
 /** o espaço não quebra: o cifrão nunca fica sozinho no fim da linha. */

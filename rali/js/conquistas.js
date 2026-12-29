@@ -4,6 +4,7 @@
  * taça = a melhor colocação em cada percurso, com qualquer veículo. sai dos tempos que já estavam guardados.
  * conquista = um feito. `of` diz quanto já foi feito e `goal` quanto falta juntar; sem `of`, é a corrida que entrega.
  */
+import { ETAPAS } from './capitulos.js';
 import { NIVEL_MAX, TODOS, niveis } from './modelos.js';
 import { HAZARDS, MAPS, isNight } from './routes.js';
 import { FROTA } from './veiculos.js';
@@ -20,6 +21,8 @@ export const SALTAO = 85;
 export const BEIRADA = 4;
 /** raspões no trânsito em uma corrida, sem encostar em ninguém. */
 export const FININHOS = 5;
+/** pinturas, desenhos, adesivos, rodas e peças de carroceria. */
+const ESTILO = 5;
 const CEDO = 0.2;
 const TRIZ = 0.5;
 /** encostar de leve em outro carro, abaixo disto (m/s), não conta como batida. */
@@ -59,7 +62,10 @@ export const CONQUISTAS = [
   { id: 'transito', name: 'hora do rush', text: `tire ${FININHOS} finos no trânsito e chegue sem encostar em ninguém` },
   { id: 'show', name: 'artista da pista', text: 'faça 3.000 pontos de manobra em uma corrida' },
   { id: 'pontos', name: 'quem viu, viu', text: 'junte 50.000 pontos de manobra', goal: 50000, of: (g) => g.data.soma.pontos },
-  { id: 'compra', name: 'cheiro de novo', text: 'compre um veículo', goal: 1, of: (g) => g.data.owned.length },
+  { id: 'chave', name: 'primeira chave', text: 'vença um duelo do modo história', goal: 1, of: (g) => duels(g) },
+  { id: 'volta', name: 'a volta por cima', text: 'termine o modo história', goal: ETAPAS.length, of: (g) => g.data.historia.far },
+  { id: 'compra', name: 'cheiro de novo', text: 'tenha um veículo além dos de fábrica', goal: 1, of: (g) => g.data.owned.length },
+  { id: 'estilo', name: 'cara própria', text: `tenha ${ESTILO} itens de personalização`, goal: ESTILO, of: (g) => g.data.items.length },
   { id: 'oficina', name: 'no talo', text: 'deixe um veículo com todas as peças no máximo', goal: 1, of: (g) => Object.values(g.data.parts).filter((p) => niveis(p).every((n) => n === NIVEL_MAX)).length },
   { id: 'colecao', name: 'garagem cheia', text: `tenha os ${TODOS.length} veículos`, goal: TODOS.length, of: (g) => TODOS.filter((m) => g.owns(m.id)).length },
   { id: 'fantasma', name: 'adeus, fantasma', text: 'chegue na frente do seu próprio fantasma' },
@@ -82,6 +88,8 @@ export const CONQUISTAS = [
   { id: 'ouro', name: 'só ouro', text: 'vença todos os percursos', goal: PERCURSOS.length, of: (g) => wins(g, PERCURSOS) },
 ];
 
+/** quantos duelos da história já foram vencidos. */
+export const duels = (g) => ETAPAS.slice(0, g.data.historia.far).filter((e) => e.kind === 'duelo').length;
 /** quantos campeonatos já foram vencidos. */
 export const titles = (g) => MAPS.filter((m) => g.data.copas[m.id].best === 1).length;
 /** quantos percursos já têm taça. */
@@ -238,10 +246,10 @@ export class Trofeus {
     }
   }
 
-  /** chamado depois de guardar o tempo. `beat` = passou o próprio fantasma. devolve tudo que esta corrida rendeu. */
+  /** chamado depois de guardar o tempo. `beat` = passou o próprio fantasma. na história não há `position`. devolve tudo que esta corrida rendeu. */
   finish({ position, first, record, beat = false }) {
     const { race, run } = this;
-    if (!race.solo) this.arrive(position);
+    if (!race.solo && position) this.arrive(position);
     if (beat) this.give('fantasma');
     if (record && !first) this.guarda.data.soma.recordes++;
     this.check();
