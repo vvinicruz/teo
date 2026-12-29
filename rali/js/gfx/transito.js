@@ -31,8 +31,8 @@ class Casco {
   /** uma face vista dos dois lados do carro. */
   both(a, b, c, d, mat) {
     const m = (p) => [-p[0], p[1], p[2]];
-    this.quad(a, b, c, d, mat);
-    this.quad(m(b), m(a), m(d), m(c), mat);
+    this.quad(b, a, d, c, mat);
+    this.quad(m(a), m(b), m(c), m(d), mat);
   }
 
   /**
@@ -71,7 +71,7 @@ class Casco {
   plate(x, y, z, hw, hh, f, mat, uv = false) {
     const k = f > 0 ? 1 : -1;
     const P = (a, b) => [x + a * hw * -k, y + b * hh, z];
-    this.quad(P(1, -1), P(-1, -1), P(-1, 1), P(1, 1), mat, uv ? [[1, 0], [0, 0], [0, 1], [1, 1]] : null);
+    this.quad(P(1, -1), P(-1, -1), P(-1, 1), P(1, 1), mat, uv ? [[0, 0], [1, 0], [1, 1], [0, 1]] : null);
   }
 
   /** faixa nas duas laterais. */
@@ -81,8 +81,8 @@ class Casco {
 
   box(x, y, z, hx, hy, hz, mat) {
     const P = (a, b, c) => [x + a * hx, y + b * hy, z + c * hz];
-    this.quad(P(1, -1, -1), P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), mat);
-    this.quad(P(-1, -1, 1), P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), mat);
+    this.quad(P(1, -1, 1), P(1, -1, -1), P(1, 1, -1), P(1, 1, 1), mat);
+    this.quad(P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1), mat);
     this.quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), mat);
     this.quad(P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), mat);
     this.quad(P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1), mat);
@@ -120,7 +120,7 @@ class Casco {
   /** fundo escuro: sem ele o chão claro aparece por baixo e o carro parece flutuar. */
   belly(w, z0, z1, y = 0.2) {
     this.quad([w, y, z1], [w, y, z0], [-w, y, z0], [-w, y, z1], M.PLASTICO);
-    this.quad([w * 0.94, 0.012, z0], [w * 0.94, 0.012, z1], [-w * 0.94, 0.012, z1], [-w * 0.94, 0.012, z0], M.CHAO);
+    this.quad([w * 0.94, 0.012, z1], [w * 0.94, 0.012, z0], [-w * 0.94, 0.012, z0], [-w * 0.94, 0.012, z1], M.CHAO);
   }
 
   /** quinas suaves viram curva; as fortes continuam quina. */
@@ -233,15 +233,15 @@ const CARROS = {
     // acima dos vidros a lataria volta, e a saia leva a faixa
     for (const s of [1, -1]) {
       const X = (x) => x * s;
-      const face = (a, b, d, e, mat) => (s > 0 ? c.quad(a, b, d, e, mat) : c.quad(b, a, e, d, mat));
+      const face = (a, b, d, e, mat) => (s > 0 ? c.quad(b, a, e, d, mat) : c.quad(a, b, d, e, mat));
       face([X(1.225), 2.62, -5.2], [X(1.225), 2.62, 5.1], [X(1.2), 3.0, 5.05], [X(1.2), 3.0, -5.2], M.TINTA);
     }
     c.strip(-5.1, 5.05, 0.86, 1.2, 1.262, M.FAIXA);
     // portas do lado da calçada
     for (const z of [3.95, -0.7]) {
       const x = -1.266;
-      c.quad([x, 0.42, z + 0.52], [x, 0.42, z - 0.52], [x, 2.55, z - 0.52], [x, 2.55, z + 0.52], M.VIDRO);
-      c.quad([x - 0.004, 0.42, z + 0.03], [x - 0.004, 0.42, z - 0.03], [x - 0.004, 2.55, z - 0.03], [x - 0.004, 2.55, z + 0.03], M.PLASTICO);
+      c.quad([x, 0.42, z - 0.52], [x, 0.42, z + 0.52], [x, 2.55, z + 0.52], [x, 2.55, z - 0.52], M.VIDRO);
+      c.quad([x - 0.004, 0.42, z - 0.03], [x - 0.004, 0.42, z + 0.03], [x - 0.004, 2.55, z + 0.03], [x - 0.004, 2.55, z - 0.03], M.PLASTICO);
     }
     c.plate(0, 1.95, 5.275, 1.06, 0.6, 1, M.VIDRO);
     c.plate(0, 2.76, 5.28, 0.96, 0.15, 1, M.LETREIRO, true);
