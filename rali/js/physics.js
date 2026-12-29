@@ -24,8 +24,23 @@ export const AJUDAS = {
   desligada: { counter: 0.3, hold: 2, loose: 0.35, align: 0.8, catch: 4, nose: 2.5, care: 0 },
 };
 
-/** empinada da moto, em radianos: até onde sobe fácil, onde fica equilibrada e de onde já não volta. */
-export const EMPINA = { easy: 0.6, even: 0.92, over: 1.16 };
+/**
+ * manobra de equilíbrio, em radianos: de onde o medidor assume, onde fica equilibrado e de onde já não volta. a moto anda só na
+ * roda de trás (`lift`); a caminhonete, só nas duas rodas de um lado (`tilt`).
+ */
+export const EMPINA = { easy: 0.7, even: 0.92, over: 1.16 };
+export const BORDA = { easy: 0.42, even: 0.6, over: 0.8 };
+/**
+ * a agulha do medidor vai de -1 (cai de volta no chão) a 1 (passa do ponto). segurar o botão empurra para cima, soltar deixa descer,
+ * e ela foge do meio cada vez mais depressa. `zone` = a faixa do meio, que rende mais.
+ */
+export const AGULHA = { push: 4.3, drag: 1.15, zone: 0.36 };
+/** quanto cada nível do turbo soma de força com ele cheio. */
+export const TURBO = [0, 0.07, 0.13, 0.19];
+/** o nitro em cada nível: segundos com o tanque cheio, quanto empurra a mais e quantos m/s passa da final. */
+export const NITRO = [null, { time: 2.1, push: 0.42, top: 4 }, { time: 2.8, push: 0.52, top: 5.5 }, { time: 3.6, push: 0.62, top: 7 }];
+/** segundos para o tanque encher sozinho. manobra enche bem mais rápido. */
+const REFILL = 48;
 
 /** força lateral do pneu em terra solta: pico perto de 18 graus e queda suave depois. */
 const grip = (a) => Math.sin(1.36 * Math.atan(7.6 * a));
@@ -48,8 +63,12 @@ export class Car {
     this.spec = kind.spec;
     this.body = kind.body;
     this.help = AJUDAS.completa;
-    this.input = { steer: 0, throttle: 0, brake: 0, hand: false, trick: false };
+    /** o quanto a agulha do medidor é arisca, conforme a dificuldade. */
+    this.nerve = 1;
+    this.input = { steer: 0, throttle: 0, brake: 0, hand: false, trick: false, nitro: false };
     const S = this.spec;
+    /** nitro no tanque, de 0 a 1. só existe em quem comprou. */
+    this.tank = S.nitro ? 1 : 0;
     /** esquerda e direita da frente, esquerda e direita de trás; na moto, só frente e trás. */
     const spots = S.half ? [[1, 1], [-1, 1], [1, 0], [-1, 0]] : [[0, 1], [0, 0]];
     /** quanto a mola afunda com o veículo parado. */
@@ -107,6 +126,13 @@ export class Car {
     this.lift = 0;
     this.trick = 0;
     this.twist = 0;
+    /** a caminhonete em duas rodas: quanto está de lado e para que lado deitou. */
+    this.tilt = 0;
+    this.tiltSide = 1;
+    /** o medidor de equilíbrio enquanto a manobra dura: { x, v, t }. */
+    this.needle = null;
+    /** o quanto o nitro está queimando, de 0 a 1. */
+    this.burn = 0;
     /** segundos que faltam para pousar, e em quantos passos refaz essa conta. só vale durante uma manobra. */
     this.eta = 0;
     this.look = 0;
@@ -180,7 +206,8 @@ export class Car {
     this.contact = contacts / wheels.length;
 
     // direção: o volante fecha com a velocidade e ajuda a contraesterçar quando a traseira sai.
-    const want = clamp(input.steer, -1, 1) * lockAt(S, speed) * (this.lift > 0 ? 1 - 0.5 * smooth(0.1, 0.5, this.lift) : 1);
+    const poised = Math.max(this.lift, this.tilt);
+    const want = clamp(input.steer, -1, 1) * lockAt(S, speed) * (poised > 0 ? 1 - 0.5 * smooth(0.1, 0.5, poised) : 1);
     this.steer = damp(this.steer, want, Math.abs(want) > Math.abs(this.steer) ? 11 : 15, dt);
     const drift = u > 3 ? Math.atan2(-v, u) : 0;
     const assist = clamp(drift * H.counter, -0.42, 0.42) * smooth(4, 12, u);
@@ -191,6 +218,8 @@ export class Car {
     this.throttle = damp(this.throttle, input.throttle, 14, dt);
     const reversing = input.brake > 0.1 && input.throttle < 0.1 && u < 1.2;
     let drive = 0;
+    let thrust = 0;
+    if (S.nitro) this.nitro(dt, !reversing);
     if (this.shift > 0) this.shift -= dt;
     if (reversing) {
       drive = -input.brake * S.back * smooth(-9, -6, u);
@@ -214,8 +243,16 @@ export class Car {
       }
       const free = this.contact < 0.2 ? redline * (0.55 + 0.45 * this.throttle) : 0;
       this.rpm = damp(this.rpm, clamp(Math.max(rpm, free, S.idle + this.throttle * 1500), S.idle * 0.8, redline), 16, dt);
-      const pull = Math.min(S.force, S.power / Math.max(u, 4)) * (this.shift > 0 ? 0.35 : 1);
-      const limit = 1 - smooth(S.top, S.top + 2.5, u);
+      const more = S.turbo ? 1 + TURBO[S.turbo] * this.boost : 1;
+      let { top } = S;
+      if (this.burn > 0) {
+        // o nitro empurra o veículo inteiro, sem passar pelo pneu: senão ele só faria a roda patinar
+        const N = NITRO[S.nitro];
+        thrust = Math.min(S.force, S.power / Math.max(u, 4)) * N.push * this.burn * (1 - smooth(top + N.top - 1, top + N.top + 1.5, u));
+        top += N.top * this.burn;
+      }
+      const pull = Math.min(S.force * more, (S.power * more) / Math.max(u, 4)) * (this.shift > 0 ? 0.35 : 1);
+      const limit = 1 - smooth(top, top + 2.5, u);
       drive = this.throttle * pull * limit;
       if (this.throttle < 0.05) drive -= S.coast * smooth(1, 6, u);
     }
@@ -254,7 +291,7 @@ export class Car {
     const spinF = Math.max(0, Math.abs(drive * S.drive[0]) - capF * 0.95) / S.slip;
     const spinR = Math.max(0, Math.abs(drive * S.drive[1]) - capR * 0.95) / S.slip;
 
-    let fLong = xf * cd + yf * sd + xr;
+    let fLong = xf * cd + yf * sd + xr + thrust;
     let fSide = -xf * sd + yf * cd + yr;
     let torque = -S.front * (yf * cd - xf * sd) + S.rear * yr;
 
@@ -372,6 +409,7 @@ export class Car {
     }
 
     if (S.lean && (input.trick || this.lift > 0 || this.trick > 0)) this.stunt(dt, u, H.care);
+    else if (S.edge && (input.trick || this.tilt > 0)) this.edge(dt, u, H.care);
 
     // dados para som, partículas e câmera
     this.speed = u;
@@ -443,14 +481,19 @@ export class Car {
       this.look = 8;
       this.eta = this.airLeft();
     }
-    if (input.trick && !flying && this.contact > 0 && u > 4 && input.brake < 0.05) {
-      let rate = lerp(2.7, 0.17, smooth(0.22, easy, this.lift));
-      if (this.lift > even) rate += (this.lift - even) * (care > 0 ? 2.2 : 3.4);
-      this.lift += rate * dt;
-      if (care >= 1) this.lift = Math.min(this.lift, even - 0.06);
-    } else if (this.lift > 0) {
-      const drop = input.brake > 0.05 || u < 3 ? 4.5 : flying ? 1.6 : 0.9 + Math.max(0, even - this.lift) * 2.6;
-      this.lift = Math.max(0, this.lift - drop * dt);
+    const steady = !flying && this.contact > 0 && u > 4 && input.brake < 0.05;
+    if (this.needle && steady) {
+      this.sway(dt, input.trick, care);
+      this.lift = this.needle ? even + this.needle.x * (this.needle.x > 0 ? over - even : even - easy + 0.04) : easy - 0.06;
+    } else {
+      this.needle = null;
+      if (input.trick && steady && this.lift < easy) {
+        this.lift += lerp(2.7, 1.1, smooth(0.22, easy, this.lift)) * dt;
+        if (this.lift >= easy) this.poise();
+      } else if (this.lift > 0) {
+        const drop = input.brake > 0.05 || u < 3 ? 4.5 : flying ? 1.6 : 0.9 + Math.max(0, even - this.lift) * 2.6;
+        this.lift = Math.max(0, this.lift - drop * dt);
+      }
     }
 
     const open = input.trick && flying && (care < 1 || this.eta > 0.2);
@@ -459,12 +502,72 @@ export class Car {
     if (!open && this.trick < 0.03) this.trick = this.look = 0;
 
     // passou do ponto empinando, ou pousou com a moto atravessada ou sem as mãos no guidão
-    if (care < 1 && (this.lift > over || (this.contact > 0 && this.trick > (care > 0 ? 0.65 : 0.5)))) {
+    if (care < 1 && (this.lift >= over || (this.contact > 0 && this.trick > (care > 0 ? 0.65 : 0.5)))) {
       this.oops = this.drop(Math.cos(this.yaw), -Math.sin(this.yaw));
     }
   }
 
-  /** a moto cai para o lado de onde veio a pancada e desliza deitada. */
+  /**
+   * a agulha do medidor de equilíbrio, igual para a moto e para a caminhonete. com a assistência completa ela é mais mansa e,
+   * se passar do ponto, a manobra só acaba.
+   */
+  sway(dt, press, care) {
+    const { push, drag } = AGULHA;
+    const n = this.needle;
+    n.t += dt;
+    const nerve = this.nerve * (care >= 1 ? 0.62 : care > 0 ? 0.85 : 1);
+    const flee = (0.9 + 0.3 * Math.min(n.t, 14)) * nerve;
+    const wind = (Math.sin(n.t * 2.3 + n.phase) + 0.7 * Math.sin(n.t * 5.3 + n.phase * 1.7)) * (0.5 + 0.1 * Math.min(n.t, 12)) * nerve;
+    n.v += (flee * n.x + (press ? push : -push) + wind - drag * n.v - (care >= 1 ? 1.4 * n.x : 0)) * dt;
+    n.x += n.v * dt;
+    if (n.x <= -1 || (n.x >= 1 && care >= 1)) this.needle = null;
+    else n.x = Math.min(n.x, 1);
+  }
+
+  /** começa a se equilibrar. cada tentativa balança de um jeito. */
+  poise() {
+    this.tries = (this.tries ?? 0) + 1;
+    this.needle = { x: -0.8, v: 1.1, t: 0, phase: this.tries * 1.9 };
+  }
+
+  /** o botão de manobra da caminhonete: virando, ela sobe e anda só nas duas rodas de um lado. */
+  edge(dt, u, care) {
+    const { input } = this;
+    const { easy, even, over } = BORDA;
+    const steady = this.contact > 0.4 && u > 8 && input.brake < 0.05 && !input.hand;
+    if (this.needle && steady) {
+      this.sway(dt, input.trick, care);
+      this.tilt = this.needle ? even + this.needle.x * (this.needle.x > 0 ? over - even : even - easy + 0.03) : easy - 0.05;
+    } else {
+      this.needle = null;
+      if (input.trick && steady && this.tilt < easy && (this.tilt > 0 || Math.abs(input.steer) > 0.2)) {
+        if (this.tilt === 0) this.tiltSide = Math.sign(input.steer);
+        this.tilt += lerp(1.9, 0.8, this.tilt / easy) * dt;
+        if (this.tilt >= easy) this.poise();
+      } else if (this.tilt > 0) {
+        this.tilt = Math.max(0, this.tilt - (steady ? 1.1 : 2.6) * dt);
+        // as rodas que estavam no ar batem no chão
+        if (this.tilt === 0) this.landing = Math.max(this.landing, 0.45);
+      }
+    }
+    if (care < 1 && this.tilt >= over) this.oops = this.drop(Math.cos(this.yaw) * -this.tiltSide, -Math.sin(this.yaw) * -this.tiltSide);
+  }
+
+  /** queima o nitro enquanto o botão estiver apertado, com o pé no acelerador. */
+  nitro(dt, ahead) {
+    const on = this.input.nitro && ahead && this.tank > 0 && this.throttle > 0.4 && this.contact > 0;
+    this.burn = damp(this.burn, on ? 1 : 0, on ? 9 : 5, dt);
+    if (this.burn < 0.01) this.burn = 0;
+    if (on) this.tank = Math.max(0, this.tank - dt / NITRO[this.spec.nitro].time);
+    else this.fill(dt / REFILL);
+  }
+
+  /** põe nitro no tanque. */
+  fill(part) {
+    if (this.spec.nitro) this.tank = Math.min(1, this.tank + part);
+  }
+
+  /** o veículo cai para o lado de onde veio a pancada e desliza deitado. */
   drop(nx, nz, time = 1.35) {
     if (this.fallen > 0) return false;
     this.fallen = time;
@@ -474,12 +577,15 @@ export class Car {
     this.shift = 0;
     this.gear = 1;
     this.lift = 0;
+    this.tilt = 0;
     this.trick = 0;
+    this.needle = null;
+    this.burn = 0;
     return true;
   }
 
   tumble(dt) {
-    const { wheels } = this;
+    const { wheels, axles } = this;
     this.fallen = Math.max(0, this.fallen - dt);
     const v = Math.hypot(this.vx, this.vz);
     const keep = v > 0 ? Math.max(0, v - 8.5 * dt) / v : 0;
@@ -490,15 +596,17 @@ export class Car {
     this.z += this.vz * dt;
     this.yaw += this.yawRate * dt;
     this.updateWheels();
-    const [f, r] = wheels;
-    const ground = (f.ground + r.ground) / 2;
+    const f = sum(axles[0], groundOf) / axles[0].length;
+    const r = sum(axles[1], groundOf) / axles[1].length;
+    // veículo largo deitado descansa na lateral, com o meio dele longe do chão
+    const ground = (f + r) / 2 + Math.abs(Math.sin(this.roll)) * this.spec.half * 1.15;
     this.vy -= G * dt;
     this.y += this.vy * dt;
     if (this.y < ground) {
       this.y = ground;
       this.vy = this.vy < -1 ? this.vy * -0.22 : 0;
     }
-    this.pitch = damp(this.pitch, Math.atan2(r.ground - f.ground, this.spec.front + this.spec.rear), 9, dt);
+    this.pitch = damp(this.pitch, Math.atan2(r - f, this.spec.front + this.spec.rear), 9, dt);
     this.roll = damp(this.roll, this.fallSide * 1.34, 7.5, dt);
     this.rollRate = 0;
     this.pitchRate = 0;
@@ -644,23 +752,25 @@ export function hitShape(car, sh) {
   return hit;
 }
 
-/** batida entre dois veículos do mesmo tipo: o mais pesado empurra, o mais leve é empurrado. */
+/** batida entre dois veículos: o mais pesado empurra, o mais leve é empurrado. `a.gap` fica com a folga entre eles. */
 export function hitCars(a, b) {
   const dx = a.x - b.x;
   const dz = a.z - b.z;
-  const { half, r } = a.body;
   const { mass: ma, inertiaYaw: ia } = a.spec;
   const { mass: mb, inertiaYaw: ib } = b.spec;
-  if (dx * dx + dz * dz > (2 * (half + r)) ** 2 + 1.4 || Math.abs(a.y - b.y) > 1.3) return 0;
-  const ax = Math.sin(a.yaw) * half;
-  const az = Math.cos(a.yaw) * half;
-  const bx = Math.sin(b.yaw) * half;
-  const bz = Math.cos(b.yaw) * half;
+  const touch = a.body.r + b.body.r;
+  a.gap = 9;
+  if (dx * dx + dz * dz > (a.body.half + b.body.half + touch) ** 2 + 1.4 || Math.abs(a.y - b.y) > 1.3) return 0;
+  const ax = Math.sin(a.yaw) * a.body.half;
+  const az = Math.cos(a.yaw) * a.body.half;
+  const bx = Math.sin(b.yaw) * b.body.half;
+  const bz = Math.cos(b.yaw) * b.body.half;
   closest(a.x - ax, a.z - az, a.x + ax, a.z + az, b.x - bx, b.z - bz, b.x + bx, b.z + bz, cp);
   let nx = cp.ax - cp.bx;
   let nz = cp.az - cp.bz;
   let dist = Math.hypot(nx, nz);
-  if (dist >= r * 2) return 0;
+  a.gap = dist - touch;
+  if (dist >= touch) return 0;
   if (dist < 1e-4) {
     nx = dx || 1;
     nz = dz;
@@ -668,7 +778,7 @@ export function hitCars(a, b) {
   }
   nx /= dist;
   nz /= dist;
-  const push = Math.min(r * 2 - Math.min(dist, r * 2), 0.4);
+  const push = Math.min(touch - Math.min(dist, touch), 0.4);
   const share = mb / (ma + mb);
   a.x += nx * push * share;
   a.z += nz * push * share;

@@ -1,24 +1,34 @@
 /**
- * manobras: derrapar, girar, saltar, passar raspando, ultrapassar e, na moto, empinar e brincar no ar.
+ * manobras: derrapar, girar, saltar, passar raspando, ultrapassar, empinar e brincar no ar com a moto e andar em duas rodas com
+ * a caminhonete.
  *
- * cada uma vale pontos. manobras diferentes, uma atrás da outra, multiplicam; bater, cair ou voltar para a pista perde a sequência.
+ * cada uma vale pontos. manobras diferentes, uma atrás da outra, multiplicam; bater, cair ou voltar para a pista perde a sequência,
+ * e acertar o público tira pontos que já estavam guardados.
  * aqui só há conta: quem mostra é o painel, e quem troca os pontos por dinheiro é a caixa.
  */
-import { EMPINA } from './physics.js';
+import { AGULHA, EMPINA } from './physics.js';
 import { clamp, smooth } from './util.js';
 
-/** a lista da página de manobras. {mao} vira o nome do freio daquele veículo. `bike` = só de moto. */
+/** a lista da página de manobras. {mao} vira o nome do freio daquele veículo. `only` = só deste tipo. */
 export const MANOBRAS = [
   { id: 'derrapagem', name: 'derrapagem', how: 'entre na curva embalado, puxe o {mao} e deixe a traseira sair', gain: 'mais tempo de lado, mais pontos' },
   { id: 'cavalo', name: 'cavalo de pau', how: '{mao} puxado e direção toda virada, até ficar de costas', gain: 'cerca de 300' },
   { id: 'giro', name: 'giro completo', how: 'continue o cavalo de pau até dar a volta inteira', gain: 'cerca de 800' },
   { id: 'salto', name: 'salto', how: 'passe embalado pelos montes da pista', gain: 'mais tempo no ar, mais pontos' },
-  { id: 'raspao', name: 'raspão', how: 'passe a um palmo de um tronco, pedra ou árvore, sem encostar', gain: 'de 120 a 210' },
+  { id: 'raspao', name: 'raspão', how: 'passe a um palmo de um tronco, pedra, árvore ou carro da rua, sem encostar', gain: 'de 120 a 260' },
   { id: 'passada', name: 'ultrapassagem', how: 'deixe um rival para trás', gain: 'de 120 a 240' },
-  { id: 'empinada', name: 'empinada', how: 'segure manobra na reta. solte para baixar a frente', gain: 'quanto mais alto e mais tempo, mais pontos', bike: true },
-  { id: 'lado', name: 'moto de lado', how: 'no ar, segure manobra enquanto vira, e solte antes de pousar', gain: 'de 250 a 600', bike: true },
-  { id: 'maos', name: 'sem as mãos', how: 'no ar, segure manobra sem virar, e solte antes de pousar', gain: 'de 250 a 600', bike: true },
+  { id: 'empinada', name: 'empinada', how: 'segure manobra na reta até a frente subir. aí é equilíbrio: segure e solte para a agulha ficar no meio', gain: 'mais tempo com a agulha no verde, mais pontos', only: 'moto' },
+  { id: 'lado', name: 'moto de lado', how: 'no ar, segure manobra enquanto vira, e solte antes de pousar', gain: 'de 250 a 600', only: 'moto' },
+  { id: 'maos', name: 'sem as mãos', how: 'no ar, segure manobra sem virar, e solte antes de pousar', gain: 'de 250 a 600', only: 'moto' },
+  { id: 'borda', name: 'duas rodas', how: 'embalado, vire e segure manobra até ela subir de lado. aí é equilíbrio: segure e solte para a agulha ficar no meio', gain: 'mais tempo com a agulha no verde, mais pontos', only: 'caminhonete' },
 ];
+
+/** o que custa acertar alguém do público. */
+export const MULTA = 250;
+/** com a agulha no verde rende isto a mais. */
+const VERDE = 1.7;
+/** pontos de manobra que enchem um tanque de nitro. */
+const TANQUE = 1500;
 
 /** segundos para emendar a próxima antes de a sequência ser guardada, e até quanto ela multiplica. */
 export const EMENDA = 3;
@@ -55,6 +65,9 @@ export class Manobras {
     this.events = [];
     /** quantas de cada, nesta corrida. */
     this.tally = {};
+    /** maior duração de cada uma, em segundos, e quantas vezes acertou o público. */
+    this.lasted = {};
+    this.fines = 0;
     this.longest = 0;
     this.best = 0;
   }
@@ -80,7 +93,9 @@ export class Manobras {
     this.left = EMENDA;
     this.last = name;
     this.tally[id] = (this.tally[id] ?? 0) + 1;
+    this.lasted[id] = Math.max(this.lasted[id] ?? 0, t);
     this.longest = Math.max(this.longest, this.kinds.length);
+    this.race.player.fill(value / TANQUE);
     this.events.push({ type: 'fez', id, name, points: value, mult: this.mult, count: this.kinds.length, t });
   }
 
@@ -100,6 +115,14 @@ export class Manobras {
     this.on = {};
     this.calm = 0.8;
     this.clear();
+  }
+
+  /** acertou o público: perde a sequência e mais uma parte do que já tinha guardado. */
+  fine() {
+    this.lose();
+    this.fines++;
+    this.total = Math.max(0, this.total - MULTA);
+    this.events.push({ type: 'multa', points: MULTA, total: this.total });
   }
 
   clear() {
@@ -130,7 +153,7 @@ export class Manobras {
     this.slide(me, dt);
     this.whirl(me, dt);
     this.fly(me, dt);
-    this.wheelie(me, dt);
+    this.poise(me, dt);
     this.passing(me);
     if (Object.keys(this.on).length) this.left = Math.max(this.left, this.kinds.length ? 1 : 0);
     else if (this.kinds.length) {
@@ -143,8 +166,9 @@ export class Manobras {
     const m = this.on[kind];
     delete this.on[kind];
     if (!m) return;
-    if (kind === 'slide' && m.t > 0.5) this.score('derrapagem', size(m.t, [1.8, 3.2], ['derrapagem', 'derrapagem longa', 'derrapagem sem fim']), m.points);
-    if (kind === 'wheelie' && m.t > 0.6) this.score('empinada', size(m.t, [2.5, 5], ['empinada', 'empinada longa', 'empinada sem fim']), m.points, m.t);
+    if (kind === 'slide' && m.t > 0.5) this.score('derrapagem', size(m.t, [1.8, 3.2], ['derrapagem', 'derrapagem longa', 'derrapagem sem fim']), m.points, m.t);
+    if (kind === 'wheelie' && m.t > 0.6) this.score('empinada', size(m.t, [3, 7], ['empinada', 'empinada longa', 'empinada sem fim']), m.points, m.t);
+    if (kind === 'edge' && m.t > 0.6) this.score('borda', size(m.t, [3, 7], ['duas rodas', 'duas rodas sem pressa', 'esqueceu das outras duas']), m.points, m.t);
     if (kind === 'whirl') {
       const a = Math.abs(m.turn);
       // repetir o giro no mesmo lugar vale cada vez menos
@@ -205,20 +229,22 @@ export class Manobras {
       } else m.now = false;
     } else if (a && me.airTime === 0) {
       delete this.on.air;
-      if (a.t > 0.42) this.score('salto', size(a.t, [0.85, 1.25], ['salto', 'salto longo', 'voo']), 175 * a.t ** 1.2);
+      if (a.t > 0.42) this.score('salto', size(a.t, [0.85, 1.25], ['salto', 'salto longo', 'voo']), 175 * a.t ** 1.2, a.t);
       if (a.open > 0.1) this.score(a.kind, a.name, 220 + 520 * a.open);
     }
   }
 
-  /** a moto só na roda de trás: perto do ponto de equilíbrio rende mais. */
-  wheelie(me, dt) {
-    const w = this.on.wheelie;
-    if (me.lift > (w ? 0.16 : 0.24)) {
-      const m = w ?? (this.on.wheelie = { name: 'empinada', t: 0, points: 0 });
+  /** a moto só na roda de trás e a caminhonete só nas de um lado: com a agulha no meio do medidor rende mais. */
+  poise(me, dt) {
+    const [key, up, even, name] = me.spec.lean ? ['wheelie', me.lift, EMPINA.even, 'empinada'] : ['edge', me.tilt, 0.6, 'duas rodas'];
+    const w = this.on[key];
+    if (up > (w ? 0.16 : 0.24)) {
+      const m = w ?? (this.on[key] = { name, t: 0, points: 0 });
+      const x = me.needle?.x;
       m.t += dt;
-      m.points += dt * 130 * (0.5 + 1.5 * smooth(0.35, EMPINA.even, me.lift)) * clamp(me.speed / 20, 0.5, 1.4) * (1 - 0.45 * me.help.care);
-      m.now = me.help.care < 1 && me.lift > EMPINA.even;
-    } else if (w) this.close('wheelie');
+      m.green = x !== undefined && Math.abs(x) < AGULHA.zone;
+      m.points += dt * 120 * (0.4 + smooth(0.3, even, up)) * (m.green ? VERDE : 1) * clamp(me.speed / 20, 0.5, 1.4) * (1 - 0.4 * me.help.care);
+    } else if (w) this.close(key);
   }
 
   passing(me) {
@@ -230,13 +256,16 @@ export class Manobras {
     });
   }
 
-  /** o que veio da corrida: raspão vale ponto; batida, tombo e volta para a pista perdem a sequência. */
+  /** o que veio da corrida: raspão vale ponto; batida, tombo e volta para a pista perdem a sequência; o público, multa. */
   happen(e) {
     const { race } = this;
     const me = race.player;
     if (race.state !== 'corrida') return;
     if (e.type === 'raspa') {
-      if (this.calm <= 0) this.score('raspao', 'raspão', 210 - 130 * clamp(e.gap, 0, 0.7));
+      const street = e.what === 'transito';
+      if (this.calm <= 0) this.score('raspao', street ? 'fino no trânsito' : 'raspão', (street ? 260 : 210) - 130 * clamp(e.gap, 0, 0.7));
+    } else if (e.type === 'publico') {
+      if (e.car === me) this.fine();
     } else if (e.type === 'bate') {
       if (e.what !== 'muda' && (e.car === me || e.other === me) && e.power > LEVE) this.lose();
     } else if ((e.type === 'tombo' && e.car === me) || e.type === 'volta') this.lose();

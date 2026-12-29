@@ -46,6 +46,57 @@ export class Driver {
     /** só procura socorro depois que a corrida começou. */
     this.awake = false;
     this.p = {};
+    /** no trânsito: segundos até olhar de novo, para onde vai e atrás de quem segura. */
+    this.think = 0;
+    this.dodge = null;
+    this.behind = Infinity;
+  }
+
+  /** no meio do trânsito, escolhe o caminho mais livre à frente. se nenhum serve, segura atrás de quem está ali. */
+  weave(dt, u, others, i) {
+    this.think -= dt;
+    if (this.think > 0) return;
+    this.think = 0.06;
+    this.dodge = null;
+    this.behind = Infinity;
+    const { car, line } = this;
+    const { half, r } = car.body;
+    const near = [];
+    for (const o of others) {
+      if (!o.traffic || o.off) continue;
+      const gap = o.s - car.s;
+      const closing = u - o.speed * o.side;
+      const free = Math.abs(gap) - half - r - o.type.long / 2;
+      if (gap < 0 ? free > 1.5 : free > 8 + closing * 2.8) continue;
+      near.push({ d: o.d, s: o.s, speed: o.speed * o.side, t: free <= 0 ? 0 : closing > 0.5 ? free / closing : 9, reach: r + o.body.r + 0.3 });
+    }
+    if (!near.length) return;
+    // obra no caminho conta como mais um parado ali: desviar do ônibus para cima do tapume não serve
+    for (const h of this.track.hazards) {
+      const gap = h.s - h.span - car.s;
+      if (h.lo === undefined || gap < -2 * h.span || gap > 12 + u * 3) continue;
+      near.push({ d: (h.lo + h.hi) / 2, s: h.s, speed: 0, t: Math.max(0, gap - half - r) / Math.max(u, 4), reach: (h.hi - h.lo) / 2 + r + 0.1 });
+    }
+    let best = Infinity;
+    for (let d = line.lo[i]; d <= line.hi[i] + 0.01; d += 0.7) {
+      // na contramão a pancada é maior: só vai para lá se do outro lado estiver pior
+      let cost = Math.abs(d - line.d[i]) * 0.14 + Math.abs(d - car.d) * 0.3 + Math.max(0, 0.5 - d) * 0.3;
+      let slow = Infinity;
+      for (const o of near) {
+        // até chegar naquele ali, dá tempo de andar só um tanto para o lado
+        const room = Math.max(0, o.t - 0.12) * 4.4;
+        const at = car.d + clamp(d - car.d, -room, room);
+        const side = Math.abs(o.d - at) - o.reach;
+        if (side > 0.55) continue;
+        cost += (side > 0 ? 0.3 : 1) * (30 / (0.5 + o.t * o.t * 1.2));
+        if (side <= 0 && o.t < 2 && o.s > car.s) slow = Math.min(slow, Math.max(3, o.speed) + Math.max(0, o.t - 0.3) * 4);
+      }
+      if (cost < best) {
+        best = cost;
+        this.dodge = d;
+        this.behind = slow;
+      }
+    }
   }
 
   /** `others` = os outros carros, para não bater na traseira de ninguém. */
@@ -64,7 +115,7 @@ export class Driver {
     let want = narrow ? 0 : this.bias - line.d[i] * (1 - cut);
     let follow = Infinity;
     for (const o of others) {
-      if (o === car) continue;
+      if (o === car || o.traffic) continue;
       const gap = o.s - car.s;
       if (narrow) {
         if (gap > 0.5 && gap < 5 + extra + u * 0.4) follow = Math.min(follow, Math.max(o.speed, 4) + (gap - extra - 6) * 0.9);
@@ -80,7 +131,14 @@ export class Driver {
         want = car.d - Math.sign(o.d - car.d || 1) * 1.2 - line.d[i];
       }
     }
-    this.offset = lerp(this.offset, want, 1 - Math.exp(-2.2 * dt));
+    if (track.map.traffic) {
+      this.weave(dt, u, others, i);
+      if (this.dodge !== null) {
+        want = this.dodge - line.d[i];
+        follow = Math.min(follow, this.behind);
+      }
+    }
+    this.offset = lerp(this.offset, want, 1 - Math.exp(-(this.dodge === null ? 2.2 : 5) * dt));
     const d = clamp(line.d[i] + this.offset, line.lo[i], line.hi[i]);
     track.toWorld(i, d, this.p);
     const dx = this.p.x - car.x;
@@ -96,6 +154,8 @@ export class Driver {
     car.input.throttle = err > 0 ? clamp(err * 0.45 + 0.2, 0, 1) * lerp(0.45, 1, straight) : 0;
     car.input.brake = err < -1 ? clamp(-err * 0.22, 0, 1) : 0;
     car.input.hand = false;
+    // quem tem nitro gasta na reta, em goles
+    if (spec.nitro) car.input.nitro = this.awake && straight > 0.95 && err > 2.5 && u > 14 && car.tank > (car.input.nitro ? 0.05 : 0.4);
 
     // ficou preso? volta para a pista no primeiro lugar livre à frente.
     const lost = Math.abs(car.d) > 13 || Math.abs(car.headingError()) > 2.2;

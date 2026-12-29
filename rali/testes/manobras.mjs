@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { NIVEIS } from '../js/ajuda.js';
 import { acrobacia, eixos } from '../js/gfx/acrobacia.js';
-import { EMENDA, MANOBRAS, Manobras, TETO } from '../js/manobras.js';
-import { AJUDAS, EMPINA } from '../js/physics.js';
+import { EMENDA, MANOBRAS, MULTA, Manobras, TETO } from '../js/manobras.js';
+import { AGULHA, AJUDAS, BORDA, EMPINA } from '../js/physics.js';
 import { Race, STEP } from '../js/race.js';
 import { MAPS } from '../js/routes.js';
 import { buildTrack } from '../js/track.js';
@@ -72,6 +72,8 @@ function conta(kind, bonus = 1) {
 const passa = (m, t) => {
   for (let i = 0; i < t * 60; i++) m.step(1 / 60);
 };
+/** quem se equilibra: segura quando a agulha está descendo e solta quando ela está subindo. */
+const equilibra = (me) => !me.needle || me.needle.x + me.needle.v * 0.35 < 0;
 
 const quais = process.argv.slice(2);
 for (const kind of FROTA.filter((k) => !quais.length || quais.includes(k.id))) {
@@ -158,18 +160,74 @@ for (const kind of FROTA.filter((k) => !quais.length || quais.includes(k.id))) {
     assert.ok(achou.filter((x) => x.raspa).length < achou.length / 3, 'passar longe não é raspão');
   });
 
-  if (!bike) {
-    caso('o botão de manobra não faz nada fora da moto', () => {
-      const r = sozinho(kind, 'completa', 20, () => ({ trick: true }), 3);
+  caso('acertar o público derruba a sequência e tira pontos guardados, mas nunca fica devendo', () => {
+    const m = conta(kind);
+    m.score('salto', 'salto', 600);
+    passa(m, EMENDA + 0.2);
+    m.score('raspao', 'raspão', 200);
+    m.take();
+    m.happen({ type: 'publico', car: m.race.cars[1], power: 9 });
+    assert.equal(m.fines, 0, 'só conta o que o jogador faz');
+    m.happen({ type: 'publico', car: m.race.player, power: 9 });
+    assert.deepEqual(m.take().map((e) => e.type), ['perde', 'multa']);
+    assert.equal(m.total, 600 - MULTA);
+    for (let i = 0; i < 5; i++) m.happen({ type: 'publico', car: m.race.player, power: 9 });
+    assert.equal(m.finish(), 0);
+    assert.equal(m.fines, 6);
+  });
+
+  caso('manobra enche o tanque de nitro, só de quem tem', () => {
+    const m = conta(kind);
+    const { player } = m.race;
+    m.score('salto', 'salto', 300);
+    assert.equal(player.tank, 0, 'sem nitro não enche nada');
+    player.spec = { ...player.spec, nitro: 1 };
+    m.score('salto', 'salto', 300);
+    assert.ok(player.tank > 0.1 && player.tank < 0.5, `encheu ${player.tank}`);
+  });
+
+  if (kind.id === 'carro') {
+    caso('o botão de manobra não faz nada no carro', () => {
+      const r = sozinho(kind, 'completa', 20, () => ({ trick: true, steer: 0.4 }), 1.5);
       assert.equal(r.alto, 0);
-      assert.equal(r.jogo.finish(), 0);
+      assert.equal(r.me.tilt, 0);
+      assert.equal(r.me.needle, null);
     });
     continue;
   }
 
-  caso('empina, baixa ao soltar e vale mais perto do equilíbrio', () => {
-    const curta = sozinho(kind, 'leve', 18, (t) => ({ trick: t < 1 }), 6);
-    const boa = sozinho(kind, 'leve', 18, (t, me) => ({ trick: t < 6 && me.lift < EMPINA.even - 0.04 }), 11);
+  if (!bike) {
+    const sobe = (t) => (t < 0.5 ? 0.35 : 0);
+    caso('duas rodas: sobe virando, equilibra com o botão e desce ao soltar', () => {
+      let pico = 0;
+      const boa = sozinho(kind, 'leve', 19, (t, me) => {
+        pico = Math.max(pico, me.tilt);
+        return { steer: sobe(t), trick: t < 4 && equilibra(me) };
+      }, 7);
+      const curta = sozinho(kind, 'leve', 19, (t) => ({ steer: sobe(t), trick: t < 0.5 }), 5);
+      assert.equal(boa.falls + curta.falls, 0);
+      assert.equal(boa.me.tilt, 0, 'voltou às quatro rodas');
+      assert.ok(pico > BORDA.easy && pico < BORDA.over, `subiu ${pico.toFixed(2)}`);
+      assert.ok(boa.nomes.includes('borda'), `fez ${boa.nomes}`);
+      assert.ok(boa.feitas.find((e) => e.id === 'borda').t > 3);
+      assert.ok(boa.jogo.finish() > curta.jogo.finish() * 3);
+      assert.ok(boa.jogo.lasted.borda > 3);
+    });
+    caso('duas rodas: passou do ponto tomba, menos com a assistência completa', () => {
+      const cmd = (t) => ({ steer: sobe(t), trick: true });
+      assert.equal(sozinho(kind, 'completa', 19, cmd, 6).falls, 0);
+      for (const nivel of ['leve', 'desligada']) assert.ok(sozinho(kind, nivel, 19, cmd, 5).falls >= 1, `${nivel} devia tombar`);
+    });
+    caso('duas rodas: não sobe parada, freando nem sem virar', () => {
+      for (const cmd of [{ steer: 0 }, { steer: 0.4, brake: 1, throttle: 0 }]) assert.equal(sozinho(kind, 'leve', 19, () => ({ trick: true, ...cmd }), 1).me.tilt, 0);
+      assert.equal(sozinho(kind, 'leve', 0, () => ({ trick: true, steer: 1, throttle: 0 }), 1).me.tilt, 0);
+    });
+    continue;
+  }
+
+  caso('empina, equilibra com o botão, baixa ao soltar e vale mais no verde', () => {
+    const curta = sozinho(kind, 'leve', 18, (t) => ({ trick: t < 0.5 }), 5);
+    const boa = sozinho(kind, 'leve', 18, (t, me) => ({ trick: t < 6 && equilibra(me) }), 11);
     for (const r of [curta, boa]) {
       assert.equal(r.falls, 0);
       assert.equal(r.me.lift, 0, 'a frente baixou');
@@ -177,6 +235,32 @@ for (const kind of FROTA.filter((k) => !quais.length || quais.includes(k.id))) {
     }
     assert.ok(boa.jogo.finish() > curta.jogo.finish() * 4);
     assert.ok(boa.feitas.find((e) => e.id === 'empinada').t > 5);
+  });
+
+  caso('o medidor: largar o botão derruba a agulha, segurar demais também, e no meio ela fica', () => {
+    const at = (cmd, T) => {
+      let mexeu = 0;
+      const r = sozinho(kind, 'leve', 18, (t, me) => {
+        if (me.needle) mexeu = Math.max(mexeu, me.needle.t);
+        return { trick: cmd(t, me) };
+      }, T);
+      return { ...r, mexeu };
+    };
+    const solta = at((t, me) => !me.needle && t < 1.2, 4);
+    assert.ok(solta.mexeu > 0.1 && solta.mexeu < 1.2 && solta.falls === 0, `sem segurar durou ${solta.mexeu.toFixed(2)} s`);
+    const presa = at(() => true, 4);
+    assert.ok(presa.mexeu < 1.6 && presa.falls > 0, `segurando sempre durou ${presa.mexeu.toFixed(2)} s`);
+    let verde = 0;
+    let total = 0;
+    const boa = at((t, me) => {
+      if (me.needle && t > 1.5) {
+        total++;
+        if (Math.abs(me.needle.x) < AGULHA.zone) verde++;
+      }
+      return equilibra(me);
+    }, 6);
+    assert.equal(boa.falls, 0);
+    assert.ok(verde / total > 0.7, `ficou ${((verde / total) * 100).toFixed(0)}% no verde`);
   });
 
   caso('com assistência completa a moto não cai de tanto empinar, sem ela cai', () => {

@@ -11,6 +11,10 @@
  *
  * `width` = meia largura só deste percurso, para trilha mais apertada que a estrada do mapa.
  * `crest` = metros acima da largada em que o terreno deixa de ser vale e vira crista, caindo dos dois lados.
+ * `long` = percurso de uns três minutos.
+ *
+ * na cidade o caderno é escrito em quadras (cidade.js): `from` = de que esquina sai e para que lado, `Q3` = segue três quadras,
+ * `L` e `R` = vira na esquina. `traffic` no mapa = tem trânsito.
  */
 
 export const RADIUS = { 1: 21, 2: 40, 3: 64, 4: 100, 5: 160, 6: 260 };
@@ -84,6 +88,20 @@ export const MAPS = [
                L3:75@6 S70@5!gelo R4:60@6 S90@5 R1:150@4 S110@6!toras-d L2:120@5 S120!salto L4:50@2 S80@2!monte-e
                R5:60@1 S130!salto R4:45@-1 S90!pedra-d L5:55@1 S80!tronco-e R3:70@2 S240@2`,
       },
+      {
+        id: 'travessia',
+        name: 'travessia da serra',
+        when: 'dia de sol',
+        blurb: 'três minutos de neve: bosque, lago congelado e a descida até o vale',
+        seed: 263,
+        sky: 'azul',
+        long: true,
+        path: `S180 L5:50@2 S140!salto R4:60@2 S110!tronco-d L4:75@3 S120!gelo R3:80@3 S150!cai-e
+               L5:55@1 S130!salto R3:85@2 S100!pedra-d L4:70@1 S90!monte-e R2:95@2 S110!toras-d L5:60 S70@0
+               S360@0!lago S70@0 R4:80@-1 S120!tronco-e L3:95@-2 S100!gelo R5:65@-2 S150!salto L4:55@-2
+               S110!cai-d R3:75@-3 S90!pedra-e L2:105@-3 S120!monte-d R4:60@-2 S140!salto L5:70@-2 S100!toras-e
+               R3:90@-3 S110!tronco-d L4:60@-1 S240`,
+      },
     ],
   },
   {
@@ -154,6 +172,20 @@ export const MAPS = [
                S90!cai-d R4:65@2 S70!poca R3:75@-1 S90!pedra-e L3:90@-2 S70 R2:95@-2 S80!toras-d L4:55@-1
                S110!salto L3:70@1 S70!poca R4:80@2 S90!tronco-d L5:40 S230`,
       },
+      {
+        id: 'expedicao',
+        name: 'expedição da mata',
+        when: 'fim de tarde',
+        blurb: 'três minutos de barro: dois rios, tronco no chão e sol entre as copas',
+        seed: 307,
+        sky: 'ouro',
+        long: true,
+        path: `S170 R5:55@2 S120!poca L4:70@2 S110!tronco-e R4:60@1 S150!salto L5:50@-1 S90!pedra-d R3:85@-2
+               S100!cai-e L4:65@-2 S80@0 S70@0!vau S80@1 R5:60@2 S130!toras-e L3:80@2 S90!poca R4:75@3
+               S150!salto L5:55@2 S100!monte-d L2:100@2 S120!tronco-d R3:90@2 S110!cai-d R5:50@1 S90!pedra-e
+               L4:80@-1 S140!salto R4:65@-2 S80!poca L3:75@-3 S110!tronco-e L5:60@-2 S90@0 S70@0!vau S90@1
+               R2:95@2 S120!toras-d L4:60@1 S230`,
+      },
     ],
   },
   {
@@ -211,6 +243,67 @@ export const MAPS = [
                S80!tronco-e L4:70@-1 S170!salto L5:45@1 S90!areia L2:105@2 S100!rola-d R3:100@-2 S90!toras-e
                R5:50@-1 S140!salto L4:60 S90!pedra-e L5:35 S240`,
       },
+      {
+        id: 'mega',
+        name: 'estrada da mega rampa',
+        when: 'manhã clara',
+        blurb: 'três minutos de chapada com a maior rampa do jogo no meio',
+        seed: 331,
+        sky: 'claro',
+        long: true,
+        path: `S200 R5:60@1 S180!salto L4:55@1 S120!pedra-e R4:70@2 S140!areia L5:60@2 S160!salto R3:85@2
+               S110!tronco-d L4:65@2 S130!rola-e R5:55@2 S110!toras-e L3:90@2 S100@1 L5:35@1 S320!mega S120
+               R5:50@-1 S150!salto L4:75@-1 S110!pedra-d R3:95@-2 S120!areia R5:45@-1 S140!cai-e L3:80@-2
+               S130!rola-d L5:60@-1 S180!salto R4:70@-1 S100!tronco-e R2:100@-1 S120!toras-d L4:60@1 S250`,
+      },
+    ],
+  },
+  {
+    id: 'rio',
+    name: 'rio de janeiro',
+    blurb: 'as ruas de copacabana e a orla do calçadão, com o trânsito no meio da corrida',
+    ground: 'asfalto',
+    halfWidth: 8,
+    grip: 1.12,
+    offGrip: 0.7,
+    offDrag: 0.4,
+    barranco: 0,
+    traffic: true,
+    routes: [
+      {
+        id: 'orla',
+        name: 'orla de copacabana',
+        when: 'manhã de praia',
+        blurb: 'o calçadão de um lado, os prédios do outro e ônibus na contramão',
+        seed: 401,
+        sky: 'praia',
+        from: [1, 0, 1],
+        path: `Q2 Q1!poca Q1!obra-e Q1 Q1!lombada Q1!areia L Q2 L Q1!obra-d Q1 Q1!lombada R Q1 R Q1!poca Q1!obra-e
+               Q2!lombada Q1!obra-d R Q3 L Q1!areia Q1`,
+      },
+      {
+        id: 'ruas',
+        name: 'ruas de copacabana',
+        when: 'fim de tarde',
+        blurb: 'esquina atrás de esquina, da última rua até a beira do mar',
+        seed: 419,
+        sky: 'entardecer',
+        from: [12, 1, -1],
+        path: `Q3 R Q1 L Q1!poca Q1!obra-d L Q2!lombada R Q1!areia Q1!obra-e R Q3 L Q1!lombada L Q2 R Q1!obra-d Q2`,
+      },
+      {
+        id: 'virada',
+        name: 'noite da virada',
+        when: 'réveillon',
+        blurb: 'três minutos pela cidade acesa, com a orla em festa e fogos no mar',
+        seed: 443,
+        sky: 'virada',
+        long: true,
+        from: [0, 4, 1],
+        path: `Q2 Q1!lombada Q1!obra-e R Q1 L Q1!poca Q1!obra-d Q1 L Q1 R Q1!lombada Q1 Q1!obra-e Q1 R Q2 R Q1!obra-d
+               Q1!poca Q1!lombada Q1 L Q1 R Q1!obra-e Q1 Q1!poca R Q1 L Q1!lombada Q1!obra-d Q1 L Q2 L Q1 Q1!areia Q1!obra-e
+               Q1!lombada Q1 Q1!obra-d Q1!areia Q1!lombada Q2`,
+      },
     ],
   },
 ];
@@ -227,12 +320,15 @@ export const HAZARDS = {
   poca: { label: 'poça funda', block: false },
   areia: { label: 'areia fofa', block: false },
   salto: { label: 'salto', block: false },
+  mega: { label: 'mega rampa', block: false },
+  obra: { label: 'obra na rua', block: true },
+  lombada: { label: 'lombada', block: false },
   lago: { label: 'lago', block: false },
   vau: { label: 'rio na pista', block: false },
 };
 
 /** céus em que se corre de farol aceso, no escuro. */
-const NIGHTS = ['aurora', 'luar', 'vagalumes'];
+const NIGHTS = ['aurora', 'luar', 'vagalumes', 'virada'];
 export const isNight = (route) => NIGHTS.includes(route.sky);
 
 export const findRoute = (mapId, routeId) => {

@@ -91,6 +91,8 @@ const CAMINHONETE = {
     gears: [11.5, 18.5, 26, 34, 42, 51.5], shift: 0.13, redline: 6000, idle: 750, top: 49.5,
     lock: [0.64, 0.182],
     tyre: 0.93, soft: 0.5, rough: 1.12, lift: 0.75,
+    /** alta o bastante para andar em duas rodas. */
+    edge: true,
   },
   body: { half: 1.42, r: 0.96 },
   margin: { edge: 1.35, clear: 1.75, early: 6 },

@@ -2,6 +2,7 @@
  * povoa o percurso: árvores, moitas, pedras, placas, casas e torcida (sem gráficos).
  * árvores perto da pista viram obstáculo de verdade (`colliders`).
  */
+import { povoar } from './bairro.js';
 import { clamp, fbm2, noise2, rng, smooth } from './util.js';
 
 /** espécies por mapa. h = altura em metros, r = raio do tronco (fração da altura), w = peso no sorteio. */
@@ -24,14 +25,48 @@ export const SPECIES = {
     { id: 'ipe', h: [6.5, 10], r: 0.02, w: 1.7 },
     { id: 'moita', h: [0.9, 1.9], r: 0, w: 6, low: true },
   ],
+  rio: [
+    { id: 'amendoeira', h: [8.2, 11.4], r: 0.021, w: 1 },
+    { id: 'coqueiro', h: [8, 12.5], r: 0.013, w: 1 },
+  ],
 };
 
 const DENSITY = { serra: 0.86, mata: 0.97, chapada: 0.24 };
+
+/** quanto a copa das árvores altas fecha o céu em cada lugar: 0 a 1, para escurecer a luz ambiente no chão. */
+function canopy({ minX, maxX, minZ, maxZ }, trees, dark) {
+  const G = 7;
+  const gw = Math.ceil((maxX - minX) / G) + 2;
+  const gh = Math.ceil((maxZ - minZ) / G) + 2;
+  const grid = new Float32Array(gw * gh);
+  for (const t of trees) {
+    const cx = (t.x - minX) / G;
+    const cz = (t.z - minZ) / G;
+    for (let j = Math.floor(cz) - 1; j <= Math.floor(cz) + 1; j++) {
+      for (let i = Math.floor(cx) - 1; i <= Math.floor(cx) + 1; i++) {
+        if (i < 0 || j < 0 || i >= gw || j >= gh) continue;
+        grid[i + j * gw] += dark * Math.exp(-((i + 0.5 - cx) ** 2 + (j + 0.5 - cz) ** 2) * 0.9);
+      }
+    }
+  }
+  return (x, z) => {
+    const fx = clamp((x - minX) / G - 0.5, 0, gw - 1.01);
+    const fz = clamp((z - minZ) / G - 0.5, 0, gh - 1.01);
+    const i = Math.floor(fx);
+    const j = Math.floor(fz);
+    const u = fx - i;
+    const v = fz - j;
+    const a = grid[i + j * gw] * (1 - u) + grid[i + 1 + j * gw] * u;
+    const b = grid[i + (j + 1) * gw] * (1 - u) + grid[i + 1 + (j + 1) * gw] * u;
+    return clamp(a * (1 - v) + b * v, 0, 1);
+  };
+}
 
 export function populate(track, amount = 1) {
   const { map, route, hw, n } = track;
   const kind = map.id;
   const list = SPECIES[kind];
+  if (track.city) return povoar(track, amount, { list, canopy: (trees, dark) => canopy(track.bounds, trees, dark) });
   const r = rng(route.seed * 101 + 7);
   const { minX, maxX, minZ, maxZ } = track.bounds;
   const loc = {};
@@ -114,34 +149,7 @@ export function populate(track, amount = 1) {
     plant(14 * k, 150, 330, p, 0);
   }
 
-  // quanto a copa fecha o céu em cada lugar (escurece a luz ambiente no chão)
-  const G = 7;
-  const gw = Math.ceil((maxX - minX) / G) + 2;
-  const gh = Math.ceil((maxZ - minZ) / G) + 2;
-  const grid = new Float32Array(gw * gh);
-  for (const t of trees) {
-    if (list[t.v].low) continue;
-    const cx = (t.x - minX) / G;
-    const cz = (t.z - minZ) / G;
-    for (let j = Math.floor(cz) - 1; j <= Math.floor(cz) + 1; j++) {
-      for (let i = Math.floor(cx) - 1; i <= Math.floor(cx) + 1; i++) {
-        if (i < 0 || j < 0 || i >= gw || j >= gh) continue;
-        const q = Math.exp(-((i + 0.5 - cx) ** 2 + (j + 0.5 - cz) ** 2) * 0.9);
-        grid[i + j * gw] += q * (kind === 'chapada' ? 0.2 : 0.42);
-      }
-    }
-  }
-  const shade = (x, z) => {
-    const fx = clamp((x - minX) / G - 0.5, 0, gw - 1.01);
-    const fz = clamp((z - minZ) / G - 0.5, 0, gh - 1.01);
-    const i = Math.floor(fx);
-    const j = Math.floor(fz);
-    const u = fx - i;
-    const v = fz - j;
-    const a = grid[i + j * gw] * (1 - u) + grid[i + 1 + j * gw] * u;
-    const b = grid[i + (j + 1) * gw] * (1 - u) + grid[i + 1 + (j + 1) * gw] * u;
-    return clamp(a * (1 - v) + b * v, 0, 1);
-  };
+  const shade = canopy(track.bounds, trees.filter((t) => !list[t.v].low), kind === 'chapada' ? 0.2 : 0.42);
 
   // capim, galhos secos e folhagem baixa na beira
   const tufts = [];
@@ -219,10 +227,10 @@ function decorate(track, r, wet) {
     for (const [k, back] of [[0.42, 5.2], [0.8, 4.4]]) out.signs.push({ ...spot(h.s - h.span - back, h.side * w * k), side: h.side });
   }
   out.arches.push({ ...spot(startS, 0), w: hw[startS], kind: 'largada' }, { ...spot(finishS, 0), w: hw[finishS], kind: 'chegada' });
-  const crowd = (s0, side, count, spread) => {
+  const crowd = (s0, side, count, spread, from = 3.4, deep = 2.6) => {
     for (let i = 0; i < count; i++) {
       const s = clamp(s0 + (r() - 0.5) * spread, 5, n - 6);
-      const d = side * (hw[Math.round(s)] + 3.4 + r() * 2.6);
+      const d = side * (hw[Math.round(s)] + from + r() * deep);
       const q = spot(s, d);
       if (!clear(s, d)) continue;
       out.people.push({ ...q, look: q.th + (side > 0 ? 1 : -1) * Math.PI * 0.5 + (r() - 0.5) * 0.9, look2: r(), seed: r(), h: 1.55 + r() * 0.3, flag: r() < 0.16 });
@@ -234,6 +242,15 @@ function decorate(track, r, wet) {
   crowd(finishS + 2, -1, 13, 32);
   for (const h of hazards) if (h.type === 'salto') crowd(h.s + 14, r() < 0.5 ? -1 : 1, 7, 13);
   for (const k of notes) if (k.sev <= 2) crowd(k.s + k.len * 0.5, k.kind === 'L' ? -1 : 1, 5, 9);
+  // a torcida segue pelo caminho todo, em turmas na beira da pista: quem abre demais passa no meio delas
+  for (let s = startS + 90; s < finishS - 50; s += 55 + r() * 60) {
+    const i = Math.round(s);
+    const bend = track.kap[i];
+    if (hazards.some((h) => Math.abs(h.s - s) < 16)) continue;
+    // na curva, do lado de dentro: do de fora é para onde quem erra escapa
+    crowd(s, Math.abs(bend) > 0.004 ? -Math.sign(bend) : r() < 0.5 ? -1 : 1, 3 + Math.floor(r() * 4), 7, 1.7, 2.4);
+  }
+  if (track.mega) for (const side of [-1, 1]) for (const s of [track.mega.s0 + 12, track.mega.lip + 20, track.mega.lip + 90]) crowd(s, side, 12, 26, 3.2, 3.4);
   // casas em lugares planos, com janela acesa
   let tries = 0;
   const every = Math.floor((finishS - startS) / 4);

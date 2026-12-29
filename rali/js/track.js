@@ -5,8 +5,9 @@
  * até o centro (positivo = direita). a mesma função de altura serve para a física e para o desenho,
  * então o carro sempre encosta no chão que aparece na tela.
  */
+import { AGUA, AREIA, CIDADE, cityPath, grade, meioFio, piso, relevo } from './cidade.js';
 import { RADIUS } from './routes.js';
-import { clamp, fbm2, lerp, noise2, ridge2, rng, smooth } from './util.js';
+import { blur, clamp, fbm2, lerp, noise2, ridge2, rng, smooth } from './util.js';
 
 /** sobra de pista antes da largada e depois da chegada. */
 export const PAD = 60;
@@ -14,6 +15,7 @@ export const PAD = 60;
 export const RIBBON = 14;
 
 const GRID = 10;
+const LEAP = 4;
 const MARGIN = 460;
 
 export function parsePath(path) {
@@ -36,18 +38,15 @@ export function parsePath(path) {
   });
 }
 
-function blur(src, half) {
-  const n = src.length;
-  const sum = new Float64Array(n + 1);
-  for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + src[i];
-  const out = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const a = Math.max(0, i - half);
-    const b = Math.min(n - 1, i + half);
-    out[i] = (sum[b + 1] - sum[a]) / (b - a + 1);
-  }
-  return out;
-}
+/** os trechos do caderno: o da cidade é escrito em quadras. */
+const read = (route) => (route.from ? cityPath(route.path, route.from) : { segs: parsePath(route.path) });
+/** curvatura do trecho: positiva vira para a esquerda. */
+const bendOf = (g) => g.bend ?? (g.kind === 'S' ? 0 : (g.kind === 'L' ? 1 : -1) / g.radius);
+
+/** a mega rampa: altura, metros de subida e em quantos metros ela despenca depois da ponta. */
+const MEGA = { h: 7.5, up: 46, back: 6, fall: 9 };
+/** sobe em curva e termina reta: 0 no pé, 1 na ponta. */
+const ramp = (p) => (p <= 0 ? 0 : p < 0.55 ? (p * p) / 0.7975 : (2 * p - 0.55) / 1.45);
 
 const bell = (t) => {
   const c = 1 - clamp(t * t, 0, 1);
@@ -59,7 +58,7 @@ const bell = (t) => {
  * esquerda na tela = esquerda de quem dirige.
  */
 export function sketch(route, step = 6) {
-  const segs = parsePath(route.path);
+  const { segs } = read(route);
   const pts = [[0, 0]];
   let th = 0;
   let x = 0;
@@ -67,7 +66,7 @@ export function sketch(route, step = 6) {
   let left = 0;
   const marks = [];
   for (const g of segs) {
-    const k = g.kind === 'S' ? 0 : (g.kind === 'L' ? 1 : -1) / g.radius;
+    const k = bendOf(g);
     left += g.len;
     if (g.feature) marks.push({ type: g.feature, at: pts.length + Math.floor(g.len / step / 2) });
     for (; left >= step; left -= step) {
@@ -86,9 +85,11 @@ export function sketch(route, step = 6) {
 
 export function buildTrack(map, route) {
   const r = rng(route.seed * 7919 + 17);
-  const segs = [
+  const { segs: path, nodes } = read(route);
+  // o caderno da cidade já conta a sobra das duas pontas, porque ela também segue a rua
+  const segs = nodes ? path : [
     { kind: 'S', len: PAD, climb: 0, sev: 0, side: 0, feature: null, flat: false },
-    ...parsePath(route.path),
+    ...path,
     { kind: 'S', len: PAD, climb: 0, sev: 0, side: 0, feature: null, flat: false },
   ];
   let total = 0;
@@ -108,10 +109,25 @@ export function buildTrack(map, route) {
   for (let i = 0; i < n; i++) {
     while (gi < segs.length - 1 && i >= segs[gi].s1) gi++;
     const g = segs[gi];
-    kRaw[i] = g.kind === 'S' ? 0 : (g.kind === 'L' ? 1 : -1) / g.radius;
+    kRaw[i] = bendOf(g);
     climbRaw[i] = g.climb / g.len;
     if (g.flat) wavyRaw[i] = 0;
     tight[i] = g.sev === 1 ? 1 : g.sev === 2 ? 0.6 : 0;
+  }
+  // na cidade a rua tem de bater com a esquina no fim de cada quadra: a curva entra na conta até o último centímetro
+  if (nodes) {
+    let g = 0;
+    const turned = (s) => {
+      while (g < segs.length - 1 && s > segs[g].s1) g++;
+      return segs[g].turned + (s - segs[g].s0) * bendOf(segs[g]);
+    };
+    segs.reduce((a, q) => (q.turned = a) + q.len * bendOf(q), 0);
+    let last = turned(0);
+    for (let i = 0; i < n; i++) {
+      const next = turned(i + 0.5);
+      kRaw[i] = i ? next - last : (next - last) * 2;
+      last = next;
+    }
   }
   const kap = blur(blur(kRaw, 7), 7);
   const climb = blur(blur(climbRaw, 14), 14);
@@ -135,8 +151,8 @@ export function buildTrack(map, route) {
   for (let i = 0; i < n; i++) {
     const w = wavy[i];
     y[i] += w * (1.5 * noise2(i / 95, phase) + 0.55 * noise2(i / 41, phase + 9));
-    hw[i] = (route.width ?? map.halfWidth) + 0.45 * noise2(i / 55, phase + 21) + widen[i] * 1.0;
-    bank[i] = clamp(-kap[i] * 2.6, -0.07, 0.07);
+    hw[i] = nodes ? map.halfWidth : (route.width ?? map.halfWidth) + 0.45 * noise2(i / 55, phase + 21) + widen[i] * 1.0;
+    bank[i] = nodes ? 0 : clamp(-kap[i] * 2.6, -0.07, 0.07);
   }
 
   // acidentes do terreno que mudam a altura da pista.
@@ -146,6 +162,8 @@ export function buildTrack(map, route) {
   const hazards = [];
   const notes = [];
   const at = (s) => clamp(Math.round(s), 0, n - 1);
+  /** a mega rampa deste percurso: `s0` = pé, `lip` = ponta. */
+  let mega = null;
 
   for (const g of segs) {
     const mid = (g.s0 + g.s1) / 2;
@@ -158,6 +176,15 @@ export function buildTrack(map, route) {
         y[i] += up * down;
       }
       hazards.push({ type: 'salto', s: lip, d: 0, side: 0 });
+    } else if (g.feature === 'mega') {
+      const lip = g.s0 + g.len * 0.4;
+      mega = { s0: lip - MEGA.up, lip };
+      // dali para a frente o chão desce, para o voo ser mais longo e o pouso, macio
+      for (let i = at(lip - 10); i < n; i++) y[i] -= MEGA.fall * smooth(lip - 10, lip + 150, i);
+      hazards.push({ type: 'mega', s: lip, d: 0, side: 0, long: MEGA.up });
+    } else if (g.feature === 'lombada') {
+      bumps.push({ s: mid, d: 0, h: 0.17, ls: 2.3, ld: 60 });
+      hazards.push({ type: 'lombada', s: mid, d: 0, side: 0 });
     } else if (g.feature === 'lago') {
       const i0 = at(g.s0);
       const i1 = at(g.s1);
@@ -240,7 +267,7 @@ export function buildTrack(map, route) {
 
   const track = {
     map, route, n, length: n - 1, x, y, z, th, tx, tz, kap, hw, bank,
-    zones, bumps, patches, hazards, notes, segs,
+    zones, bumps, patches, hazards, notes, segs, mega,
     bounds: { minX, maxX, minZ, maxZ },
     startS: PAD + 40, finishS: n - 1 - PAD - 110,
   };
@@ -307,25 +334,48 @@ export function buildTrack(map, route) {
   const gh = Math.ceil((maxZ - minZ) / GRID) + 2;
   const base = new Float32Array(gw * gh);
   const far = new Float32Array(gw * gh);
-  const step = 9;
+  const near = { y: 0, d: 0 };
+  const around = (px, pz) => {
+    let sw = 0;
+    let sy = 0;
+    let md = Infinity;
+    for (let k = 0; k < n; k += 9) {
+      const dx = px - x[k];
+      const dz = pz - z[k];
+      const d2 = dx * dx + dz * dz;
+      if (d2 < md) md = d2;
+      const w = 1 / ((d2 + 40) * (d2 + 40));
+      sw += w;
+      sy += w * y[k];
+    }
+    near.y = sy / sw;
+    near.d = Math.sqrt(md);
+  };
+  // longe da pista a altura muda devagar: ali basta fazer a conta de quatro em quatro pontos e ligar um no outro
+  const cw = Math.ceil((gw - 1) / LEAP) + 1;
+  const ch = Math.ceil((gh - 1) / LEAP) + 1;
+  const wideY = new Float64Array(cw * ch);
+  const wideD = new Float64Array(cw * ch);
+  for (let k = 0; k < cw * ch; k++) {
+    around(minX + (k % cw) * LEAP * GRID, minZ + Math.floor(k / cw) * LEAP * GRID);
+    wideY[k] = near.y;
+    wideD[k] = near.d;
+  }
   for (let j = 0; j < gh; j++) {
-    const pz = minZ + j * GRID;
+    const cj = Math.min(Math.floor(j / LEAP), ch - 2);
+    const v = j / LEAP - cj;
     for (let i = 0; i < gw; i++) {
-      const px = minX + i * GRID;
-      let sw = 0;
-      let sy = 0;
-      let md = Infinity;
-      for (let k = 0; k < n; k += step) {
-        const dx = px - x[k];
-        const dz = pz - z[k];
-        const d2 = dx * dx + dz * dz;
-        if (d2 < md) md = d2;
-        const w = 1 / ((d2 + 40) * (d2 + 40));
-        sw += w;
-        sy += w * y[k];
+      const ci = Math.min(Math.floor(i / LEAP), cw - 2);
+      const u = i / LEAP - ci;
+      const a = ci + cj * cw;
+      const c = a + cw;
+      if (Math.min(wideD[a], wideD[a + 1], wideD[c], wideD[c + 1]) < 130) around(minX + i * GRID, minZ + j * GRID);
+      else {
+        near.y = lerp(lerp(wideY[a], wideY[a + 1], u), lerp(wideY[c], wideY[c + 1], u), v);
+        near.d = lerp(lerp(wideD[a], wideD[a + 1], u), lerp(wideD[c], wideD[c + 1], u), v);
       }
-      base[i + j * gw] = sy / sw;
-      far[i + j * gw] = Math.sqrt(md);
+      base[i + j * gw] = near.y;
+      far[i + j * gw] = near.d;
     }
   }
   const sampleGrid = (grid, px, pz) => {
@@ -368,12 +418,16 @@ export function buildTrack(map, route) {
   };
 
   const kind = map.id;
+  const city = nodes ? { ...grade(route.from), nodes } : null;
+  track.city = city;
+  const uv = {};
   const foot = y[track.startS];
   const ridge = (h) => (route.crest ? smooth(route.crest * 0.4, route.crest * 2.2, h - foot) : 0);
   /** 0 = estrada no vale, 1 = estrada na crista da serra. */
   track.peakAt = route.crest ? (px, pz) => ridge(sampleGrid(base, px, pz)) : () => 0;
   /** terreno natural fora da pista. `dist` = distância até a pista. */
   const terrain = (px, pz, dist) => {
+    if (city) return relevo(city.uv(px, pz, uv).u, uv.v, px, pz);
     let h = sampleGrid(base, px, pz);
     const peak = ridge(h);
     if (peak > 0) {
@@ -428,13 +482,35 @@ export function buildTrack(map, route) {
     return terrain(px, pz, dist);
   };
 
-  const berm = { serra: 0.62, mata: 0.3, chapada: 0.34 }[kind];
+  const berm = { serra: 0.62, mata: 0.3, chapada: 0.34, rio: 0 }[kind];
+
+  /** altura da mega rampa em cima do chão, neste metro da pista. */
+  track.megaAt = (s) => (!mega || s < mega.s0 || s > mega.lip + MEGA.back ? 0 : MEGA.h * ramp((Math.min(s, mega.lip) - mega.s0) / MEGA.up) * (1 - smooth(0, MEGA.back, s - mega.lip)));
+
+  /** lombada, monte e tudo que estufa a pista. */
+  const lumps = (s, d) => {
+    let h = 0;
+    for (const b of bumps) {
+      const ds = (s - b.s) / b.ls;
+      if (ds > -1 && ds < 1) h += b.h * bell(ds) * bell((d - b.d) / b.ld);
+    }
+    return h;
+  };
+  /** rua, meio-fio, calçada e areia. a calçada some antes do fim da faixa detalhada, para emendar no chão simples. */
+  const street = (s, d, px, pz) => {
+    city.uv(px, pz, uv);
+    const edge = meioFio(uv.u, uv.v);
+    const step = smooth(0, 0.28, edge) * (uv.v < 0 ? 1 - smooth(AREIA - CIDADE.road - 0.5, AREIA - CIDADE.road, edge) : 1);
+    const h = relevo(uv.u, uv.v, px, pz) + CIDADE.curb * step * (1 - smooth(12.4, 13.8, Math.abs(d)));
+    return h + 0.03 * noise2(px / 13, pz / 13) + 0.008 * noise2(px / 1.9, pz / 1.9) + lumps(s, d);
+  };
 
   /**
    * altura da pista e do acostamento em coordenadas (s, d). `px, pz` = o mesmo ponto no mundo.
    * `soft` = o que a roda sente: a mureta de neve ou barro cede com o peso do carro.
    */
   track.roadAt = (s, d, px, pz, soft = false) => {
+    if (city) return street(s, d, px, pz);
     const i = clamp(Math.floor(s), 0, n - 2);
     const f = clamp(s - i, 0, 1);
     const w = lerp(hw[i], hw[i + 1], f);
@@ -444,11 +520,8 @@ export function buildTrack(map, route) {
     const side = d < 0 ? 0 : 40;
     const amp = berm * (0.75 + 0.75 * noise2(s / 11, phase + side)) * calm * (soft ? 0.42 : 1);
     h += Math.max(0, amp) * bell((ad - w - 1.25) / 1.55);
-    h += calm * 0.03 * noise2(px / 1.9, pz / 1.9);
-    for (const b of bumps) {
-      const ds = (s - b.s) / b.ls;
-      if (ds > -1 && ds < 1) h += b.h * bell(ds) * bell((d - b.d) / b.ld);
-    }
+    h += calm * 0.03 * noise2(px / 1.9, pz / 1.9) + lumps(s, d);
+    if (mega) h += track.megaAt(s) * (1 - smooth(w + 0.35, w + 1.2, ad));
     if (ad > w + 2) {
       const out = smooth(w + 2, Math.max(w + 4, RIBBON), ad);
       h = lerp(h, terrain(px, pz, ad), out);
@@ -473,6 +546,16 @@ export function buildTrack(map, route) {
     out.off = off;
     out.kind = off > 0.5 ? 'fora' : 'pista';
     out.sink = 0;
+    if (city) {
+      const { u, v } = city.uv(px, pz, uv);
+      out.kind = piso(u, v);
+      const sand = smooth(AREIA - 0.6, AREIA + 1.2, -v);
+      const wet = smooth(AGUA - 4, AGUA + 3, -v);
+      out.off = v < 0 ? sand : out.kind === 'calcada' ? 0.3 : 0;
+      out.grip = lerp(lerp(out.kind === 'pista' ? map.grip : map.grip * 0.93, map.offGrip, sand), 0.6, wet);
+      out.drag = lerp(lerp(out.kind === 'pista' ? 0.04 : 0.06, map.offDrag, sand), 1.6, wet);
+      out.sink = 0.05 * sand + 0.3 * wet;
+    }
     for (const zone of zones) {
       const e = zoneAt(zone, px, pz);
       if (e < 1.03) {
@@ -523,6 +606,13 @@ export function buildTrack(map, route) {
     out.z = cz + ax * d;
     out.th = lerp(th[i], th[i + 1], f);
     return out;
+  };
+
+  /** longe demais da pista: na praia dá para ir até a água. */
+  track.outside = (px, pz, d) => {
+    if (!city) return Math.abs(d) > 17;
+    const { u, v } = city.uv(px, pz, uv);
+    return v < 0 ? -v > AGUA + 5 || u < -40 || u > CIDADE.cols * CIDADE.along : Math.abs(d) > 30;
   };
 
   placeHazards(track, r);
@@ -599,6 +689,31 @@ function placeHazards(track, r) {
       h.lo = sd > 0 ? 0.45 : -w - 2;
       h.hi = sd > 0 ? w + 2 : -0.45;
       h.span = 4.5;
+    } else if (h.type === 'obra') {
+      // tapume de obra no canto da rua: sobra a faixa do meio desse lado e a outra mão inteira
+      const [near, far] = [sd * 3.1, sd * (w - 0.5)];
+      const L = 5.5;
+      for (const [s0, d0, s1, d1] of [[-L, far, -L + 1.6, near], [-L + 1.6, near, L - 1, near], [L - 1, near, L, far]]) {
+        const a = world(h.s + s0, d0);
+        const b = world(h.s + s1, d1);
+        h.shapes.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r: 0.3, y: Math.max(a.y, b.y) + 0.95 });
+      }
+      h.lo = sd > 0 ? 2.8 : -w - 2;
+      h.hi = sd > 0 ? w + 2 : -2.8;
+      h.span = L;
+      h.seed = r();
+    } else if (h.type === 'mega') {
+      // guarda-corpo dos dois lados da subida: quem está em cima não cai, quem está embaixo não atravessa
+      const { s0, lip } = track.mega;
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 6; k++) {
+          const from = lerp(s0 + 4, lip, k / 6);
+          const to = lerp(s0 + 4, lip, (k + 1) / 6);
+          const a = world(from, side * (w + 0.5));
+          const b = world(to, side * (w + 0.5));
+          h.shapes.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r: 0.22, y: track.y[Math.round(from)] + track.megaAt(to) + 1 });
+        }
+      }
     } else if (h.type === 'monte') {
       h.lo = h.d - 2.2;
       h.hi = h.d + 2.2;
@@ -618,7 +733,8 @@ function racingLine(track, { edge, clear, early }) {
   const lo = new Float64Array(n);
   const hi = new Float64Array(n);
   for (let i = 0; i < n; i++) {
-    lo[i] = -(hw[i] - edge);
+    // na rua com trânsito, a contramão só serve para um pedacinho de ultrapassagem
+    lo[i] = track.map.traffic ? -2.6 : -(hw[i] - edge);
     hi[i] = hw[i] - edge;
   }
   for (const h of hazards) {

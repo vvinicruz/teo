@@ -94,3 +94,17 @@ export function ridge2(x, z, octaves = 4) {
   }
   return sum;
 }
+
+/** média com os vizinhos até `half` de distância. */
+export function blur(src, half) {
+  const n = src.length;
+  const sum = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + src[i];
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - half);
+    const b = Math.min(n - 1, i + half);
+    out[i] = (sum[b + 1] - sum[a]) / (b - a + 1);
+  }
+  return out;
+}

@@ -1,7 +1,8 @@
-/** regras da corrida: largada, posições, obstáculos que se mexem, batidas, chegada e tempos. */
+/** regras da corrida: largada, posições, obstáculos que se mexem, público, trânsito, batidas, chegada e tempos. */
 import { Driver } from './driver.js';
 import { rival } from './modelos.js';
 import { Car, hitCars, hitShape } from './physics.js';
+import { Transito } from './transito.js';
 import { clamp, lerp, noise2, rng } from './util.js';
 import { VEICULOS } from './veiculos.js';
 
@@ -12,22 +13,27 @@ export const RIVALS = [
   { name: 'vermelho', skill: 0.28, bias: 0.3 },
 ];
 /**
- * ritmo dos rivais escolhido no menu. `ease` = quanto aliviam quando estão longe na frente; `chase` = quanto apertam atrás;
- * `share` = quanto do ganho da sua garagem o veículo deles acompanha.
+ * as três dificuldades. `add` = o quanto os rivais são melhores; `ease` = quanto aliviam quando estão longe na frente; `chase` = quanto
+ * apertam atrás; `share` = quanto do ganho da sua garagem o veículo deles acompanha; `nerve` = o quanto a agulha do medidor de
+ * equilíbrio é arisca; `traffic` = quantos veículos andam na rua ao mesmo tempo.
  */
 export const LEVELS = [
-  { id: 'passeio', name: 'passeio', add: 0, ease: 0.6, chase: 1, share: 0.12 },
-  { id: 'disputa', name: 'disputa', add: 0.2, ease: 0.76, chase: 1.03, share: 0.22 },
-  { id: 'campeao', name: 'campeão', add: 0.6, ease: 0.93, chase: 1.06, share: 0.38 },
+  { id: 'facil', name: 'fácil', line: 'rivais tranquilos, pouco trânsito e equilíbrio mais manso', add: 0, ease: 0.6, chase: 1, share: 0.12, nerve: 0.75, traffic: 7 },
+  { id: 'medio', name: 'médio', line: 'rivais que disputam a corrida até o fim', add: 0.2, ease: 0.76, chase: 1.03, share: 0.22, nerve: 1, traffic: 11 },
+  { id: 'dificil', name: 'difícil', line: 'rivais no limite, rua cheia e prêmio 50% maior', add: 0.6, ease: 0.93, chase: 1.06, share: 0.38, nerve: 1.35, traffic: 16 },
 ];
 export const COUNTDOWN = 3.6;
+/** parado este tempo com o motor acelerando, está preso: é hora da ré. e depois deste outro, volta sozinho para a pista. */
+const JAM = 0.7;
+const GIVE_UP = 7;
 
 export class Race {
   /**
    * `colliders` = árvores e pedras da beira da pista, separadas por trecho de 8 m. `kind` = o veículo do jogador; os rivais
-   * correm com um do mesmo tipo. `solo` = treino, sem rival nenhum.
+   * correm com um do mesmo tipo. `solo` = treino, sem rival nenhum. `crowd` = quem está assistindo na beira. `field` = rivais
+   * escolhidos a dedo, no lugar dos três de sempre: [{ kind, skill, bias }].
    */
-  constructor(track, { level = 1, colliders = null, kind = VEICULOS.carro, solo = false } = {}) {
+  constructor(track, { level = 1, colliders = null, kind = VEICULOS.carro, solo = false, crowd = null, field = null } = {}) {
     this.track = track;
     this.kind = kind;
     this.solo = solo;
@@ -44,15 +50,22 @@ export class Race {
     this.level = LEVELS[level] ?? LEVELS[1];
     const { add } = this.level;
     const s0 = track.startS;
+    this.player.nerve = this.level.nerve;
     const theirs = rival(kind, this.level.share);
+    const against = solo ? [] : field ?? RIVALS.map((r) => ({ kind: theirs, skill: r.skill + add, bias: r.bias }));
     // fila de dois em dois, com o jogador no fim
-    this.player.place(s0 - 10 - kind.grid * 3, 1.7, 0);
-    if (!solo) RIVALS.forEach((r, i) => {
-      const car = new Car(track, i + 1, theirs);
-      car.place(s0 - 10 - kind.grid * (2 - i), i % 2 ? 1.7 : -1.7, 0);
+    const rows = against.length || 3;
+    this.player.place(s0 - 10 - kind.grid * rows, 1.7, 0);
+    against.forEach((r, i) => {
+      const car = new Car(track, i + 1, r.kind);
+      car.place(s0 - 10 - kind.grid * (rows - 1 - i), i % 2 ? 1.7 : -1.7, 0);
       this.cars.push(car);
-      this.drivers.push(new Driver(track, car, { skill: clamp(r.skill + add, 0, 1), bias: r.bias }));
+      this.drivers.push(new Driver(track, car, { skill: clamp(r.skill, 0, 1), bias: r.bias }));
     });
+    /** o trânsito, nas ruas que têm. */
+    this.traffic = track.map.traffic ? new Transito(track, { count: this.level.traffic, seed: track.route.seed }) : null;
+    /** todo mundo de quem um piloto desvia. */
+    this.around = this.traffic ? [...this.cars, ...this.traffic.cars] : this.cars;
     this.done = this.cars.map(() => null);
     /** onde cada carro para depois de chegar. */
     this.park = this.cars.map(() => null);
@@ -61,6 +74,8 @@ export class Race {
     this.cruise = 30;
     this.away = 0;
     this.safe = 0;
+    /** há quanto tempo o jogador acelera sem sair do lugar. */
+    this.still = 0;
     this.best = 0;
     this.down = false;
     /** a coisa que está passando rente ao jogador: some um instante depois de ficar para trás. */
@@ -69,6 +84,17 @@ export class Race {
     for (const h of this.moving) this.arm(h);
     // mudas quebradas na corrida anterior voltam a ficar de pé
     for (const list of colliders ?? []) for (const sh of list ?? []) if (sh.soft) sh.off = false;
+    /** quem assiste, separado por trecho de 8 m, só até onde um carro alcança. */
+    this.crowd = [];
+    for (const p of crowd ?? []) {
+      p.hit = null;
+      (this.crowd[Math.floor(p.s / 8)] ??= []).push(p);
+    }
+  }
+
+  /** acelera e não sai do lugar, ou já está de ré: o botão de freio vira ré. */
+  get jam() {
+    return this.state === 'corrida' && (this.still > JAM || (this.player.gear === 0 && this.player.input.brake > 0.1));
   }
 
   arm(h) {
@@ -129,6 +155,7 @@ export class Race {
     this.down = false;
     this.safe = 1.6;
     this.away = 0;
+    this.still = 0;
     this.emit('volta');
   }
 
@@ -154,11 +181,11 @@ export class Race {
       // rivais aliviam se abrirem demais e apertam se ficarem muito para trás.
       driver.pace = gap > 0 ? lerp(1, this.level.ease, clamp((gap - 30) / 130, 0, 1)) : lerp(1, this.level.chase, clamp((-gap - 60) / 200, 0, 1));
       if (this.done[i] !== null && cars[i].s > track.finishS + 25) driver.cap = clamp((this.park[i] - cars[i].s) * 0.5, 0, 40);
-      driver.drive(dt, cars);
+      driver.drive(dt, this.around);
     }
     if (this.auto) {
       this.auto.cap = clamp(((this.park[0] ?? track.n - 12) - player.s) * 0.45, 0, this.cruise);
-      this.auto.drive(dt, cars);
+      this.auto.drive(dt, this.around);
     }
     for (const car of cars) {
       if (hold) {
@@ -183,7 +210,9 @@ export class Race {
     }
 
     this.moveHazards(dt);
+    this.traffic?.step(dt, cars);
     this.collide();
+    this.watch();
     if (this.brush && (this.brush.t += dt) > 0.15) {
       const { hit, gap, what } = this.brush;
       if (!hit && this.safe <= 0) this.emit('raspa', { gap, what });
@@ -216,9 +245,14 @@ export class Race {
     }
     if (this.state === 'corrida') {
       if (this.safe > 0) this.safe -= dt;
-      const far = Math.abs(player.d) > 17 || player.s < 4;
+      const far = this.track.outside(player.x, player.z, player.d) || player.s < 4;
       this.away = far ? this.away + dt : 0;
       if (this.away > 1.6) this.reset(false);
+      const push = player.input.throttle > 0.5 && Math.abs(player.speed) < 1.2 && player.fallen <= 0;
+      if (push) this.still += dt;
+      // de ré não conta, e andar um pouco já zera
+      else if (Math.abs(player.speed) > 2.5 || player.gear === 0) this.still = 0;
+      if (this.still > GIVE_UP) this.reset(false);
     }
   }
 
@@ -232,18 +266,26 @@ export class Race {
     for (let i = 0; i < 1500 && h.state === 'movendo'; i++) this.moveHazards(STEP, h);
   }
 
+  /** quem está chegando perto deste obstáculo que se mexe: ele cai para o primeiro que vier, seja quem for. */
+  comes(h) {
+    for (const c of this.cars) {
+      const gap = h.s - c.s;
+      const speed = Math.max(c.speed, 8);
+      if (gap > -5 && gap < (h.type === 'cai' ? 26 + speed * 2.9 : 22 + speed * 2.6)) return c;
+    }
+    return null;
+  }
+
   /** `only` = mexe só este obstáculo. */
   moveHazards(dt, only = null) {
-    const me = this.player;
     for (const h of only ? [only] : this.moving) {
       if (h.state === 'espera') {
-        const gap = h.s - me.s;
-        const warn = h.type === 'cai' ? 26 + Math.max(me.speed, 8) * 2.9 : 22 + Math.max(me.speed, 8) * 2.6;
-        if (gap < warn && gap > -5 && this.state === 'corrida') {
+        const by = this.state === 'corrida' && this.comes(h);
+        if (by) {
           h.state = 'movendo';
           h.rate = 0.42;
           h.angle = 0.02;
-          this.emit(h.type === 'cai' ? 'estala' : 'rola', { hazard: h });
+          this.emit(h.type === 'cai' ? 'estala' : 'rola', { hazard: h, by });
         }
       } else if (h.state === 'movendo') {
         h.t += dt;
@@ -312,6 +354,36 @@ export class Race {
     brush.t = 0;
   }
 
+  /** quem assiste e não saiu da frente pula para fora, e o jogador que passou por cima do público perde pontos. */
+  watch() {
+    if (!this.crowd.length || this.state === 'largada') return;
+    for (const car of this.cars) {
+      const v = Math.hypot(car.vx, car.vz);
+      if (v < 2.5 || car.fallen > 0) continue;
+      const c = Math.floor(car.s / 8);
+      const { half, r } = car.body;
+      const fx = Math.sin(car.yaw);
+      const fz = Math.cos(car.yaw);
+      for (let k = c - 1; k <= c + 1; k++) {
+        for (const p of this.crowd[k] ?? []) {
+          if (p.hit) continue;
+          const dx = p.x - car.x;
+          const dz = p.z - car.z;
+          const along = clamp(dx * fx + dz * fz, -half, half);
+          const ox = dx - fx * along;
+          const oz = dz - fz * along;
+          if (ox * ox + oz * oz > (r + 0.34) ** 2) continue;
+          // sai para o lado de fora da pista, e um pouco para onde o carro ia
+          const { tx, tz } = heading(this.track, p.s);
+          const out = Math.sign(p.d) || 1;
+          const l = Math.hypot(-tz * out * 1.6 + car.vx / v, tx * out * 1.6 + car.vz / v) || 1;
+          p.hit = { t: this.time, x: (-tz * out * 1.6 + car.vx / v) / l, z: (tx * out * 1.6 + car.vz / v) / l, power: clamp(v / 22, 0.35, 1) };
+          this.emit('publico', { car, person: p, power: v, x: p.x, z: p.z });
+        }
+      }
+    }
+  }
+
   collide() {
     const { cars, track, colliders } = this;
     for (const car of cars) {
@@ -350,8 +422,20 @@ export class Race {
         if (hit) this.topple(cars[i].s < cars[j].s ? cars[i] : cars[j], hit);
       }
     }
+    this.traffic?.hit(cars, (car, other, hit) => {
+      if (hit > 0.8) this.emit('bate', { car, other, power: hit, what: 'transito', x: car.hitX, z: car.hitZ });
+      this.topple(car, hit);
+    }, (car, other) => {
+      if (car === this.player) this.graze(other, 'transito');
+    }, this.safe > 0 ? this.player : null);
   }
 }
+
+/** direção da pista neste ponto. */
+const heading = (track, s) => {
+  const i = clamp(Math.round(s), 0, track.n - 1);
+  return { tx: track.tx[i], tz: track.tz[i] };
+};
 
 /** pequena variação de aderência por carro, para os rivais não andarem colados. */
 export const wobble = (id, t) => noise2(t * 0.2, id * 7.7);
