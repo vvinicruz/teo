@@ -232,10 +232,11 @@ export class Mobilia {
         const dz = q.z - e.z;
         const d = Math.hypot(dx, dz);
         if (d > reach || (d > 14 + r && dx * fx + dz * fz < d * wide - r)) continue;
-        pick.push([d, q]);
+        q.far = d;
+        pick.push(q);
       }
-      if (pick.length > seen.cap) pick.sort((a, b) => a[0] - b[0]);
-      for (const [, q] of pick) seen.put(q.x, q.y, q.z, q.th, q.size, q.seed, q.seed, 0);
+      if (pick.length > seen.cap) pick.sort((a, b) => a.far - b.far);
+      for (const q of pick) seen.put(q.x, q.y, q.z, q.th, q.size, q.seed, q.seed, 0);
       seen.flush();
     }
   }

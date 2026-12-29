@@ -572,7 +572,8 @@ export class Props {
       const block = Math.hypot(px - vx * t, pz - vz * t) < 1.5 + t * 0.9 || dd < 5.3;
       k.fade = clamp((k.fade ?? 0) + (block ? 0.12 : -0.12), 0, 1);
       if (k.fade >= 1) continue;
-      let [x, z, look, down] = [k.x, k.z, k.look, 0];
+      let { x, z, look } = k;
+      let down = 0;
       if (k.hit) {
         const h = k.hit;
         h.on = (h.on ?? 0) + dt;

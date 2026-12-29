@@ -12,7 +12,7 @@ import { fitRoute } from './painel.js';
 import { LEVELS } from './race.js';
 import { HAZARDS, MAPS, findRoute } from './routes.js';
 import { PERFIL, TACA, copa as trofeu, selo, taca } from './selos.js';
-import { make, svg } from './svg.js';
+import { make, mapTabs, svg } from './svg.js';
 import { TECNICAS, lineOf } from './tecnicas.js';
 import { FROTA, VEICULOS } from './veiculos.js';
 
@@ -260,14 +260,7 @@ export class Menu {
   // ------------------------------------------------------------------ percursos
 
   home() {
-    const tabs = this.$('#mapas');
-    for (const m of MAPS) {
-      const l = make('label');
-      const i = Object.assign(make('input'), { type: 'radio', name: 'mapa', value: m.id });
-      i.addEventListener('change', () => this.pick(m.id, m.routes[0].id));
-      l.append(i, make('span', '', m.name));
-      tabs.append(l);
-    }
+    mapTabs(this.$('#mapas'), 'mapa', MAPS, (m) => this.pick(m.id, m.routes[0].id));
     this.listOf = null;
     this.refresh();
   }

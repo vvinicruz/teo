@@ -320,7 +320,11 @@ body[data-dirige='setas'] #guia { display: none; }
 .volta { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px 0 11px; border: 0; border-radius: 22px; background: var(--papel-2); font-weight: 650; font-size: 16px; touch-action: manipulation; }
 .volta:active { background: var(--risco); }
 .volta svg { width: 22px; height: 22px; stroke-width: 2.3; }
-.capa { flex: 1; display: grid; align-content: center; gap: 10px; padding: 30px 16px calc(var(--base) + 4px); }
+/* centraliza com margens: se não couber na tela, rola desde o começo em vez de cortar em cima e embaixo */
+.capa { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #b9c1b4 transparent; display: flex; flex-direction: column; gap: 10px; padding: 30px 16px calc(var(--base) + 4px); }
+.capa > * { flex: none; }
+.capa > .principal { margin-top: auto; }
+.capa > .blocos { margin-bottom: auto; }
 #capa-jogar { min-height: 62px; padding: 9px 14px 10px; }
 #capa-jogar small { display: block; margin-top: 3px; font: 600 14.5px/1.25 var(--texto); letter-spacing: 0; }
 .blocos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -328,7 +332,8 @@ body[data-dirige='setas'] #guia { display: none; }
 .blocos button:active { background: var(--risco); }
 .blocos svg { flex: none; width: 26px; height: 26px; stroke-width: 1.8; }
 .blocos small { display: block; margin-top: 1px; font-size: 13.5px; font-weight: 500; color: var(--tinta-2); }
-.rolagem { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 14px; display: grid; align-content: start; gap: 12px; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #b9c1b4 transparent; }
+/* relative: os botões de escolha invisíveis rolam junto com a lista, em vez de sobrar para fora da folha e empurrar a tela */
+.rolagem { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 14px; display: grid; align-content: start; gap: 12px; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #b9c1b4 transparent; }
 .rodape { flex: none; padding: 10px 16px calc(var(--base) + 0px); display: grid; gap: 6px; border-top: 1px solid var(--risco); }
 #folha h2 { font: 850 32px/1.05 var(--titulo); font-stretch: 116%; letter-spacing: -.035em; }
 #folha h3 { font-size: 16px; font-weight: 700; }
@@ -372,7 +377,10 @@ legend { padding: 0; }
 .veiculos input:checked + span { background: var(--tinta); border-color: var(--tinta); color: #fff; }
 .veiculos input:focus-visible + span { outline: 3px solid var(--tinta); outline-offset: 2px; }
 .abas { display: flex; gap: 4px 16px; border-bottom: 1px solid var(--risco); }
+.abas[data-curto] { gap: 4px 26px; }
 .abas label { cursor: pointer; }
+.abas i { font-style: normal; }
+.abas[data-curto] i { display: none; }
 .abas span { display: block; padding: 9px 0 10px; font: 780 17.5px/1.1 var(--titulo); font-stretch: 104%; letter-spacing: -.02em; color: var(--tinta-2); border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .abas input:checked + span { color: var(--tinta); border-color: var(--tinta); }
 .abas input:focus-visible + span, .segmento input:focus-visible + span { outline: 3px solid var(--tinta); outline-offset: 2px; border-radius: 6px; }
@@ -405,7 +413,8 @@ legend { padding: 0; }
 
 /* garagem */
 .saldo { margin-left: auto; font: 800 19px/1 var(--titulo); font-stretch: 108%; letter-spacing: -.01em; white-space: nowrap; }
-.abas.soltas { flex: none; margin: 0 16px; gap: 4px 20px; }
+.abas.soltas { flex: none; margin: 0 16px; }
+#garagem-abas { gap: 4px 20px; }
 .aba { display: grid; gap: 12px; }
 #modelos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 #modelos label { cursor: pointer; min-width: 0; }
@@ -680,7 +689,6 @@ summary.capitulo-topo::after { content: ''; flex: none; width: 9px; height: 9px;
   [data-modo='escuro'] .fala, [data-modo='titulo'] .fala { width: min(80vw, 900px); }
   [data-modo='escuro'] #fala-texto { font-size: min(7vh, 32px); }
   [data-modo='titulo'] #fala-texto { font-size: min(17vh, 92px); }
-  .capa { overflow-y: auto; }
 }
 @media (min-aspect-ratio: 1/1) and (min-height: 640px) {
   #mapa-frase { display: block; }
@@ -688,12 +696,29 @@ summary.capitulo-topo::after { content: ''; flex: none; width: 9px; height: 9px;
 @media (max-height: 760px) and (max-aspect-ratio: 1/1) {
   .obstaculos { display: none; }
   #folha[data-aberta='garagem'], #folha[data-aberta='fim'], #folha[data-aberta='campeonato'] { max-height: 72%; }
+  #folha[data-aberta='inicio'] { max-height: 80%; }
   [data-pagina='fim'] .rolagem { gap: 8px; }
   [data-pagina='fim'] .cabeca { padding-bottom: 4px; }
   #fim-lugar { font-size: 36px !important; }
   .fim-topo .taca { width: 60px; height: 60px; }
   .fim-tempo b { font-size: 21px; }
   th, td { height: 33px; }
+}
+@media (min-aspect-ratio: 1/1) and (max-width: 640px) {
+  :root { --painel: 56vw; }
+  .blocos { grid-template-columns: 1fr; }
+  .abas[data-curto] { gap: 4px 12px; }
+  .abas span { font-size: 16px; }
+}
+@media (max-height: 600px) and (max-aspect-ratio: 1/1) {
+  /* iphone se dentro do safari: a capa inteira tem de caber embaixo do nome do jogo */
+  .capa { gap: 8px; padding-top: 26px; }
+  .blocos { gap: 7px; }
+  .blocos button { min-height: 54px; padding-top: 6px; padding-bottom: 6px; }
+}
+@media (max-height: 500px) and (max-aspect-ratio: 1/1) {
+  .blocos button { min-height: 46px; }
+  .blocos small { display: none; }
 }
 @media (max-height: 760px) {
   /* a garagem mostra muita coisa: em tela baixa, tudo um pouco mais junto */
@@ -706,6 +731,9 @@ summary.capitulo-topo::after { content: ''; flex: none; width: 9px; height: 9px;
 }
 @media (min-aspect-ratio: 1/1) and (max-height: 480px) {
   .fala { min-height: 104px; padding: 20px 44px 11px 15px; }
+  /* as sete fichas em duas filas, para as opções já aparecerem embaixo */
+  #fichas { gap: 5px; }
+  #fichas span { min-height: 36px; padding: 4px 7px; font-size: 14px; }
   #fala-texto { font-size: 16.5px; line-height: 1.32; }
   .capa { gap: 7px; }
   #capa-jogar { min-height: 54px; }
@@ -727,7 +755,7 @@ summary.capitulo-topo::after { content: ''; flex: none; width: 9px; height: 9px;
   #radio { padding-left: 11px; }
   #radio-rosto { display: none; }
   #fala-texto { font-size: 16.5px; }
-  .abas, .abas.soltas { gap: 4px; justify-content: space-between; }
+  .abas, #garagem-abas { gap: 4px; justify-content: space-between; }
   .abas span { font-size: min(16px, 4.6vw); }
   .blocos button { gap: 9px; padding: 8px 6px 8px 11px; font-size: 15.5px; }
   #fim-lugar { font-size: 36px !important; }

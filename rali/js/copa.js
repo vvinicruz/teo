@@ -5,7 +5,7 @@ import { RIVAL_PAINTS } from './gfx/garage.js';
 import { LEVELS } from './race.js';
 import { MAPS } from './routes.js';
 import { copa as desenho, taca } from './selos.js';
-import { make } from './svg.js';
+import { make, mapTabs } from './svg.js';
 import { VEICULOS } from './veiculos.js';
 import { cor } from './visual.js';
 
@@ -21,17 +21,10 @@ export class PaginaCopa {
     this.copa = copa;
     this.act = act;
     this.map = MAPS[0];
-    const tabs = $('#copa-mapas');
-    for (const m of MAPS) {
-      const l = make('label');
-      const i = Object.assign(make('input'), { type: 'radio', name: 'copa-mapa', value: m.id });
-      i.addEventListener('change', () => {
-        act.tap();
-        this.open(m);
-      });
-      l.append(i, make('span', '', m.name));
-      tabs.append(l);
-    }
+    mapTabs($('#copa-mapas'), 'copa-mapa', MAPS, (m) => {
+      act.tap();
+      this.open(m);
+    });
   }
 
   /** ao entrar na página: o mapa de agora, se já tem etapa corrida; senão, um campeonato que ficou pela metade. `stay` = só foi até a garagem. */

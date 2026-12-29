@@ -15,3 +15,27 @@ export const make = (tag, cls, text) => {
   if (text !== undefined) el.textContent = text;
   return el;
 };
+
+/**
+ * uma aba para cada mapa. o segundo nome ("gelada", "de janeiro") some quando os quatro não cabem numa linha só.
+ * `pick` recebe o mapa tocado.
+ */
+export function mapTabs(row, name, maps, pick) {
+  for (const m of maps) {
+    const [first, ...rest] = m.name.split(' ');
+    const text = make('span', '', first);
+    if (rest.length) text.append(make('i', '', ` ${rest.join(' ')}`));
+    const i = Object.assign(make('input'), { type: 'radio', name, value: m.id });
+    i.setAttribute('aria-label', m.name);
+    i.addEventListener('change', () => pick(m));
+    const l = make('label');
+    l.append(i, text);
+    row.append(l);
+  }
+  const fit = () => {
+    row.removeAttribute('data-curto');
+    if (row.scrollWidth > row.clientWidth + 1) row.setAttribute('data-curto', '');
+  };
+  new ResizeObserver(fit).observe(row);
+  document.fonts?.ready.then(fit);
+}
